@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
+import {BasketVault} from "./BasketVault.sol";
+import {IPriceAdapter} from "./interfaces/IPriceAdapter.sol";
+
+/// @title BasketFactory: anyone can create a basket of tokenized stocks (spec v1 §3.1).
+/// @notice The owner keeps the token allowlist (stocks, funds, crypto; no leveraged or inverse funds,
+/// no pre-IPO tokens) and the price adapter. Prices are read ONLY at creation, to check the seed is
+/// at least $10 and matches the declared weights. Existing baskets never depend on the price adapter
+/// or the allowlist to redeem.
+contract BasketFactory is Ownable, ReentrancyGuard {
+    using SafeERC20 for IERC20;
+
+    enum Kind {
+        NONE, //  not allowlisted
+        STOCK,
+        FUND,
+        CRYPTO
+    }
+
+    struct TokenInfo {
+        Kind kind;
+        bool mintable; // false: delisted (existing baskets holding it can only be redeemed)
+    }
+
+    struct NewBasket {
+        string name;
+        string symbol;
+        address[] tokens; //       sorted ascending, no duplicates
+        uint16[] weightsBps; //    sum 10_000
+        uint256[] seedAmounts; //  raw token units the creator puts in
+        uint16 creatorFeeBps; //   0–100, charged on zaps in
+        BasketVault.Mode mode;
+    }
+
+    uint256 public constant MIN_TOKENS = 3;
+    uint256 public constant MAX_TOKENS = 10;
+    uint256 public constant MIN_STOCKS = 3; //            stocks or funds
+    uint16 public constant MIN_WEIGHT_BPS = 500; //        5%
+    uint16 public constant MAX_WEIGHT_BPS = 5000; //       50%
+    uint16 public constant MAX_CRYPTO_BPS = 2000; //       20% together
+    uint16 public constant MIN_GAP_BPS = 1000; //          10% apart from a basket with the same tokens
+    uint16 public constant SEED_TOLERANCE_BPS = 500; //    the seed may differ from the declared weights by 5 points
+    uint16 public constant MAX_CREATOR_FEE_BPS = 100; //   1%
+    uint256 public constant MIN_SEED_USD = 10e18; //       $10
+    uint256 public constant INITIAL_SHARE_USD = 10e18; //  a new basket's share starts at $10
+    uint256 public constant MAX_VARIANTS = 64; //          baskets with the same token set
+    uint256 public constant MAX_NAME_BYTES = 32;
+    uint256 public constant MAX_SYMBOL_BYTES = 12;
+
+    IPriceAdapter public priceAdapter;
+    mapping(address => TokenInfo) public tokenInfo;
+    bool public rebalancerLive; // stays false until an on-chain price is verified (spec v1 §9.1)
+
+    address[] public baskets;
+    mapping(address => bool) public isBasket;
+    mapping(bytes32 => address[]) private _byComposition;
+
+    event TokenSet(address indexed token, Kind kind, bool mintable);
+    event PriceAdapterSet(address adapter);
+    event RebalancerLiveSet(bool live);
+    event BasketCreated(
+        address indexed basket,
+        address indexed creator,
+        bytes32 indexed composition,
+        string name,
+        string symbol,
+        address[] tokens,
+        uint16[] weightsBps,
+        uint256 seedUsd,
+        BasketVault.Mode mode
+    );
+
+    error ModeNotLive();
+    error BadName();
+    error BadTokenCount(uint256 n);
+    error LengthMismatch();
+    error NotSorted(uint256 index);
+    error NotAllowed(address token);
+    error TooFewStocks(uint256 stocks);
+    error BadWeight(uint256 index, uint16 weightBps);
+    error WeightsNotFull(uint256 sum);
+    error TooMuchCrypto(uint256 cryptoBps);
+    error CreatorFeeTooHigh(uint16 feeBps);
+    error BasketTooSimilar(address existing, uint256 gapBps);
+    error TooManyVariants();
+    error NoPrice(address token);
+    error SeedTooSmall(uint256 usd);
+    error SeedOffWeights(uint256 index, uint256 actualBps, uint16 declaredBps);
+    error BadTransfer(address token, uint256 expected, uint256 received);
+
+    constructor(address owner_, IPriceAdapter adapter_) Ownable(owner_) {
+        priceAdapter = adapter_;
+        emit PriceAdapterSet(address(adapter_));
+    }
+
+    // ------------------------------------------------------------------ admin
+    function setToken(address token, Kind kind, bool mintable_) external onlyOwner {
+        tokenInfo[token] = TokenInfo(kind, kind != Kind.NONE && mintable_);
+        emit TokenSet(token, kind, kind != Kind.NONE && mintable_);
+    }
+
+    function setPriceAdapter(IPriceAdapter adapter_) external onlyOwner {
+        priceAdapter = adapter_;
+        emit PriceAdapterSet(address(adapter_));
+    }
+
+    function setRebalancerLive(bool live) external onlyOwner {
+        rebalancerLive = live;
+        emit RebalancerLiveSet(live);
+    }
+
+    // ------------------------------------------------------------------ views
+    function mintable(address token) external view returns (bool) {
+        TokenInfo memory info = tokenInfo[token];
+        return info.kind != Kind.NONE && info.mintable;
+    }
+
+    function basketCount() external view returns (uint256) {
+        return baskets.length;
+    }
+
+    function compositionOf(address[] memory tokens) public pure returns (bytes32) {
+        return keccak256(abi.encode(tokens));
+    }
+
+    function basketsWith(bytes32 composition) external view returns (address[] memory) {
+        return _byComposition[composition];
+    }
+
+    /// @notice How far apart two weight lists are: half the sum of the differences (0–10_000).
+    function weightGap(uint16[] memory a, uint16[] memory b) public pure returns (uint256 gap) {
+        for (uint256 i; i < a.length; ++i) {
+            gap += a[i] > b[i] ? a[i] - b[i] : b[i] - a[i];
+        }
+        gap /= 2;
+    }
+
+    // ------------------------------------------------------------------ create
+    function createBasket(NewBasket calldata p) external nonReentrant returns (address basket) {
+        if (p.mode == BasketVault.Mode.REBALANCER && !rebalancerLive) revert ModeNotLive();
+        _checkRules(p);
+        bytes32 composition = compositionOf(p.tokens);
+        _checkNotClone(composition, p.weightsBps);
+        uint256 seedUsd = _checkSeed(p.tokens, p.weightsBps, p.seedAmounts);
+
+        BasketVault vault =
+            new BasketVault(p.name, p.symbol, p.tokens, p.weightsBps, msg.sender, p.creatorFeeBps, p.mode);
+        basket = address(vault);
+        for (uint256 i; i < p.tokens.length; ++i) {
+            IERC20 t = IERC20(p.tokens[i]);
+            uint256 before = t.balanceOf(basket);
+            t.safeTransferFrom(msg.sender, basket, p.seedAmounts[i]);
+            uint256 got = t.balanceOf(basket) - before;
+            if (got != p.seedAmounts[i]) revert BadTransfer(p.tokens[i], p.seedAmounts[i], got);
+        }
+        vault.seed(p.seedAmounts, Math.mulDiv(seedUsd, 1e18, INITIAL_SHARE_USD));
+
+        baskets.push(basket);
+        isBasket[basket] = true;
+        _byComposition[composition].push(basket);
+        emit BasketCreated(basket, msg.sender, composition, p.name, p.symbol, p.tokens, p.weightsBps, seedUsd, p.mode);
+    }
+
+    function _checkRules(NewBasket calldata p) internal view {
+        uint256 nameLen = bytes(p.name).length;
+        uint256 symLen = bytes(p.symbol).length;
+        if (nameLen == 0 || nameLen > MAX_NAME_BYTES || symLen == 0 || symLen > MAX_SYMBOL_BYTES) revert BadName();
+        uint256 n = p.tokens.length;
+        if (n < MIN_TOKENS || n > MAX_TOKENS) revert BadTokenCount(n);
+        if (p.weightsBps.length != n || p.seedAmounts.length != n) revert LengthMismatch();
+        if (p.creatorFeeBps > MAX_CREATOR_FEE_BPS) revert CreatorFeeTooHigh(p.creatorFeeBps);
+
+        uint256 sum;
+        uint256 stocks;
+        uint256 cryptoBps;
+        for (uint256 i; i < n; ++i) {
+            if (i > 0 && p.tokens[i] <= p.tokens[i - 1]) revert NotSorted(i);
+            TokenInfo memory info = tokenInfo[p.tokens[i]];
+            if (info.kind == Kind.NONE || !info.mintable) revert NotAllowed(p.tokens[i]);
+            uint16 w = p.weightsBps[i];
+            if (w < MIN_WEIGHT_BPS || w > MAX_WEIGHT_BPS) revert BadWeight(i, w);
+            sum += w;
+            if (info.kind == Kind.CRYPTO) cryptoBps += w;
+            else stocks++;
+        }
+        if (sum != 10_000) revert WeightsNotFull(sum);
+        if (stocks < MIN_STOCKS) revert TooFewStocks(stocks);
+        if (cryptoBps > MAX_CRYPTO_BPS) revert TooMuchCrypto(cryptoBps);
+    }
+
+    function _checkNotClone(bytes32 composition, uint16[] calldata weights_) internal view {
+        address[] storage same = _byComposition[composition];
+        if (same.length >= MAX_VARIANTS) revert TooManyVariants();
+        for (uint256 i; i < same.length; ++i) {
+            uint256 gap = weightGap(weights_, BasketVault(same[i]).weights());
+            if (gap < MIN_GAP_BPS) revert BasketTooSimilar(same[i], gap);
+        }
+    }
+
+    /// @return total the seed's value in USD (18 decimals)
+    function _checkSeed(address[] calldata tokens_, uint16[] calldata weights_, uint256[] calldata amounts)
+        internal
+        view
+        returns (uint256 total)
+    {
+        uint256 n = tokens_.length;
+        uint256[] memory values = new uint256[](n);
+        for (uint256 i; i < n; ++i) {
+            (uint256 px, bool ok) = priceAdapter.priceOf(tokens_[i]);
+            if (!ok || px == 0) revert NoPrice(tokens_[i]);
+            values[i] = Math.mulDiv(amounts[i], px, 10 ** IERC20Metadata(tokens_[i]).decimals());
+            total += values[i];
+        }
+        if (total < MIN_SEED_USD) revert SeedTooSmall(total);
+        for (uint256 i; i < n; ++i) {
+            uint256 actual = Math.mulDiv(values[i], 10_000, total);
+            uint256 d = actual > weights_[i] ? actual - weights_[i] : weights_[i] - actual;
+            if (d > SEED_TOLERANCE_BPS) revert SeedOffWeights(i, actual, weights_[i]);
+        }
+    }
+}
