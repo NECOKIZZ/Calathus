@@ -158,6 +158,7 @@ function Hero() {
       <Fan />
       {/* the fade at the foot of the hero sits in front of the cards; a hovered card rises above it */}
       <div className="hero-veil" aria-hidden />
+      <div className="hero-veil-side" aria-hidden />
     </section>
     </Desk>
   );
