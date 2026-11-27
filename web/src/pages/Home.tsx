@@ -56,7 +56,7 @@ function Fan() {
   }, []);
   const mid = (HAND.length - 1) / 2;
   return (
-    <div className="hide-md" style={{ display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "170px 44px 60px", flex: "none" }}>
+    <div className="hide-md" style={{ display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "120px 44px 170px", flex: "none" }}>
       {HAND.map((t, i) => {
         const off = i - mid;
         const h = hover === i;
