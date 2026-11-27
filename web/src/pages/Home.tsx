@@ -229,8 +229,11 @@ function Statement() {
 // ------------------------------------------------------------------ builder
 const PICKS = ["NVDA", "MSFT", "COIN", "AMZN", "GOOGL", "META", "TSM", "AMD", "TSLA", "SPY", "QQQ", "MU"];
 
-export function Builder() {
-  const [chosen, setChosen] = useState<string[]>(["NVDA", "MSFT", "TSM"]);
+/** The basket builder. `first`: a stock to start with (the + on a stock card), placed first. */
+export function Builder({ first }: { first?: string }) {
+  const start = first && STOCKS[first] ? [first] : ["NVDA", "MSFT", "TSM"];
+  const [chosen, setChosen] = useState<string[]>(start);
+  const picks = first && STOCKS[first] && !PICKS.includes(first) ? [first, ...PICKS] : PICKS;
   const toggle = (t: string) => setChosen((c) => (c.includes(t) ? c.filter((x) => x !== t) : c.length >= 10 ? c : [...c, t]));
   const w = chosen.length ? Math.floor(100 / chosen.length) : 0;
   const weightOf = (i: number) => w + (i === 0 ? 100 - w * chosen.length : 0);
@@ -245,7 +248,7 @@ export function Builder() {
             Pick 3 to 10
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))", gap: 14 }}>
-            {PICKS.filter((t) => STOCKS[t]).map((t) => {
+            {picks.filter((t) => STOCKS[t]).map((t) => {
               const on = chosen.includes(t);
               return (
                 <button key={t} onClick={() => toggle(t)} aria-pressed={on} style={{ position: "relative", justifySelf: "center", transition: "transform 0.25s", transform: on ? "translateY(-4px)" : undefined }}>

@@ -3,7 +3,7 @@
 // at the top, real logos and the number at the bottom. Stocks use the same card with their own logo.
 import type { CSSProperties } from "react";
 import { BASKETS, STOCKS, logoOf, usd, type Basket } from "../data";
-import { Mark } from "./shared";
+import { Mark, go } from "./shared";
 import { BRAND_COLOR } from "../brandColors";
 import { CARD_COLOR } from "../cardColors";
 
@@ -165,7 +165,12 @@ export function StockCert({ t, size = "md", weight, style, onClick }: { t: strin
   const px = tickerPx(t.length, size);
   const up = s.change24h >= 0;
   return (
-    <div className="scard" onClick={onClick} style={{ width: d.w, height: d.h, borderRadius: d.r, cursor: onClick ? "pointer" : undefined, ...style }} aria-label={`${s.name} (${t})`}>
+    <div
+      className={`scard scard-${size}`}
+      onClick={onClick}
+      style={{ width: d.w, height: d.h, borderRadius: d.r, cursor: onClick ? "pointer" : undefined, ["--c" as string]: col.c, ["--frame-r" as string]: `${Math.max(4, d.r - 7)}px`, ...style }}
+      aria-label={`${s.name} (${t})`}
+    >
       <div className="scard-glow" style={{ background: glow(col.c, col.l) }} />
       {src && size !== "sm" && <img className="scard-wm" src={src} alt="" aria-hidden style={{ width: d.wm[0], height: d.wm[0], right: d.wm[1], top: d.wm[2] }} />}
       <div className="scard-in" style={{ padding: d.pad }}>
@@ -193,7 +198,21 @@ export function StockCert({ t, size = "md", weight, style, onClick }: { t: strin
               <div className="scard-p">{usd(s.price)}</div>
               <div className={`scard-c ${up ? "u" : "d"}`}>{arrow(s.change24h)}</div>
             </div>
-            {size === "lg" && <span className="scard-plus">+</span>}
+            {size === "lg" && (
+              <button
+                className="scard-plus"
+                aria-label={`Start a basket with ${s.name}`}
+                title={`Start a basket with ${t}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  go(`/create/${t}`);
+                }}
+              >
+                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
+                  <path d="M6 1v10M1 6h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
+              </button>
+            )}
           </div>
         )}
       </div>
