@@ -13,32 +13,33 @@ import { ABOUT } from "../stockInfo";
 // straightens and comes to the front, and a read-out types itself out above it.
 const HAND = ["NVDA", "MSFT", "TSLA", "GOOGL", "SPY"];
 
-function useTypewriter(text: string, speed = 16) {
+function useTypewriter(text: string, speed: number, run: boolean) {
   const [n, setN] = useState(0);
   useEffect(() => {
+    if (!run) return; // keep what's typed while the read-out fades out
     setN(0);
-    if (!text) return;
     const id = setInterval(() => setN((k) => (k >= text.length ? (clearInterval(id), k) : k + 1)), speed);
     return () => clearInterval(id);
-  }, [text, speed]);
+  }, [text, speed, run]);
   return text.slice(0, n);
 }
 
-/** The read-out: a small square panel over the card, a leader line down to it, text typed in. */
-function Readout({ t, tilt }: { t: string; tilt: number }) {
+/** The read-out: a small square panel over the card, a leader line down to it, text typed in.
+    It stays mounted so it can fade out as smoothly as it fades in. */
+function Readout({ t, tilt, active }: { t: string; tilt: number; active: boolean }) {
   const s = STOCKS[t];
   const head = `${t} · ${usd(s.price)} · ${s.change24h >= 0 ? "▲" : "▼"} ${Math.abs(s.change24h).toFixed(2)}%`;
   const body = ABOUT[t] ?? s.name;
-  const typedHead = useTypewriter(head, 14);
-  const typedBody = useTypewriter(typedHead.length === head.length ? body : "", 18);
+  const typedHead = useTypewriter(head, 14, active);
+  const typedBody = useTypewriter(body, 18, active && typedHead.length === head.length);
   const done = typedBody.length === body.length;
   return (
-    <div className="readout" style={{ ["--r" as string]: `${-tilt}deg` }}>
+    <div className={`readout${active ? " on" : ""}`} style={{ ["--r" as string]: `${-tilt}deg` }} aria-hidden={!active}>
       <div className="readout-box">
         <div className="readout-head">{typedHead}</div>
         <div className="readout-body">
           {typedBody}
-          {!done && <span className="readout-cursor" />}
+          {active && !done && <span className="readout-cursor" />}
         </div>
       </div>
       <span className="readout-line" />
@@ -50,9 +51,14 @@ function Readout({ t, tilt }: { t: string; tilt: number }) {
 function Fan() {
   const [hover, setHover] = useState<number | null>(null);
   const [dealt, setDealt] = useState(false);
+  const [settled, setSettled] = useState(false); // the deal-in stagger is only for the first deal
   useEffect(() => {
-    const id = setTimeout(() => setDealt(true), 150);
-    return () => clearTimeout(id);
+    const a = setTimeout(() => setDealt(true), 150);
+    const b = setTimeout(() => setSettled(true), 1200);
+    return () => {
+      clearTimeout(a);
+      clearTimeout(b);
+    };
   }, []);
   const mid = (HAND.length - 1) / 2;
   return (
@@ -72,12 +78,12 @@ function Fan() {
             style={{
               margin: "0 -44px",
               zIndex: h ? 50 : 20 - Math.abs(Math.round(off * 2)),
-              transitionDelay: dealt && hover === null ? `${Math.abs(off) * 70}ms` : "0ms",
+              transitionDelay: dealt && !settled ? `${Math.abs(off) * 70}ms` : "0ms",
               transform: dealt ? `translateY(${ty - (h ? 26 : 0)}px) rotate(${h ? rot * 0.4 : rot}deg) scale(${h ? 1.05 : 1})` : "translateY(90px) rotate(0deg) scale(.9)",
               opacity: dealt ? 1 : 0,
             }}
           >
-            {h && <Readout t={t} tilt={rot * 0.4} />}
+            <Readout t={t} tilt={rot * 0.4} active={h} />
             <StockCert t={t} size="lg" />
           </div>
         );
