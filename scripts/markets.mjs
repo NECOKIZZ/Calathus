@@ -224,6 +224,24 @@ const STOCKISH =
 const TICKERS = new Set(
   "AAPL TSLA NVDA MSFT GOOGL GOOG AMZN META SPY QQQ COIN HOOD MSTR AMD PLTR NFLX CRCL AVGO ORCL TSM MU GLD SLV SPCX SNDK SKHY INTC".split(" "),
 );
+// Who issues Hyperliquid's tokenized stocks (by the deployer of the HyperCore token).
+const HL_ISSUERS = {
+  "0xe2810af447c12c787ce02e60587c248529344b8a": "xStocks (Payward), wrapped",
+  "0x00eee00eff6addf376a0b15c14c1c5c22963f69a": "EQX SPC Ltd",
+  "0xc96fbe547f9cc728dc0a476378fb7bab58069af6": "SPCXD deployer (unverified)",
+  "0xf036a5261406a394bd63eb4df49c464634a66155": "Unit (xStock bridged by Unit)",
+  "0x9a93d976277bfda0b69b1625358cb257f4908106": "plain tickers: junk, never list",
+};
+// Companies that are still private: tokens on them have no reliable price. Never listed.
+const PRE_IPO = new Set(["ANT", "ANTH", "ANTHROPIC"]);
+/** The stock a Hyperliquid token stands for: NVDAX, EQNVDA, USPYX -> NVDA, NVDA, SPY; EQGOOG -> GOOGL. */
+const underlyingOf = (name, fullName) => {
+  const n = name.toUpperCase();
+  const fromName = n.startsWith("EQ") ? n.slice(2) : n.startsWith("U") && n.endsWith("X") ? n.slice(1, -1) : n.endsWith("X") || n.endsWith("D") ? n.slice(0, -1) : n;
+  const fix = { GOOG: "GOOGL", SP500: "SPY" };
+  if (/sp500/i.test(fullName ?? "")) return "SPY";
+  return fix[fromName] ?? fromName;
+};
 
 async function hyperliquid() {
   const API = "https://api.hyperliquid.xyz/info";
@@ -234,7 +252,8 @@ async function hyperliquid() {
     .map((u, i) => ({ u, c: ctxs[i], base: tokens.get(u.tokens[0]), quote: tokens.get(u.tokens[1]) }))
     .filter(({ base }) => {
       const bare = base.name.toUpperCase().replace(/^(EQ|U)/, "").replace(/X$/, "");
-      return TICKERS.has(base.name.toUpperCase()) || TICKERS.has(bare) || STOCKISH.test(base.fullName ?? "");
+      // by full name ("Wrapped NVIDIA xStock", "EQX Tokenized NVDA") as well as by ticker
+      return TICKERS.has(base.name.toUpperCase()) || TICKERS.has(bare) || STOCKISH.test(base.fullName ?? "") || /xstock|eqx/i.test(base.fullName ?? "");
     });
   const rows = await pool(pairs, 3, async ({ u, c, base, quote }) => {
     const [details, book] = await Promise.all([
@@ -262,13 +281,21 @@ async function hyperliquid() {
       deployer: details.deployer ?? null,
       circulatingSupply: details.circulatingSupply ?? null,
       hyperEvm: base.evmContract?.address ?? null,
+      underlying: underlyingOf(base.name, base.fullName),
+      issuer: HL_ISSUERS[(details.deployer ?? "").toLowerCase()] ?? "unknown",
+      preIpo: PRE_IPO.has(underlyingOf(base.name, base.fullName)),
+      spotIndex: u.index,
+      szDecimals: base.szDecimals,
       dayVolumeUsd: Math.round(Number(c.dayNtlVlm ?? 0)),
       bestBid,
       bestAsk,
       spreadPct: spreadPct === null ? null : Number(spreadPct.toFixed(2)),
       depthWithin2PctUsd: { bid: depthBid2, ask: depthAsk2 },
       // solid enough to hold in a basket: a tight market with real depth on both sides
-      solid: spreadPct !== null && spreadPct < 1 && depthBid2 >= 10_000 && depthAsk2 >= 10_000,
+      solid:
+        spreadPct !== null && spreadPct < 1 && depthBid2 >= 10_000 && depthAsk2 >= 10_000 &&
+        !PRE_IPO.has(underlyingOf(base.name, base.fullName)) &&
+        (details.deployer ?? "").toLowerCase() !== "0x9a93d976277bfda0b69b1625358cb257f4908106",
     };
   });
   // liquidity on a book: the thinner side of the depth within 2% of the mid
@@ -279,7 +306,7 @@ async function hyperliquid() {
   save("hyperliquid-spot", {
     chain: "Hyperliquid spot (stock liquidity for Elysium)",
     generatedAt: new Date().toISOString(),
-    rule: "solid = spread < 1% and at least $10,000 of bids and of asks within 2% of the mid",
+    rule: "solid = spread < 1% and at least $10,000 of bids and of asks within 2% of the mid; never pre-IPO companies or the junk plain-ticker issuer",
     liquidity: `listed = the top ${MAX_LISTED} solid pairs by the thinner side of the 2% depth`,
     counts: { stockLikePairs: rows.length, solid: ok.length, listed: listed.length },
     pairs: rows,
