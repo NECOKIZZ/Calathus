@@ -35,5 +35,6 @@ export const BRAND_COLOR: Record<string, string> = {
   "EWY": "#000000",
   "SGOV": "#2E7D32",
   "SLV": "#A8A9AD",
-  "USO": "#1F1F1F"
+  "USO": "#1F1F1F",
+  "SKHY": "#EA002C"
 };

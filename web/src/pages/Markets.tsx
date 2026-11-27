@@ -3,6 +3,7 @@ import { BASKETS, STOCKS, PRICES_AT, usd } from "../data";
 import { round } from "../league";
 import { BasketTable } from "../components/BasketTable";
 import { BasketMark, Change, Stat, StockLogo, go } from "../components/shared";
+import { CURRENT } from "../chains";
 
 const TAGS: Record<string, string[]> = {
   "ai-kings": ["Tech", "Chips"],
@@ -34,7 +35,8 @@ export function Markets() {
   const movers = [...BASKETS].sort((a, b) => Math.abs(b.change24h) - Math.abs(a.change24h)).slice(0, 5);
   const rows = BASKETS.filter((b) => f === "Any" || TAGS[b.id]?.includes(f));
   const stocks = Object.values(STOCKS).sort((a, b) => a.ticker.localeCompare(b.ticker));
-  const tvl = BASKETS.reduce((s, b) => s + b.staked * 3.2, 0);
+  // held in baskets: from the chain when live (NAV × shares); a demo estimate in preview
+  const tvl = BASKETS.reduce((s, b) => s + (b.address ? b.price * (b.supply ?? 0) : b.staked * 3.2), 0);
 
   return (
     <div className="wrap" style={{ paddingTop: 56 }}>
@@ -43,10 +45,10 @@ export function Markets() {
       </h1>
 
       <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 32, marginTop: 40 }}>
-        <Stat label="Held in baskets" value={usd(tvl, 0)} sub={`${BASKETS.length} baskets`} />
+        <Stat label="Held in baskets" value={usd(tvl, 0)} sub={`${BASKETS.length} basket${BASKETS.length === 1 ? "" : "s"}`} />
         <Stat label="League pot" value={usd(r.pot)} sub={`Ends in ${r.endsIn}`} />
-        <Stat label="Stocks" value={Object.keys(STOCKS).length} sub="with Chainlink prices" />
-        <Stat label="Prices updated" value={`${new Date(PRICES_AT).toUTCString().slice(17, 22)}`} sub="UTC · Robinhood Chain" />
+        <Stat label="Stocks" value={Object.keys(STOCKS).length} sub={`with ${CURRENT.priceSource} prices`} />
+        <Stat label="Prices updated" value={`${new Date(PRICES_AT).toUTCString().slice(17, 22)}`} sub={`UTC · ${CURRENT.name}`} />
       </div>
 
       <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "1fr 288px", gap: 48, marginTop: 88 }}>
@@ -124,7 +126,7 @@ export function Markets() {
                 <BasketMark basket={b} size={32} />
                 <span style={{ lineHeight: 1.3 }}>
                   <span style={{ display: "block", fontWeight: 500, fontSize: 15 }}>{b.name}</span>
-                  <span className="dim" style={{ fontSize: 13 }}>{b.holders} holders</span>
+                  <span className="dim" style={{ fontSize: 13 }}>{b.address ? `${b.parts.length} stocks` : `${b.holders} holders`}</span>
                 </span>
                 <span style={{ textAlign: "right", lineHeight: 1.3 }}>
                   <span className="num" style={{ display: "block", fontSize: 15 }}>{usd(b.price)}</span>

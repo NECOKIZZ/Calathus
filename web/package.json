@@ -7,14 +7,17 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:single": "tsc -b && vite build --mode single",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:fork": "tsc -b && VITE_LOCAL_FORK=1 vite build",
+    "e2e:fork": "node e2e/fork.e2e.mjs"
   },
   "dependencies": {
     "@mawtech/glass-ui": "^0.2.2",
     "lucide-react": "^0.468.0",
     "motion": "^11.18.2",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "viem": "^2.58.8"
   },
   "devDependencies": {
     "@types/react": "^18.3.12",

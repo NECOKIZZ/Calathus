@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
 import { Plus, Minus, X, ArrowRight } from "lucide-react";
-import { BASKETS, STOCKS, basketById, tracking, usd } from "../data";
+import { BASKETS, PREVIEW, STOCKS, tracking, usd } from "../data";
+import { CURRENT } from "../chains";
+import { createBasket, type Step } from "../onchain";
+import { reloadBaskets } from "../baskets";
+import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "../wallet";
+import { Steps } from "../components/Steps";
 import { round, standings } from "../league";
 import { BasketTable } from "../components/BasketTable";
 import { BasketCert, StockCert } from "../components/Cert";
@@ -11,7 +16,8 @@ import { ABOUT } from "../stockInfo";
 // ------------------------------------------------------------------ hero: a hand of stock cards on the basket
 // Kickoff's deck: cards fanned 7° apart, each dropping a little further out. Hover a card and it lifts,
 // straightens and comes to the front, and a read-out types itself out above it.
-const HAND = ["NVDA", "MSFT", "TSLA", "GOOGL", "SPY"];
+// the hero's hand: these five where the chain has them, topped up with its most liquid stocks
+const HAND = ["NVDA", "MSFT", "TSLA", "GOOGL", "SPY"].filter((t) => STOCKS[t]).concat(Object.keys(STOCKS)).filter((t, i, a) => a.indexOf(t) === i).slice(0, 5);
 
 function useTypewriter(text: string, speed: number, run: boolean) {
   const [n, setN] = useState(0);
@@ -173,7 +179,7 @@ function Deck() {
     <section className="section">
       <div className="wrap">
         <SectionHead
-          eyebrow={`${all.length} stock tokens · Robinhood Chain`}
+          eyebrow={`${all.length} stock tokens · ${CURRENT.name}`}
           title={
             <>
               Every stock, <span className="serif">one token.</span>
@@ -236,17 +242,65 @@ function Statement() {
 }
 
 // ------------------------------------------------------------------ builder
-const PICKS = ["NVDA", "MSFT", "COIN", "AMZN", "GOOGL", "META", "TSM", "AMD", "TSLA", "SPY", "QQQ", "MU"];
+const PICKS = ["NVDA", "MSFT", "COIN", "AMZN", "GOOGL", "META", "TSM", "AMD", "TSLA", "SPY", "QQQ", "MU", "AAPL", "SKHY", "SPCX", "PLTR"];
+
+/** Equal weights in basis points, the remainder on the first stock: 3 stocks = 34/33/33. */
+const equalBps = (n: number) => Array.from({ length: n }, (_, i) => Math.floor(10_000 / n) + (i === 0 ? 10_000 - Math.floor(10_000 / n) * n : 0));
 
 /** The basket builder. `first`: a stock to start with (the + on a stock card), placed first. */
 export function Builder({ first }: { first?: string }) {
-  const start = first && STOCKS[first] ? [first] : ["NVDA", "MSFT", "TSM"];
+  const here = PICKS.filter((t) => STOCKS[t]).concat(Object.keys(STOCKS).filter((t) => !PICKS.includes(t)));
+  const start = first && STOCKS[first] ? [first] : here.slice(0, 3);
   const [chosen, setChosen] = useState<string[]>(start);
-  const picks = first && STOCKS[first] && !PICKS.includes(first) ? [first, ...PICKS] : PICKS;
+  const picks = first && STOCKS[first] ? [first, ...here.filter((t) => t !== first)] : here;
   const toggle = (t: string) => setChosen((c) => (c.includes(t) ? c.filter((x) => x !== t) : c.length >= 10 ? c : [...c, t]));
-  const w = chosen.length ? Math.floor(100 / chosen.length) : 0;
-  const weightOf = (i: number) => w + (i === 0 ? 100 - w * chosen.length : 0);
+  const bps = equalBps(chosen.length);
   const ok = chosen.length >= 3;
+
+  const w = useWallet();
+  const [name, setName] = useState("");
+  const [symbol, setSymbol] = useState("");
+  const [seed, setSeed] = useState("10");
+  const [steps, setSteps] = useState<Step[]>([]);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const seedUsd = parseFloat(seed) || 0;
+  const named = name.trim().length >= 2 && /^[A-Z0-9]{2,8}$/.test(symbol);
+
+  async function create() {
+    setErr(null);
+    if (!w.address) return openWallet();
+    if (!onRightChain(w)) return switchNetwork().catch((e) => setErr(friendly(e)));
+    setBusy(true);
+    try {
+      const legs = chosen.map((t, i) => ({ token: STOCKS[t].token, symbol: STOCKS[t].symbol, weightBps: bps[i] }));
+      const addr = await createBasket({ name: name.trim(), symbol, legs, seedUsd, owner: w.address }, setSteps);
+      await reloadBaskets();
+      go(`/basket/${addr.toLowerCase()}`);
+    } catch (e) {
+      setErr(friendly(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const label = PREVIEW
+    ? `Opens when ${CURRENT.short} goes live`
+    : !ok
+      ? `Add ${3 - chosen.length} more`
+      : !named
+        ? "Name it first"
+        : seedUsd < 10
+          ? "Seed at least $10"
+          : !w.address
+            ? "Connect wallet"
+            : !onRightChain(w)
+              ? `Switch to ${CURRENT.short}`
+              : busy
+                ? "Check your wallet…"
+                : "Create basket";
+  const disabled = PREVIEW || !ok || !named || seedUsd < 10 || busy;
+
   return (
     <div style={{ position: "relative", marginTop: 64 }}>
       <span className="glow glow-a" style={{ width: 520, height: 360, left: -60, top: -80 }} />
@@ -254,10 +308,10 @@ export function Builder({ first }: { first?: string }) {
       <div className="glass stack-sm" style={{ position: "relative", display: "grid", gridTemplateColumns: "1.35fr 1fr" }}>
         <div style={{ padding: 32, borderRight: "1px solid var(--line)" }}>
           <div className="eyebrow" style={{ marginBottom: 20 }}>
-            Pick 3 to 10
+            Pick 3 to 10 · {CURRENT.name}
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))", gap: 14 }}>
-            {picks.filter((t) => STOCKS[t]).map((t) => {
+            {picks.map((t) => {
               const on = chosen.includes(t);
               return (
                 <button key={t} onClick={() => toggle(t)} aria-pressed={on} style={{ position: "relative", justifySelf: "center", transition: "transform 0.25s", transform: on ? "translateY(-4px)" : undefined }}>
@@ -271,6 +325,10 @@ export function Builder({ first }: { first?: string }) {
           <div className="eyebrow" style={{ marginBottom: 20 }}>
             Your basket
           </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 110px", gap: 10, marginBottom: 22 }}>
+            <input className="field" value={name} onChange={(e) => setName(e.target.value.slice(0, 32))} placeholder="Name" aria-label="Basket name" style={{ fontSize: 15 }} />
+            <input className="field mono" value={symbol} onChange={(e) => setSymbol(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8))} placeholder="TICKER" aria-label="Basket ticker" style={{ fontSize: 14 }} />
+          </div>
           <div style={{ display: "grid", gap: 16, flex: 1, alignContent: "start" }}>
             {chosen.map((t, i) => (
               <div key={t} style={{ display: "grid", gridTemplateColumns: "64px 1fr 44px 20px", alignItems: "center", gap: 12, fontSize: 14 }}>
@@ -278,10 +336,10 @@ export function Builder({ first }: { first?: string }) {
                   {t}
                 </span>
                 <span style={{ height: 4, background: "var(--line)", borderRadius: 2 }}>
-                  <span style={{ display: "block", height: 4, width: `${weightOf(i)}%`, background: "var(--accent)", borderRadius: 2, transition: "width 0.4s" }} />
+                  <span style={{ display: "block", height: 4, width: `${bps[i] / 100}%`, background: "var(--accent)", borderRadius: 2, transition: "width 0.4s" }} />
                 </span>
                 <span className="num muted" style={{ textAlign: "right" }}>
-                  {weightOf(i)}%
+                  {Math.round(bps[i] / 100)}%
                 </span>
                 <button onClick={() => toggle(t)} aria-label={`Remove ${t}`} className="dim">
                   <X size={15} />
@@ -291,13 +349,23 @@ export function Builder({ first }: { first?: string }) {
             {!chosen.length && <span className="dim">Pick at least 3.</span>}
           </div>
           <hr className="divider" style={{ margin: "24px 0" }} />
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, marginBottom: 20 }}>
-            <span className="muted">Seed</span>
-            <span className="num">$10.00</span>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 14, marginBottom: 8 }}>
+            <span className="muted">Seed, in the stocks themselves</span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+              <span className="num muted">$</span>
+              <input className="field num" inputMode="decimal" value={seed} onChange={(e) => setSeed(e.target.value.replace(/[^0-9.]/g, ""))} aria-label="Seed in dollars" style={{ width: 90, height: 34, textAlign: "right", fontSize: 14 }} />
+            </span>
           </div>
-          <button className="btn btn-lime" disabled={!ok} onClick={() => go("/create")}>
-            {ok ? "Create basket" : `Add ${3 - chosen.length} more`}
+          <div className="dim" style={{ fontSize: 12, marginBottom: 20, lineHeight: 1.5 }}>
+            {ok && seedUsd >= 10
+              ? chosen.map((t, i) => `${((seedUsd * bps[i]) / 10_000 / STOCKS[t].price).toFixed(4)} ${STOCKS[t].symbol}`).join(" · ")
+              : "At least $10, paid from your wallet at the weights above."}
+          </div>
+          <button className="btn btn-lime" disabled={disabled} onClick={create}>
+            {label}
           </button>
+          {steps.length > 0 && <Steps steps={steps} />}
+          {err && <div className="modal-err">{err}</div>}
         </div>
       </div>
     </div>
@@ -413,7 +481,7 @@ const FAQ: [string, string][] = [
   ["What is a basket?", "A token that holds real tokenized stocks in fixed amounts. One share is a slice of everything inside."],
   ["Can I get the stocks out?", "Yes. Redeem a basket any time and receive the stock tokens it holds, with no fee."],
   ["Does the token track what's inside?", "Each basket page charts the token's price against the value of its stocks, with a tracking score."],
-  ["Where do prices come from?", "Chainlink feeds for each stock token, dividends included."],
+  ["Where do prices come from?", "Chainlink feeds for each stock token on Robinhood Chain and Base, dividends included. On Elysium, Hyperliquid's own spot markets."],
   ["How does the League work?", "Stake shares and pay 0.02% a day. Each week the top half of baskets split the pot, most to first place."],
 ];
 

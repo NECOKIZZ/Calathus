@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowUpRight, Sun, Moon } from "lucide-react";
 import { STOCKS, logoOf, usd, type Basket } from "../data";
+import { NetworkSwitcher, WalletButton } from "./WalletUi";
 
 // ------------------------------------------------------------------ routing (hash, so a static file works)
 export function useRoute(): string[] {
@@ -122,15 +123,14 @@ export function Nav({ route }: { route: string[] }) {
           <button className="icon-btn" onClick={toggle} aria-label={theme === "dark" ? "Light mode" : "Dark mode"} title={theme === "dark" ? "Light mode" : "Dark mode"}>
             {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
           </button>
+          <NetworkSwitcher />
           {route.length === 0 ? (
             // the landing page sells the product; the wallet belongs to the app
             <a href="#/markets" className="btn btn-white btn-sm">
               Launch app
             </a>
           ) : (
-            <a href="#/markets" className="btn btn-line btn-sm">
-              Connect wallet
-            </a>
+            <WalletButton />
           )}
         </div>
       </div>
@@ -161,7 +161,7 @@ export function Tape() {
 // ------------------------------------------------------------------ footer
 const COLS: { title: string; links: [string, string][] }[] = [
   { title: "Product", links: [["Markets", "#/markets"], ["Stocks", "#/stocks"], ["League", "#/league"], ["Create a basket", "#/create"]] },
-  { title: "Chains", links: [["Robinhood Chain", "#/"], ["Base", "#/"], ["Elysium", "#/"]] },
+  { title: "Chains", links: [["Elysium", "?chain=elysium#/markets"], ["Robinhood Chain", "?chain=robinhood#/markets"], ["Base", "?chain=base#/markets"]] },
   { title: "Developers", links: [["Docs", "#/learn"], ["Contracts", "#/"], ["GitHub", "#/"]] },
   { title: "Company", links: [["About", "#/"], ["Careers", "#/"], ["Contact", "#/"]] },
   { title: "Legal", links: [["Terms", "#/"], ["Privacy", "#/"], ["Risk disclosure", "#/"]] },

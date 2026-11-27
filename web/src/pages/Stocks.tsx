@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
+import { CURRENT } from "../chains";
 import { STOCKS, basketsWith, stockHistory, usd, PRICES_AT } from "../data";
 import { StockCert } from "../components/Cert";
 import { BasketTable } from "../components/BasketTable";
@@ -12,7 +13,7 @@ export function Stocks() {
   list = sort === "A–Z" ? list.sort((a, b) => a.ticker.localeCompare(b.ticker)) : list.sort((a, b) => Math.abs(b.change24h) - Math.abs(a.change24h));
   return (
     <div className="wrap" style={{ paddingTop: 40 }}>
-      <div className="eyebrow">Robinhood Chain · Chainlink prices</div>
+      <div className="eyebrow">{CURRENT.name} · {CURRENT.priceSource} prices</div>
       <h1 className="display" style={{ fontSize: 56, marginTop: 16 }}>
         Stocks, <span className="serif">as tokens.</span>
       </h1>
@@ -40,7 +41,7 @@ export function Stocks() {
         ))}
       </div>
       <p className="dim" style={{ fontSize: 13, marginTop: 40 }}>
-        Prices: Chainlink, {new Date(PRICES_AT).toUTCString().slice(5, 22)} UTC · 24h change is demo data
+        Prices: {CURRENT.priceSource}, {new Date(PRICES_AT).toUTCString().slice(5, 22)} UTC · 24h change is demo data
       </p>
     </div>
   );
@@ -62,7 +63,7 @@ export function StockPage({ t }: { t: string }) {
         </Reveal>
         <div>
           <div className="eyebrow">
-            {s.ticker} · {s.kind === "etf" ? "Fund" : "Stock"} token · Robinhood Chain
+            {s.ticker} · {s.kind === "etf" ? "Fund" : "Stock"} token · {CURRENT.name}
           </div>
           <h1 className="display" style={{ fontSize: 64, marginTop: 16 }}>
             {s.name}
@@ -78,7 +79,7 @@ export function StockPage({ t }: { t: string }) {
           </div>
           <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 32, marginTop: 32 }}>
             <Stat label="30 days" value={<Change v={month} digits={1} />} />
-            <Stat label="Price source" value="Chainlink" />
+            <Stat label="Price source" value={CURRENT.priceSource} />
             <Stat label="Includes" value="Dividends" />
             <Stat label="In baskets" value={inside.length} />
           </div>

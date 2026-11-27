@@ -4,6 +4,30 @@ import { Home, Builder, Faq } from "./pages/Home";
 import { Markets } from "./pages/Markets";
 import { BasketPage } from "./pages/Basket";
 import { League } from "./pages/League";
+import { WalletModal } from "./components/WalletUi";
+import { useBasketStatus } from "./baskets";
+import { CURRENT, DEPLOYMENT, LOCAL_FORK } from "./chains";
+
+/** A thin line under the nav on a chain whose contracts aren't deployed yet: real prices, demo baskets. */
+function PreviewBar() {
+  if (DEPLOYMENT && !LOCAL_FORK) return null;
+  return (
+    <div className="preview-bar">
+      <div className="wrap">
+        <span className="net-dot live" style={DEPLOYMENT ? undefined : { background: "transparent", boxShadow: "none", borderColor: "var(--text-3)" }} />
+        {DEPLOYMENT ? (
+          <span>
+            <b style={{ color: "var(--text)", fontWeight: 500 }}>Local fork of {CURRENT.name}.</b> Test contracts on 127.0.0.1:8545.
+          </span>
+        ) : (
+          <span>
+            <b style={{ color: "var(--text)", fontWeight: 500 }}>{CURRENT.name} preview.</b> Stock prices are real; baskets are examples until the contracts go live.
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
 
 function Create({ first }: { first?: string }) {
   return (
@@ -19,6 +43,7 @@ function Create({ first }: { first?: string }) {
 
 export default function App() {
   const route = useRoute();
+  useBasketStatus(); // re-render every page when the live baskets reload
   const page =
     route[0] === "markets" ? (
       <Markets />
@@ -40,9 +65,11 @@ export default function App() {
   return (
     <>
       <Nav route={route} />
+      <PreviewBar />
       <Tape />
       <main>{page}</main>
       <Footer />
+      <WalletModal />
     </>
   );
 }

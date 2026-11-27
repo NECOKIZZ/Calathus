@@ -1,23 +1,29 @@
-// App data. Stock prices are the real Chainlink snapshot in markets/robinhood.json (Robinhood Chain,
-// `npm run markets` in the repo root refreshes it). Baskets, balances and history are demo data until
-// the app is wired to the deployed contracts.
+// App data for the chain being shown (chains.ts): its listed stocks with real prices from the latest
+// market scan (`npm run markets` in the repo root refreshes markets/*.json). Baskets come from the
+// chain's factory once it's deployed (baskets.ts); until then, and for the League and history charts,
+// they are demo data.
 import rh from "../../markets/robinhood.json";
+import bs from "../../markets/base.json";
+import hl from "../../markets/hyperliquid-spot.json";
+import ely from "../../markets/elysium.json";
+import { CURRENT, DEPLOYMENT } from "./chains";
 
 const logoFiles = import.meta.glob("./assets/logos/*.png", { eager: true, import: "default" }) as Record<string, string>;
 export const logoOf = (ticker: string): string | undefined => logoFiles[`./assets/logos/${ticker}.png`];
 
 export interface Stock {
-  ticker: string;
+  ticker: string; //       the company's own ticker (NVDA), whatever the token is called on this chain
   name: string;
   kind: "stock" | "etf";
   price: number;
-  token: string;
-  change24h: number; // %, demo
-  liquidityUsd: number; // on-chain pool liquidity (DexScreener)
-  liquidityRank: number; // 1 = most liquid; only the top 20 are listed
+  token: `0x${string}`; // the stock token's address on this chain
+  symbol: string; //       the token's own symbol (NVDA, NVDAc, wNVDAx, EQTSLA)
+  decimals: number;
+  issuer: string;
+  change24h: number; //    %, demo
+  liquidityUsd: number; // DexScreener pool liquidity, or the thinner side of a Hyperliquid book within 2%
+  liquidityRank: number; // 1 = most liquid; at most the top 20 are listed
 }
-
-type RhRow = { symbol: string; name: string; kind: string | null; token: string; price: number | null; basketable: boolean; listed?: boolean; liquidityUsd?: number; liquidityRank?: number };
 
 // deterministic pseudo-random numbers so demo charts don't jump between renders
 export function seeded(seed: string) {
@@ -31,32 +37,79 @@ export function seeded(seed: string) {
   };
 }
 
-const cleanName = (n: string) => n.replace(/\s*•\s*Robinhood Token$/i, "").trim();
+const NAMES: Record<string, string> = {
+  AAPL: "Apple",
+  SKHY: "SK hynix",
+  SPCX: "SpaceX",
+  SNDK: "SanDisk",
+  MU: "Micron Technology",
+  NVDA: "NVIDIA",
+  MSFT: "Microsoft",
+  GOOGL: "Alphabet",
+  AMZN: "Amazon",
+  META: "Meta Platforms",
+  TSLA: "Tesla",
+  SPY: "SPDR S&P 500 ETF",
+  QQQ: "Invesco QQQ (Nasdaq-100)",
+};
+const FUNDS = new Set(["SPY", "QQQ", "USO"]);
+const clean = (n: string) => n.replace(/\s*•\s*Robinhood Token$/i, "").trim();
+
+type Row = Omit<Stock, "change24h">;
+
+function robinhood(): Row[] {
+  type R = { symbol: string; name: string; kind: string | null; token: string; price: number | null; listed?: boolean; liquidityUsd?: number; liquidityRank?: number };
+  return (rh.tokens as R[])
+    .filter((t) => t.listed && t.price)
+    .map((t) => ({ ticker: t.symbol, name: clean(t.name), kind: t.kind === "etf" ? "etf" : "stock", price: t.price!, token: t.token as `0x${string}`, symbol: t.symbol, decimals: 18, issuer: "Robinhood", liquidityUsd: t.liquidityUsd ?? 0, liquidityRank: t.liquidityRank ?? 0 }));
+}
+
+function base(): Row[] {
+  type R = { symbol: string; name: string; token: string; decimals: number; price: number | null; listed?: boolean; liquidityUsd?: number; liquidityRank?: number };
+  return (bs.tokens as R[])
+    .filter((t) => t.listed && t.price)
+    .map((t) => {
+      const ticker = t.symbol.replace(/c$/, "");
+      return { ticker, name: NAMES[ticker] ?? t.name, kind: FUNDS.has(ticker) ? "etf" : "stock", price: t.price!, token: t.token as `0x${string}`, symbol: t.symbol, decimals: t.decimals, issuer: "Coinbase", liquidityUsd: t.liquidityUsd ?? 0, liquidityRank: t.liquidityRank ?? 0 };
+    });
+}
+
+function elysium(): Row[] {
+  type P = { token: string; underlying: string; issuer: string; bestBid: number | null; bestAsk: number | null; listed?: boolean; liquidityRank?: number; depthWithin2PctUsd: { bid: number; ask: number } };
+  type E = { token: string; elysium: string; bridged: boolean; decimals: number; hyperEvmSymbol: string };
+  const onEly = new Map((ely.tokens as E[]).map((e) => [e.token, e]));
+  return (hl.pairs as P[])
+    .filter((p) => p.listed && p.bestBid && p.bestAsk && onEly.get(p.token)?.bridged)
+    .map((p) => {
+      const e = onEly.get(p.token)!;
+      return {
+        ticker: p.underlying,
+        name: NAMES[p.underlying] ?? p.underlying,
+        kind: FUNDS.has(p.underlying) ? "etf" : "stock",
+        price: (p.bestBid! + p.bestAsk!) / 2,
+        token: e.elysium as `0x${string}`,
+        symbol: e.hyperEvmSymbol ?? p.token,
+        decimals: e.decimals,
+        issuer: p.issuer.startsWith("xStocks") ? "xStocks" : p.issuer.startsWith("EQX") ? "EQX" : p.issuer,
+        liquidityUsd: Math.min(p.depthWithin2PctUsd.bid, p.depthWithin2PctUsd.ask),
+        liquidityRank: p.liquidityRank ?? 0,
+      };
+    });
+}
+
+const rows = CURRENT.key === "robinhood" ? robinhood() : CURRENT.key === "base" ? base() : elysium();
 
 export const STOCKS: Record<string, Stock> = Object.fromEntries(
-  (rh.tokens as RhRow[])
-    // listed = basketable and among the chain's 20 most liquid stocks (scripts/markets.mjs)
-    .filter((t) => t.listed && t.price)
-    .sort((a, b) => (a.liquidityRank ?? 99) - (b.liquidityRank ?? 99))
+  rows
+    .sort((a, b) => a.liquidityRank - b.liquidityRank)
     .map((t) => {
-      const r = seeded(t.symbol);
-      return [
-        t.symbol,
-        {
-          ticker: t.symbol,
-          name: cleanName(t.name),
-          kind: t.kind === "etf" ? "etf" : "stock",
-          price: t.price as number,
-          token: t.token,
-          change24h: (r() - 0.42) * 6,
-          liquidityUsd: t.liquidityUsd ?? 0,
-          liquidityRank: t.liquidityRank ?? 0,
-        } satisfies Stock,
-      ];
+      const r = seeded(t.ticker);
+      return [t.ticker, { ...t, change24h: (r() - 0.42) * 6 } satisfies Stock];
     }),
 );
+export const stockByToken = (addr: string) => Object.values(STOCKS).find((s) => s.token.toLowerCase() === addr.toLowerCase());
 
-export const PRICES_AT = rh.generatedAt as string;
+export const PRICES_AT = (CURRENT.key === "robinhood" ? rh.generatedAt : CURRENT.key === "base" ? bs.generatedAt : hl.generatedAt) as string;
 
 export interface Basket {
   id: string;
@@ -69,7 +122,9 @@ export interface Basket {
   price: number; //                     per share, USD
   change24h: number;
   week: number[]; //                    daily % returns Mon..Sun so far this round
-  history: number[]; //                 30 days of share prices
+  history: number[]; //                 30 days of share prices (a live basket: just today, until there's history)
+  address?: `0x${string}`; //           a live basket's vault
+  supply?: number; //                   a live basket's shares outstanding
   staked: number; //                    USD staked in the League
   holders: number;
 }
@@ -87,7 +142,7 @@ function makeBasket(b: Omit<Basket, "price" | "change24h" | "week" | "history">,
   return { ...b, price, change24h: (price / history[history.length - 2] - 1) * 100, week: [...week, 0, 0], history };
 }
 
-export const BASKETS: Basket[] = [
+const DEMO_BASKETS: Basket[] = [
   makeBasket(
     {
       id: "ai-kings",
@@ -202,9 +257,54 @@ export const BASKETS: Basket[] = [
     },
     0.001,
   ),
+  makeBasket(
+    {
+      id: "memory",
+      name: "Memory",
+      symbol: "MEM",
+      creator: "ife",
+      mode: "Rider",
+      blurb: "The chips AI remembers with: memory makers and the GPU that eats it.",
+      parts: [
+        { t: "MU", w: 35 },
+        { t: "SKHY", w: 35 },
+        { t: "NVDA", w: 30 },
+      ],
+      staked: 8_400,
+      holders: 71,
+    },
+    0.005,
+  ),
+  makeBasket(
+    {
+      id: "big-seven",
+      name: "Big Seven",
+      symbol: "BIG7",
+      creator: "seyi",
+      mode: "Rider",
+      blurb: "The seven giants of the US market, close to equal.",
+      parts: [
+        { t: "AAPL", w: 15 },
+        { t: "MSFT", w: 15 },
+        { t: "GOOGL", w: 15 },
+        { t: "AMZN", w: 15 },
+        { t: "META", w: 15 },
+        { t: "NVDA", w: 15 },
+        { t: "TSLA", w: 10 },
+      ],
+      staked: 26_900,
+      holders: 241,
+    },
+    0.003,
+  ),
 ].filter((b) => b.parts.every((p) => STOCKS[p.t]));
 
-export const basketById = (id: string) => BASKETS.find((b) => b.id === id)!;
+/** The baskets the pages show. On a chain with a deployment this starts empty and is filled from the
+ *  chain (baskets.ts); otherwise it holds the demo baskets above. */
+export const BASKETS: Basket[] = DEPLOYMENT ? [] : DEMO_BASKETS;
+export const PREVIEW = !DEPLOYMENT;
+
+export const basketById = (id: string) => BASKETS.find((b) => b.id === id);
 export const weekReturn = (b: Basket) => (b.week.reduce((m, r) => m * (1 + r / 100), 1) - 1) * 100;
 
 export interface Contact {
@@ -220,7 +320,7 @@ export const CONTACTS: Contact[] = [
   { handle: "zainab.rh", address: "0x91fd…1b07", color: "#6e5221" },
 ];
 
-export const CHAIN = { name: "Robinhood Chain", dollar: "USDG", feeUsd: 0.01 };
+export const CHAIN = { name: CURRENT.name, dollar: CURRENT.dollar };
 
 // ------------------------------------------------------------------ formatting
 export function splitUsd(v: number): [string, string] {
@@ -254,7 +354,7 @@ export function tracking(b: Basket) {
   return { nav, market, premiumNow, meanAbs, maxAbs, score: Math.max(0, 100 - meanAbs * 10) };
 }
 
-/** DEMO: 30 days of prices for a stock token, ending at today's real Chainlink price. */
+/** DEMO: 30 days of prices for a stock token, ending at today's real price. */
 export function stockHistory(t: string): number[] {
   const s = STOCKS[t];
   const r = seeded(t + ":hist");

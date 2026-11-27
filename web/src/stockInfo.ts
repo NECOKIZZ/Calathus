@@ -1,5 +1,7 @@
 // One line on each listed stock, for the hero's hover read-out. Plain and short.
 export const ABOUT: Record<string, string> = {
+  SKHY: "SK hynix makes memory chips, including the high-bandwidth memory AI chips need.",
+  SNDK: "SanDisk makes flash memory: the storage inside phones, laptops and data centres.",
   SPY: "The S&P 500 in one fund: the 500 biggest US companies, weighted by size.",
   QQQ: "The Nasdaq-100 in one fund: the largest non-financial companies on the Nasdaq.",
   NVDA: "NVIDIA designs the chips that train and run most of the world's AI.",

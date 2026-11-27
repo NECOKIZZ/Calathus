@@ -41,7 +41,8 @@ const MAX = 2n ** 256n - 1n;
 async function deal(token, who, amount) {
   // OpenZeppelin v5 upgradeable ERC20 keeps its storage at an ERC-7201 namespace
   const NS = 0x52c63247e1f47db19d5ce0460030c497f067ca4cebf71ba98eeadabe20bace00n;
-  const candidates = [...Array(12).keys()].map(BigInt).concat([NS]);
+  // plain slots, OpenZeppelin v4 upgradeable (balances at 51), and the v5 namespace
+  const candidates = [...Array(12).keys()].map(BigInt).concat([51n, NS]);
   for (const slot of candidates) {
     const key = keccak256(encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [who, slot]));
     const before = (await raw("eth_getStorageAt", [token, key, "latest"])).result;

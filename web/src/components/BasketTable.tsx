@@ -32,7 +32,7 @@ export function BasketTable({ rows = BASKETS, compact = false }: { rows?: Basket
                       <span style={{ fontWeight: 500 }}>{b.name}</span> <span className="dim">{b.symbol}</span>
                     </span>
                     <span className="dim" style={{ display: "block", fontSize: 13 }}>
-                      by {b.creator} · {b.parts.length} stocks · {b.mode.toLowerCase()}
+                      {b.creator ? `by ${b.creator} · ` : ""}{b.parts.length} stocks · {b.mode.toLowerCase()}
                     </span>
                   </span>
                 </span>
@@ -53,7 +53,7 @@ export function BasketTable({ rows = BASKETS, compact = false }: { rows?: Basket
               {!compact && <td className="r num hide-md">{usd(b.staked, 0)}</td>}
               <td className="r">
                 <a href={`#/basket/${b.id}`} className="btn-text" style={{ height: "auto", fontSize: 14 }} onClick={(e) => e.stopPropagation()}>
-                  Buy
+                  Mint
                 </a>
               </td>
             </tr>

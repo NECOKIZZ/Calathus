@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { ChevronRight, Copy } from "lucide-react";
-import { BASKETS, CHAIN, tracking, usd, weekReturn } from "../data";
+import { ChevronRight } from "lucide-react";
+import { BASKETS, CHAIN, PREVIEW, STOCKS, tracking, usd, weekReturn } from "../data";
+import { TradePanel } from "../components/TradePanel";
+import { useBasketStatus } from "../baskets";
 import { StockCert } from "../components/Cert";
 import { BasketMark, Change, Reveal, Stat, go } from "../components/shared";
+import { CURRENT } from "../chains";
 
-const FEE = 0.003;
 
 /** Two series on one scale: the token's market price and its NAV (what's inside). */
 function DualChart({ market, nav, h = 300 }: { market: number[]; nav: number[]; h?: number }) {
@@ -49,19 +51,31 @@ function Score({ v }: { v: number }) {
 }
 
 export function BasketPage({ id }: { id: string }) {
-  const b = BASKETS.find((x) => x.id === id) ?? BASKETS[0];
+  const st = useBasketStatus();
+  const b = BASKETS.find((x) => x.id === id.toLowerCase()) ?? (PREVIEW ? BASKETS[0] : undefined);
+  if (!b)
+    return (
+      <div className="wrap" style={{ padding: "120px 0" }}>
+        <div className="eyebrow">{st.loading ? "Reading the chain…" : "Not found"}</div>
+        <h1 className="display" style={{ fontSize: 48, marginTop: 16 }}>
+          {st.loading ? "Loading basket" : "No such basket on " + CHAIN.name}
+        </h1>
+        {st.error && <p className="muted">{st.error}</p>}
+      </div>
+    );
+  return <BasketView b={b} />;
+}
+
+function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
   const tr = tracking(b);
   const [range, setRange] = useState<"7D" | "30D">("30D");
-  const [side, setSide] = useState<"Buy" | "Sell">("Buy");
-  const [amt, setAmt] = useState("");
   const sl = range === "7D" ? -7 : 0;
   const market = tr.market.slice(sl);
   const nav = tr.nav.slice(sl);
-  const price = tr.market[tr.market.length - 1];
+  const live = !!b.address;
+  const price = live ? b.price : tr.market[tr.market.length - 1];
   const navNow = tr.nav[tr.nav.length - 1];
-  const v = parseFloat(amt) || 0;
   const month = (b.history[b.history.length - 1] / b.history[0] - 1) * 100;
-  const token = `0x${(b.id.length * 7919).toString(16).padStart(4, "0")}…${b.symbol.toLowerCase()}`;
 
   return (
     <div className="wrap" style={{ paddingTop: 32 }}>
@@ -77,7 +91,7 @@ export function BasketPage({ id }: { id: string }) {
             {b.name} <span className="dim" style={{ fontFamily: "var(--f-text)", fontSize: 22, letterSpacing: 0 }}>{b.symbol}</span>
           </h1>
           <div className="muted" style={{ fontSize: 15, marginTop: 8 }}>
-            {b.blurb} · by {b.creator} · {CHAIN.name}
+            {[b.blurb, b.creator && `by ${b.creator}`, CHAIN.name].filter(Boolean).join(" · ")}
           </div>
         </div>
       </div>
@@ -85,22 +99,36 @@ export function BasketPage({ id }: { id: string }) {
         <span className="figure" style={{ fontSize: 64 }}>
           {usd(price)}
         </span>
-        <Change v={b.change24h} />
-        <span className="dim" style={{ fontSize: 14 }}>
+        {!live && <Change v={b.change24h} />}
+        <span className="dim" style={{ fontSize: 14, display: live ? "none" : undefined }}>
           NAV {usd(navNow)} · {tr.premiumNow >= 0 ? "+" : "−"}
           {Math.abs(tr.premiumNow).toFixed(2)}% {tr.premiumNow >= 0 ? "premium" : "discount"}
         </span>
       </div>
       <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 32, marginTop: 40 }}>
-        <Stat label="30 days" value={<Change v={month} digits={1} />} />
-        <Stat label="This week" value={<Change v={weekReturn(b)} digits={1} />} />
-        <Stat label="In League" value={usd(b.staked, 0)} />
-        <Stat label="Holders" value={b.holders} />
+        {live ? (
+          <>
+            <Stat label="Shares" value={(b.supply ?? 0).toLocaleString("en-US", { maximumFractionDigits: 2 })} />
+            <Stat label="Held inside" value={usd(b.price * (b.supply ?? 0))} />
+            <Stat label="Stocks" value={b.parts.length} />
+            <Stat label="Mode" value={b.mode} />
+          </>
+        ) : (
+          <>
+            <Stat label="30 days" value={<Change v={month} digits={1} />} />
+            <Stat label="This week" value={<Change v={weekReturn(b)} digits={1} />} />
+            <Stat label="In League" value={usd(b.staked, 0)} />
+            <Stat label="Holders" value={b.holders} />
+          </>
+        )}
       </div>
 
       {/* token vs what's inside, and trade */}
       <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: 24, marginTop: 64, position: "relative" }}>
-                        <div>
+        {b.address ? (
+          <LiveFacts b={b} />
+        ) : (
+          <div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "end", flexWrap: "wrap", gap: 16 }}>
             <div>
               <div className="display" style={{ fontSize: 36 }}>
@@ -138,54 +166,9 @@ export function BasketPage({ id }: { id: string }) {
             Anyone can mint or redeem at NAV, so the gap stays small. Market series is demo data until the token trades.
           </p>
         </div>
+        )}
 
-        <div className="plate plate-lit" style={{ padding: 24, alignSelf: "start", position: "sticky", top: 80 }}>
-          <div className="tabs" style={{ gap: 32 }}>
-            {(["Buy", "Sell"] as const).map((s) => (
-              <button key={s} className={side === s ? "on" : undefined} onClick={() => setSide(s)}>
-                {s}
-              </button>
-            ))}
-          </div>
-          <label className="eyebrow" style={{ display: "block", margin: "28px 0 10px" }}>
-            Amount
-          </label>
-          <div style={{ position: "relative" }}>
-            <input className="field num" inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="0.00" style={{ width: "100%", paddingRight: 74, fontSize: 22 }} />
-            <span className="mono dim" style={{ position: "absolute", right: 18, top: 19, fontSize: 13 }}>
-              {CHAIN.dollar}
-            </span>
-          </div>
-          <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-            {[25, 100, 500].map((q) => (
-              <button key={q} className="mono" onClick={() => setAmt(String(q))} style={{ flex: 1, height: 32, border: "1px solid var(--line-2)", borderRadius: 2, background: "var(--bg-2)", fontSize: 12, color: "var(--text-2)" }}>
-                ${q}
-              </button>
-            ))}
-          </div>
-          <div style={{ display: "grid", gap: 12, fontSize: 14, margin: "24px 0" }}>
-            {[
-              [side === "Buy" ? "You get" : "You sell", `${(side === "Buy" ? (v * (1 - FEE)) / price : v / price).toFixed(4)} ${b.symbol}`],
-              ["Fee", usd(v * FEE)],
-              ["Route", `${b.parts.length} stock swaps`],
-            ].map(([k, val]) => (
-              <div key={k} style={{ display: "flex", justifyContent: "space-between" }}>
-                <span className="muted">{k}</span>
-                <span className="num">{val}</span>
-              </div>
-            ))}
-          </div>
-          <button className="btn btn-white" style={{ width: "100%" }} disabled={!v}>
-            {side} {b.name}
-          </button>
-          <hr className="divider" style={{ margin: "24px 0 18px" }} />
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }} className="mono">
-            <span className="dim">TOKEN</span>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              {token} <Copy size={13} />
-            </span>
-          </div>
-        </div>
+        <TradePanel b={b} />
       </div>
 
       {/* inside, as certificates */}
@@ -222,7 +205,7 @@ export function BasketPage({ id }: { id: string }) {
           {[
             ["01", "Rider", "Holds the same stocks forever. Never trades."],
             ["02", "Redeem", "Burn the token, receive the stocks. No fee."],
-            ["03", "Priced live", `Chainlink feeds for ${b.parts.map((p) => p.t).join(", ")}.`],
+            ["03", "Priced live", `${CURRENT.priceSource} prices for ${b.parts.map((p) => p.t).join(", ")}.`],
           ].map(([n, k, t]) => (
             <div key={k} className="ruled">
               <div className="rank">{Number(n)}</div>
@@ -234,6 +217,44 @@ export function BasketPage({ id }: { id: string }) {
           ))}
         </div>
       </section>
+    </div>
+  );
+}
+
+/** A live basket before it has history: what one share holds, right now, from the chain. */
+function LiveFacts({ b }: { b: (typeof BASKETS)[number] }) {
+  return (
+    <div>
+      <div className="display" style={{ fontSize: 36 }}>
+        One share, <span className="serif">right now</span>
+      </div>
+      <p className="muted" style={{ fontSize: 15, margin: "14px 0 28px", maxWidth: 560, lineHeight: 1.5 }}>
+        Read from the basket's contract on {CHAIN.name}. Price history and the token-versus-NAV chart start once there is history and the token trades.
+      </p>
+      <div style={{ borderTop: "1px solid var(--line-2)" }}>
+        {b.parts.map((p) => {
+          const s = STOCKS[p.t];
+          return (
+            <div key={p.t} style={{ display: "grid", gridTemplateColumns: "1fr 90px 140px", gap: 16, padding: "16px 0", borderBottom: "1px solid var(--line)", fontSize: 15 }}>
+              <span>
+                <b style={{ fontWeight: 600 }}>{p.t}</b> <span className="dim mono" style={{ fontSize: 12 }}>{s?.symbol}</span>
+              </span>
+              <span className="num muted" style={{ textAlign: "right" }}>
+                {p.w}%
+              </span>
+              <span className="num" style={{ textAlign: "right" }}>
+                {usd((b.price * p.w) / 100)}
+              </span>
+            </div>
+          );
+        })}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 140px", padding: "16px 0", fontSize: 15 }}>
+          <span className="muted">NAV per share</span>
+          <span className="num" style={{ textAlign: "right", fontWeight: 600 }}>
+            {usd(b.price)}
+          </span>
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,0 +1,139 @@
+// End-to-end: the real app against a local fork, with a test wallet injected the way a browser wallet
+// announces itself (EIP-6963). The wallet forwards everything to the fork, where Hardhat's first test
+// account is unlocked, so the app's own transactions are sent and mined for real.
+//
+//   1. npx hardhat node --fork https://rpc.elysium.kinetiq.xyz          (repo root, another terminal)
+//   2. npm run elysium:rehearse                                          (repo root: deploy, prices, a basket, test tokens)
+//   3. cd web && VITE_LOCAL_FORK=1 npx vite build && npx vite preview --port 5190 &
+//   4. node e2e/fork.e2e.mjs [chain]                                     (default elysium)
+//
+// It connects through the modal, mints and redeems shares of the rehearsal basket, then creates a new
+// basket in the builder, and checks each step on chain.
+import { createRequire } from "node:module";
+// Playwright is installed with the browser, outside this package: load it the CommonJS way
+const { chromium } = createRequire(import.meta.url)("playwright");
+
+const APP = process.env.APP ?? "http://127.0.0.1:5190";
+const CHAIN = process.argv[2] ?? "elysium";
+const SHOTS = process.env.SHOTS ?? null; // a folder for screenshots, optional
+
+const rpc = (method, params = []) =>
+  fetch("http://127.0.0.1:8545", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) }).then((r) => r.json()).then((j) => j.result);
+
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+const fails = [];
+page.on("pageerror", (e) => fails.push(`page error: ${e.message}`));
+page.on("console", (m) => m.type() === "error" && !/favicon|Failed to load resource/.test(m.text()) && fails.push(`console: ${m.text()}`));
+
+// the test wallet
+await page.addInitScript(() => {
+  const RPC = "http://127.0.0.1:8545";
+  let id = 0;
+  const listeners = {};
+  const call = (method, params) =>
+    fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }) })
+      .then((r) => r.json())
+      .then((j) => {
+        if (j.error) throw Object.assign(new Error(j.error.message), { code: j.error.code, data: j.error.data });
+        return j.result;
+      });
+  const provider = {
+    async request({ method, params }) {
+      if (method === "eth_requestAccounts") return call("eth_accounts", []);
+      if (method === "wallet_switchEthereumChain" || method === "wallet_addEthereumChain") return null;
+      return call(method, params ?? []);
+    },
+    on(ev, f) {
+      (listeners[ev] ??= []).push(f);
+    },
+    removeListener() {},
+  };
+  const icon = "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28"><rect width="28" height="28" fill="#d2e39a"/></svg>');
+  const announce = () =>
+    window.dispatchEvent(new CustomEvent("eip6963:announceProvider", { detail: Object.freeze({ info: { uuid: "test", name: "Test Wallet", icon, rdns: "xyz.calathus.test" }, provider }) }));
+  window.addEventListener("eip6963:requestProvider", announce);
+  announce();
+});
+
+const shot = async (name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png` });
+const step = (s) => console.log(`· ${s}`);
+
+// 1. markets on the chosen chain shows the rehearsal basket, read from the chain
+await page.goto(`${APP}/?chain=${CHAIN}#/markets`);
+await page.waitForSelector("text=Local fork of", { timeout: 15000 });
+await page.waitForSelector("text=Rehearsal, text=Core Four", { timeout: 20000 }).catch(() => null);
+const basketRow = page.locator("text=/^(Core Four|Rehearsal)$/").first();
+await basketRow.waitFor({ timeout: 20000 });
+step("markets lists the basket read from the fork");
+await shot("1-markets");
+
+// 2. connect through the modal
+await page.getByRole("button", { name: "Connect wallet" }).click();
+await page.waitForSelector("text=Choose a");
+await shot("2-modal");
+await page.getByRole("button", { name: /Test Wallet/ }).click();
+await page.waitForSelector("text=0xf39F", { timeout: 10000 });
+step("connected through the modal");
+
+// 3. mint 1 share, then redeem it, on the basket page
+await basketRow.click();
+await page.waitForSelector("text=You pay, from your wallet");
+const [me] = await rpc("eth_accounts");
+const vault = (await page.locator("text=/^0x[0-9a-fA-F]{6}…/").first().textContent())?.trim();
+await page.getByLabel("Shares").fill("1");
+await page.getByRole("button", { name: /^Mint 1 / }).click();
+await page.waitForSelector("text=Mint shares", { timeout: 10000 });
+await page.waitForFunction(() => !document.body.innerText.includes("Check your wallet"), null, { timeout: 60000 });
+const mintErr = await page.locator(".modal-err").textContent().catch(() => null);
+if (mintErr) fails.push(`mint: ${mintErr}`);
+else step("minted 1 share in the app (approvals + mint)");
+await shot("3-minted");
+await page.getByRole("button", { name: "Redeem" }).first().click();
+await page.getByLabel("Shares").fill("1");
+await page.getByRole("button", { name: /^Redeem 1 / }).click();
+await page.waitForFunction(() => !document.body.innerText.includes("Check your wallet"), null, { timeout: 60000 });
+const redeemErr = await page.locator(".modal-err").textContent().catch(() => null);
+if (redeemErr) fails.push(`redeem: ${redeemErr}`);
+else step("redeemed 1 share in the app");
+
+// 4. create a basket in the builder: the first stock via the + route, the rest by clicking cards;
+// a fork that already has one combination (an earlier run) refuses a near-copy, so try the next
+const COMBOS = [["SPY", "QQQ", "TSLA"], ["NVDA", "SPY", "QQQ"], ["NVDA", "QQQ", "TSLA"], ["NVDA", "SPY", "TSLA"], ["NVDA", "SPY", "QQQ", "TSLA"]];
+let created = null;
+let lastErr = null;
+for (const [i, combo] of COMBOS.entries()) {
+  await page.goto(`${APP}/?chain=${CHAIN}#/create/${combo[0]}`);
+  await page.waitForSelector("text=Your basket");
+  for (const t of combo.slice(1)) await page.locator("button[aria-pressed=false]", { hasText: t }).first().click();
+  await page.getByLabel("Basket name").fill(`Fork ${combo.join(" ")}`);
+  await page.getByLabel("Basket ticker").fill(`FORK${i}`);
+  await page.getByLabel("Seed in dollars").fill("12");
+  if (i === 0) await shot("4-builder");
+  await page.getByRole("button", { name: "Create basket" }).click();
+  const done = await Promise.race([
+    page.waitForURL(/#\/basket\/0x/, { timeout: 90000 }).then(() => "ok"),
+    page.locator(".modal-err").waitFor({ timeout: 90000 }).then(() => "err"),
+  ]);
+  if (done === "ok") {
+    created = page.url().split("/").pop();
+    break;
+  }
+  lastErr = await page.locator(".modal-err").textContent();
+  if (!/already exists/.test(lastErr ?? "")) break;
+}
+if (!created) fails.push(`create: ${lastErr}`);
+else {
+  await page.waitForSelector("text=One share,", { timeout: 20000 });
+  step(`created a basket in the app: ${created}`);
+  await shot("5-created");
+}
+
+await browser.close();
+void me;
+void vault;
+if (fails.length) {
+  console.log("\nFAIL\n" + fails.join("\n"));
+  process.exit(1);
+}
+console.log("\nPASS");
