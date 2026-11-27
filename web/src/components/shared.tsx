@@ -123,14 +123,16 @@ export function Nav({ route }: { route: string[] }) {
           <button className="icon-btn" onClick={toggle} aria-label={theme === "dark" ? "Light mode" : "Dark mode"} title={theme === "dark" ? "Light mode" : "Dark mode"}>
             {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
           </button>
-          <NetworkSwitcher />
           {route.length === 0 ? (
-            // the landing page sells the product; the wallet belongs to the app
+            // the landing page sells the product; the network and the wallet belong to the app
             <a href="#/markets" className="btn btn-white btn-sm">
               Launch app
             </a>
           ) : (
-            <WalletButton />
+            <>
+              <NetworkSwitcher />
+              <WalletButton />
+            </>
           )}
         </div>
       </div>

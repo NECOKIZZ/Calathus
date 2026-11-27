@@ -9,8 +9,8 @@ import { useBasketStatus } from "./baskets";
 import { CURRENT, DEPLOYMENT, LOCAL_FORK } from "./chains";
 
 /** A thin line under the nav on a chain whose contracts aren't deployed yet: real prices, demo baskets. */
-function PreviewBar() {
-  if (DEPLOYMENT && !LOCAL_FORK) return null;
+function PreviewBar({ landing }: { landing: boolean }) {
+  if (landing || (DEPLOYMENT && !LOCAL_FORK)) return null;
   return (
     <div className="preview-bar">
       <div className="wrap">
@@ -65,7 +65,7 @@ export default function App() {
   return (
     <>
       <Nav route={route} />
-      <PreviewBar />
+      <PreviewBar landing={route.length === 0} />
       <Tape />
       <main>{page}</main>
       <Footer />
