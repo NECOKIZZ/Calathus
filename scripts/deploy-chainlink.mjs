@@ -1,0 +1,74 @@
+// Deploys Calathus on a chain priced by Chainlink tokenized-equity feeds: Robinhood Chain or Base.
+// One ChainlinkPriceAdapter and one BasketFactory; every listed stock gets its feed and is allowlisted.
+//
+//   Mainnet:   DEPLOYER_KEY=0x… [OWNER=0x…] node scripts/deploy-chainlink.mjs robinhood|base
+//   Rehearsal: npx hardhat node --fork <chain rpc>      (in another terminal)
+//              node scripts/deploy-chainlink.mjs robinhood|base --rehearse
+//
+// Markets come from markets/<chain>.json (`node scripts/markets.mjs <chain>`): the listed stocks, i.e.
+// basketable and among the chain's 20 most liquid. Re-running with an existing deployments/<chain>.json
+// only reconfigures feeds and the allowlist. Robinhood Stock Tokens carry an oraclePaused() flag (raised
+// during corporate actions), which the adapter checks; B20 tokens on Base have no on-chain flag.
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { getAddress, encodeFunctionData, parseAbi } from "viem";
+import { ROOT, artifact, connect } from "./lib/deployer.mjs";
+
+const chainKey = process.argv[2];
+if (!["robinhood", "base"].includes(chainKey)) {
+  console.error("usage: node scripts/deploy-chainlink.mjs robinhood|base [--rehearse]");
+  process.exit(1);
+}
+const REHEARSE = process.argv.includes("--rehearse");
+if (!REHEARSE && !process.env.DEPLOYER_KEY) {
+  console.error("DEPLOYER_KEY is not set (or pass --rehearse for a local fork)");
+  process.exit(1);
+}
+const OUT = new URL(`deployments/${chainKey}${REHEARSE ? ".rehearsal" : ""}.json`, ROOT);
+const Adapter = artifact("ChainlinkPriceAdapter.sol", "ChainlinkPriceAdapter");
+const Factory = artifact("BasketFactory.sol", "BasketFactory");
+const { c, id, pub, account, send, deploy } = await connect(chainKey, { rehearse: REHEARSE, key: process.env.DEPLOYER_KEY });
+const finalOwner = process.env.OWNER ? getAddress(process.env.OWNER) : null;
+const MAX_AGE = 4 * 24 * 3600; // the feeds run 24/5 and hold over weekends and holidays
+
+console.log(`${REHEARSE ? "REHEARSAL on a local fork of" : "MAINNET:"} ${c.name} (chain ${id}), deployer ${account.address}`);
+console.log(`balance ${Number(await pub.getBalance({ address: account.address })) / 1e18} ${c.gas}\n`);
+
+let d = !REHEARSE && existsSync(OUT) ? JSON.parse(readFileSync(OUT, "utf8")) : null;
+if (d && d.chainId !== id) d = null;
+if (!d) {
+  console.log("deploying");
+  const adapter = await deploy("ChainlinkPriceAdapter", Adapter, [account.address]);
+  const factory = await deploy("BasketFactory        ", Factory, [account.address, adapter]);
+  d = { chain: c.name, chainId: id, deployedAt: new Date().toISOString(), deployer: account.address, adapter, factory, markets: {} };
+  mkdirSync(new URL("deployments/", ROOT), { recursive: true });
+  writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
+} else {
+  console.log(`using the deployment in deployments/${chainKey}.json`);
+}
+
+const m = JSON.parse(readFileSync(new URL(`markets/${chainKey}.json`, ROOT), "utf8"));
+const listed = m.tokens.filter((t) => t.listed && t.feed);
+const PAUSED = encodeFunctionData({ abi: parseAbi(["function oraclePaused() view returns (bool)"]), functionName: "oraclePaused" });
+const KIND = { STOCK: 1, FUND: 2 };
+console.log(`\nmarkets (${listed.length} listed)`);
+for (const t of listed) {
+  const token = getAddress(t.token);
+  const flag = chainKey === "robinhood" ? [token, PAUSED] : ["0x0000000000000000000000000000000000000000", "0x"];
+  const kind = t.kind === "etf" ? KIND.FUND : KIND.STOCK;
+  await send(`${t.symbol.padEnd(6)} setFeed`, { address: d.adapter, abi: Adapter.abi, functionName: "setFeed", args: [token, getAddress(t.feed), MAX_AGE, ...flag] });
+  await send(`${t.symbol.padEnd(6)} setToken(${kind === KIND.FUND ? "FUND" : "STOCK"})`, { address: d.factory, abi: Factory.abi, functionName: "setToken", args: [token, kind, true] });
+  const [px, ok] = await pub.readContract({ address: d.adapter, abi: Adapter.abi, functionName: "priceOf", args: [token] });
+  d.markets[t.symbol] = { token, feed: getAddress(t.feed), kind: kind === KIND.FUND ? "FUND" : "STOCK", decimals: t.decimals ?? 18, lastPrice: Number(px) / 1e18, priced: ok };
+}
+writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
+const priced = Object.values(d.markets).filter((x) => x.priced).length;
+console.log(`\n${priced} of ${listed.length} priced right now (a stale or paused feed only blocks new baskets)`);
+
+if (finalOwner && finalOwner !== account.address) {
+  console.log(`\nhanding ownership to ${finalOwner}`);
+  await send("adapter transferOwnership", { address: d.adapter, abi: Adapter.abi, functionName: "transferOwnership", args: [finalOwner] });
+  await send("factory transferOwnership", { address: d.factory, abi: Factory.abi, functionName: "transferOwnership", args: [finalOwner] });
+  d.owner = finalOwner;
+  writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
+}
+console.log(`done; saved deployments/${chainKey}${REHEARSE ? ".rehearsal" : ""}.json`);

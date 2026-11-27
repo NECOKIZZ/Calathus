@@ -141,7 +141,9 @@ async function base() {
       feed: feed ?? null,
       price: live?.price ?? null,
       feedAgeSec: live?.ageSec ?? null,
-      basketable: fresh && !(t.paused_features ?? []).length,
+      underlying: t.symbol.replace(/c$/, ""),
+      // never pre-IPO companies (ANTc is Anthropic)
+      basketable: fresh && !(t.paused_features ?? []).length && !PRE_IPO.has(t.symbol.replace(/c$/, "").toUpperCase()),
     };
   });
   const liq = await dexLiquidity("base", rows.map((r) => r.token));

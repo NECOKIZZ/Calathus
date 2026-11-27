@@ -12,7 +12,11 @@
     "probe:hyperevm": "hardhat build && node scripts/hyperevm-probe.mjs",
     "elysium:rehearse": "hardhat build && node scripts/deploy-elysium.mjs --rehearse && node scripts/elysium-keeper.mjs --rehearse --once && node scripts/rehearse-elysium-basket.mjs",
     "elysium:deploy": "hardhat build && node scripts/deploy-elysium.mjs",
-    "elysium:keeper": "node scripts/elysium-keeper.mjs"
+    "elysium:keeper": "node scripts/elysium-keeper.mjs",
+    "robinhood:deploy": "hardhat build && node scripts/deploy-chainlink.mjs robinhood",
+    "robinhood:rehearse": "hardhat build && node scripts/deploy-chainlink.mjs robinhood --rehearse && node scripts/rehearse-basket.mjs robinhood",
+    "base:deploy": "hardhat build && node scripts/deploy-chainlink.mjs base",
+    "base:rehearse": "hardhat build && node scripts/deploy-chainlink.mjs base --rehearse && node scripts/base-probe.mjs"
   },
   "devDependencies": {
     "@openzeppelin/contracts": "^5.6.1",
