@@ -1,4 +1,4 @@
-# Asphodel v1 (draft): baskets first
+# Calathus spec (Asphodel v1, draft): baskets first
 
 **Status:** draft spec · step 1 (baskets) built and tested, see `README.md` · **Date:** 2026-11-26
 **Replaces as the plan:** v0.5 (LiquidV trader tokens). v0.5 and the stocks section v0.1 stay in this folder as history; their code stays in the repo, parked.

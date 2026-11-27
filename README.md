@@ -1,6 +1,10 @@
-# Asphodel v1
+# Calathus
 
-On-chain baskets of tokenized stocks on BNB Chain, then a weekly Funding League and Hearth-only 2x on top.
+*In Greek art the **kalathos** is the basket: Persephone's flower basket, the basket carried in Demeter's procession.*
+
+On-chain baskets of tokenized stocks, and then two things built on them:
+- a weekly Funding League;
+- Hearth-only 2x leverage (the Asphodel layer).
 The full plan is in [`docs/SPEC.md`](docs/SPEC.md).
 
 > "ETF" and "basket" mean an on-chain basket of tokenized stocks, not a regulated fund. Capital is at risk.
