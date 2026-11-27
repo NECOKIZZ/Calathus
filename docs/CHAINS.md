@@ -88,6 +88,10 @@ Live token lists come from `node scripts/markets.mjs all`, which writes `markets
 
 - Prices are always **per raw token** (share price × multiplier). Chainlink's tokenized-equity feeds already are.
 - A stock goes on a chain's allowlist only with a fresh on-chain price, an active status and no pause flag (`basketable: true` in `markets/*.json`).
+- **At most 20 stocks per chain: the 20 most liquid.** `scripts/markets.mjs` ranks the basketable stocks and marks the top 20 `listed: true`; only those get a price feed set at deploy, so only those can go in a basket.
+  - Robinhood Chain and Base: total DEX pool liquidity in USD, from DexScreener. A stock with no pool liquidity isn't listed.
+  - Elysium (Hyperliquid spot): the thinner side of the order book within 2% of the mid, among solid pairs.
+  - At the last scan Robinhood Chain had 35 basketable and listed 20 (Apple ranked 24th, so it's out); Base and Hyperliquid have 13 each, so all of theirs are listed.
 - **Never list:**
   - leveraged or inverse funds;
   - pre-IPO tokens without a reliable price;

@@ -1,101 +1,133 @@
 {
  "chain": "Hyperliquid spot (stock liquidity for Elysium)",
- "generatedAt": "2026-11-27T07:56:48.017Z",
+ "generatedAt": "2026-11-27T17:33:31.867Z",
  "rule": "solid = spread < 1% and at least $10,000 of bids and of asks within 2% of the mid",
+ "liquidity": "listed = the top 20 solid pairs by the thinner side of the 2% depth",
  "counts": {
   "stockLikePairs": 41,
-  "solid": 12
+  "solid": 13,
+  "listed": 13
  },
  "pairs": [
   {
-   "pair": "@288",
-   "token": "QQQ",
+   "pair": "@465",
+   "token": "SPCXD",
    "quote": "USDC",
-   "fullName": null,
-   "deployer": "0x9a93d976277bfda0b69b1625358cb257f4908106",
-   "circulatingSupply": "658999999.9973534346",
-   "hyperEvm": "0x499e347174f237ad28687b947b94c0d49570d1b7",
-   "dayVolumeUsd": 8881546,
-   "bestBid": 100,
-   "bestAsk": 1200,
-   "spreadPct": 169.23,
+   "fullName": "Space Exploration Technologies Corp.",
+   "deployer": "0xc96fbe547f9cc728dc0a476378fb7bab58069af6",
+   "circulatingSupply": "184467440736.5438537598",
+   "hyperEvm": "0x95687557c66bc799a850ba7037673528238ae763",
+   "dayVolumeUsd": 2205,
+   "bestBid": 131.5,
+   "bestAsk": 131.62,
+   "spreadPct": 0.09,
    "depthWithin2PctUsd": {
-    "bid": 0,
-    "ask": 0
+    "bid": 596824,
+    "ask": 597726
    },
-   "solid": false
+   "solid": true,
+   "liquidityRank": 1,
+   "listed": true
   },
   {
-   "pair": "@1119",
-   "token": "EQQQQ",
+   "pair": "@706",
+   "token": "MUX",
    "quote": "USDC",
-   "fullName": "EQX Tokenized QQQ",
-   "deployer": "0x00eee00eff6addf376a0b15c14c1c5c22963f69a",
-   "circulatingSupply": "184467440737.0935974121",
-   "hyperEvm": "0x095cca17f0619596115ea09bbe1d80431685ba1a",
-   "dayVolumeUsd": 4253610,
-   "bestBid": 647.59,
-   "bestAsk": 648.36,
-   "spreadPct": 0.12,
+   "fullName": "Wrapped Micron Technology xStock",
+   "deployer": "0xe2810af447c12c787ce02e60587c248529344b8a",
+   "circulatingSupply": "92233720368.53956604",
+   "hyperEvm": "0xe2047ee3bddb5c99ae428ab83df63f8730698e30",
+   "dayVolumeUsd": 0,
+   "bestBid": 639.71,
+   "bestAsk": 640.11,
+   "spreadPct": 0.06,
    "depthWithin2PctUsd": {
-    "bid": 9687,
-    "ask": 28213
+    "bid": 141610,
+    "ask": 162271
    },
-   "solid": false
+   "solid": true,
+   "liquidityRank": 2,
+   "listed": true
   },
   {
-   "pair": "@590",
-   "token": "SPCX",
+   "pair": "@704",
+   "token": "QQQX",
    "quote": "USDC",
-   "fullName": null,
-   "deployer": "0x9a93d976277bfda0b69b1625358cb257f4908106",
-   "circulatingSupply": "13075999999.9970321655",
-   "hyperEvm": "0xe8c8afdf7e80be51e91afa28b6ac44404d270b5d",
-   "dayVolumeUsd": 8771,
-   "bestBid": 105,
-   "bestAsk": 376,
-   "spreadPct": 112.68,
+   "fullName": "Wrapped Nasdaq xStock",
+   "deployer": "0xe2810af447c12c787ce02e60587c248529344b8a",
+   "circulatingSupply": "92233720368.5329284668",
+   "hyperEvm": "0x4c1ae29c159838fc1b224636e28e086eb69101f7",
+   "dayVolumeUsd": 0,
+   "bestBid": 649.51,
+   "bestAsk": 649.68,
+   "spreadPct": 0.03,
    "depthWithin2PctUsd": {
-    "bid": 0,
-    "ask": 0
+    "bid": 260484,
+    "ask": 139823
    },
-   "solid": false
+   "solid": true,
+   "liquidityRank": 3,
+   "listed": true
   },
   {
-   "pair": "@1120",
-   "token": "EQSPY",
+   "pair": "@703",
+   "token": "SPYX",
    "quote": "USDC",
-   "fullName": "EQX Tokenized SPY",
-   "deployer": "0x00eee00eff6addf376a0b15c14c1c5c22963f69a",
-   "circulatingSupply": "184467440737.0929870605",
-   "hyperEvm": "0x07a76acced707de999a54d39aff62a2d7ac4cc81",
-   "dayVolumeUsd": 7215,
-   "bestBid": 727.74,
-   "bestAsk": 728.82,
-   "spreadPct": 0.15,
+   "fullName": "Wrapped SP500 xStock",
+   "deployer": "0xe2810af447c12c787ce02e60587c248529344b8a",
+   "circulatingSupply": "92233720368.537902832",
+   "hyperEvm": "0xe7e553cd128f0011777323a0b44a7b96ea1cb540",
+   "dayVolumeUsd": 0,
+   "bestBid": 732.85,
+   "bestAsk": 733.09,
+   "spreadPct": 0.03,
    "depthWithin2PctUsd": {
-    "bid": 9699,
-    "ask": 27919
+    "bid": 204169,
+    "ask": 131253
    },
-   "solid": false
+   "solid": true,
+   "liquidityRank": 4,
+   "listed": true
   },
   {
-   "pair": "@333",
-   "token": "MU",
+   "pair": "@702",
+   "token": "NVDAX",
    "quote": "USDC",
-   "fullName": null,
-   "deployer": "0x9a93d976277bfda0b69b1625358cb257f4908106",
-   "circulatingSupply": "1127999999.9952249527",
-   "hyperEvm": "0x173c83a71c1a9e254721a86b7512cd65bf92648d",
-   "dayVolumeUsd": 4529,
-   "bestBid": 208.02,
-   "bestAsk": 897.5,
-   "spreadPct": 124.73,
+   "fullName": "Wrapped NVIDIA xStock",
+   "deployer": "0xe2810af447c12c787ce02e60587c248529344b8a",
+   "circulatingSupply": "92233720368.2696380615",
+   "hyperEvm": "0xa8ddb5cd96b5222afe198316e9a57caa642850d5",
+   "dayVolumeUsd": 0,
+   "bestBid": 149.4,
+   "bestAsk": 149.49,
+   "spreadPct": 0.06,
    "depthWithin2PctUsd": {
-    "bid": 0,
-    "ask": 0
+    "bid": 154922,
+    "ask": 95532
    },
-   "solid": false
+   "solid": true,
+   "liquidityRank": 5,
+   "listed": true
+  },
+  {
+   "pair": "@705",
+   "token": "SKHYX",
+   "quote": "USDC",
+   "fullName": "Wrapped SK hynix xStock",
+   "deployer": "0xe2810af447c12c787ce02e60587c248529344b8a",
+   "circulatingSupply": "92233720368.2972869873",
+   "hyperEvm": "0x6215a58ed045d71f2561aaabe54f4c885c522998",
+   "dayVolumeUsd": 0,
+   "bestBid": 116.54,
+   "bestAsk": 116.82,
+   "spreadPct": 0.24,
+   "depthWithin2PctUsd": {
+    "bid": 90798,
+    "ask": 90815
+   },
+   "solid": true,
+   "liquidityRank": 6,
+   "listed": true
   },
   {
    "pair": "@1192",
@@ -105,15 +137,17 @@
    "deployer": "0xe2810af447c12c787ce02e60587c248529344b8a",
    "circulatingSupply": "92233720368.5225830078",
    "hyperEvm": "0xabec6aeab037b77c09a2a99264f9c81a35b02649",
-   "dayVolumeUsd": 2527,
-   "bestBid": 88.236,
-   "bestAsk": 88.402,
-   "spreadPct": 0.19,
+   "dayVolumeUsd": 4150,
+   "bestBid": 91.942,
+   "bestAsk": 92.186,
+   "spreadPct": 0.27,
    "depthWithin2PctUsd": {
-    "bid": 46661,
-    "ask": 46160
+    "bid": 85942,
+    "ask": 85812
    },
-   "solid": true
+   "solid": true,
+   "liquidityRank": 7,
+   "listed": true
   },
   {
    "pair": "@1190",
@@ -123,51 +157,57 @@
    "deployer": "0x00eee00eff6addf376a0b15c14c1c5c22963f69a",
    "circulatingSupply": "184467440737.0462036133",
    "hyperEvm": "0x5fc54614bc8bc9ab519ff6ea8e0fd56e7859f242",
-   "dayVolumeUsd": 1497,
-   "bestBid": 88.145,
-   "bestAsk": 88.379,
-   "spreadPct": 0.27,
+   "dayVolumeUsd": 2794,
+   "bestBid": 91.909,
+   "bestAsk": 92.321,
+   "spreadPct": 0.45,
    "depthWithin2PctUsd": {
-    "bid": 44036,
-    "ask": 94057
+    "bid": 46785,
+    "ask": 220472
    },
-   "solid": true
+   "solid": true,
+   "liquidityRank": 8,
+   "listed": true
   },
   {
-   "pair": "@465",
-   "token": "SPCXD",
+   "pair": "@1163",
+   "token": "EQSPCX",
    "quote": "USDC",
-   "fullName": "Space Exploration Technologies Corp.",
-   "deployer": "0xc96fbe547f9cc728dc0a476378fb7bab58069af6",
-   "circulatingSupply": "184467440736.5438537598",
-   "hyperEvm": "0x95687557c66bc799a850ba7037673528238ae763",
-   "dayVolumeUsd": 1432,
-   "bestBid": 132.45,
-   "bestAsk": 132.58,
-   "spreadPct": 0.1,
+   "fullName": "EQX Tokenized SPCX",
+   "deployer": "0x00eee00eff6addf376a0b15c14c1c5c22963f69a",
+   "circulatingSupply": "184467440737.0503540039",
+   "hyperEvm": "0xf115ff708a795cd0e06531dec57ed716138be8bd",
+   "dayVolumeUsd": 0,
+   "bestBid": 131.42,
+   "bestAsk": 131.62,
+   "spreadPct": 0.15,
    "depthWithin2PctUsd": {
-    "bid": 532907,
-    "ask": 531481
+    "bid": 17902,
+    "ask": 60657
    },
-   "solid": true
+   "solid": true,
+   "liquidityRank": 9,
+   "listed": true
   },
   {
-   "pair": "@271",
-   "token": "HOOD",
+   "pair": "@1162",
+   "token": "EQMU",
    "quote": "USDC",
-   "fullName": null,
-   "deployer": "0x9a93d976277bfda0b69b1625358cb257f4908106",
-   "circulatingSupply": "286999999.9966228008",
-   "hyperEvm": "0xc304a9d52cf9165024ebc7814250ef3a5013f924",
-   "dayVolumeUsd": 827,
-   "bestBid": 32,
-   "bestAsk": 105.26,
-   "spreadPct": 106.75,
+   "fullName": "EQX Tokenized MU",
+   "deployer": "0x00eee00eff6addf376a0b15c14c1c5c22963f69a",
+   "circulatingSupply": "184467440737.0910339355",
+   "hyperEvm": "0x9164fd5f67fe4188ff79675182183512bc37d66d",
+   "dayVolumeUsd": 0,
+   "bestBid": 638.52,
+   "bestAsk": 639.73,
+   "spreadPct": 0.19,
    "depthWithin2PctUsd": {
-    "bid": 0,
-    "ask": 0
+    "bid": 17841,
+    "ask": 51518
    },
-   "solid": false
+   "solid": true,
+   "liquidityRank": 10,
+   "listed": true
   },
   {
    "pair": "@1155",
@@ -177,51 +217,114 @@
    "deployer": "0x00eee00eff6addf376a0b15c14c1c5c22963f69a",
    "circulatingSupply": "184467440737.0540161133",
    "hyperEvm": "0xa23afe6bd466bdb806a83afdda76f644fc4347cf",
-   "dayVolumeUsd": 242,
-   "bestBid": 154.62,
-   "bestAsk": 154.79,
-   "spreadPct": 0.11,
+   "dayVolumeUsd": 12928,
+   "bestBid": 149.11,
+   "bestAsk": 149.21,
+   "spreadPct": 0.07,
    "depthWithin2PctUsd": {
-    "bid": 16058,
-    "ask": 76270
+    "bid": 16997,
+    "ask": 76278
    },
-   "solid": true
+   "solid": true,
+   "liquidityRank": 11,
+   "listed": true
   },
   {
-   "pair": "@280",
-   "token": "AMZN",
+   "pair": "@1158",
+   "token": "EQGOOG",
    "quote": "USDC",
-   "fullName": null,
-   "deployer": "0x9a93d976277bfda0b69b1625358cb257f4908106",
-   "circulatingSupply": "12029999999.9965553284",
-   "hyperEvm": "0x4f2164c12d2d450a8b1d430492ef6670fe4cad8e",
-   "dayVolumeUsd": 76,
-   "bestBid": 191,
-   "bestAsk": 493,
-   "spreadPct": 88.3,
+   "fullName": "EQX Tokenized GOOGL",
+   "deployer": "0x00eee00eff6addf376a0b15c14c1c5c22963f69a",
+   "circulatingSupply": "184467440737.0889282227",
+   "hyperEvm": "0x4720b40c89ff3a74c6be8ea34cf40fae5eaced79",
+   "dayVolumeUsd": 0,
+   "bestBid": 273.72,
+   "bestAsk": 274.14,
+   "spreadPct": 0.15,
    "depthWithin2PctUsd": {
-    "bid": 0,
-    "ask": 0
+    "bid": 10097,
+    "ask": 26934
    },
-   "solid": false
+   "solid": true,
+   "liquidityRank": 12,
+   "listed": true
   },
   {
-   "pair": "@276",
-   "token": "GLD",
+   "pair": "@1159",
+   "token": "EQMETA",
    "quote": "USDC",
-   "fullName": null,
-   "deployer": "0x9a93d976277bfda0b69b1625358cb257f4908106",
-   "circulatingSupply": "379999999.9975882173",
-   "hyperEvm": "0x08be08c37d93e689518ced744a89f113b4afaad4",
-   "dayVolumeUsd": 14,
-   "bestBid": 300,
-   "bestAsk": 338,
-   "spreadPct": 11.91,
+   "fullName": "EQX Tokenized META",
+   "deployer": "0x00eee00eff6addf376a0b15c14c1c5c22963f69a",
+   "circulatingSupply": "184467440737.0951843262",
+   "hyperEvm": "0xf5c6190d9178097563372a4aca15d52ec24f129a",
+   "dayVolumeUsd": 0,
+   "bestBid": 628.46,
+   "bestAsk": 630.21,
+   "spreadPct": 0.28,
    "depthWithin2PctUsd": {
-    "bid": 0,
-    "ask": 0
+    "bid": 10058,
+    "ask": 29652
    },
-   "solid": false
+   "solid": true,
+   "liquidityRank": 13,
+   "listed": true
+  },
+  {
+   "pair": "@1156",
+   "token": "EQTSLA",
+   "quote": "USDC",
+   "fullName": "EQX Tokenized TSLA",
+   "deployer": "0x00eee00eff6addf376a0b15c14c1c5c22963f69a",
+   "circulatingSupply": "184467440737.0915527344",
+   "hyperEvm": "0x883dad2aa97175c0d1569e1de61204ac47b2b8fb",
+   "dayVolumeUsd": 0,
+   "bestBid": 398.15,
+   "bestAsk": 399.29,
+   "spreadPct": 0.29,
+   "depthWithin2PctUsd": {
+    "bid": 9885,
+    "ask": 29006
+   },
+   "solid": false,
+   "listed": false
+  },
+  {
+   "pair": "@1120",
+   "token": "EQSPY",
+   "quote": "USDC",
+   "fullName": "EQX Tokenized SPY",
+   "deployer": "0x00eee00eff6addf376a0b15c14c1c5c22963f69a",
+   "circulatingSupply": "184467440737.0929870605",
+   "hyperEvm": "0x07a76acced707de999a54d39aff62a2d7ac4cc81",
+   "dayVolumeUsd": 14101,
+   "bestBid": 726.71,
+   "bestAsk": 727.4,
+   "spreadPct": 0.09,
+   "depthWithin2PctUsd": {
+    "bid": 9688,
+    "ask": 27856
+   },
+   "solid": false,
+   "listed": false
+  },
+  {
+   "pair": "@1119",
+   "token": "EQQQQ",
+   "quote": "USDC",
+   "fullName": "EQX Tokenized QQQ",
+   "deployer": "0x00eee00eff6addf376a0b15c14c1c5c22963f69a",
+   "circulatingSupply": "184467440737.0935974121",
+   "hyperEvm": "0x095cca17f0619596115ea09bbe1d80431685ba1a",
+   "dayVolumeUsd": 5282654,
+   "bestBid": 646.39,
+   "bestAsk": 647.34,
+   "spreadPct": 0.15,
+   "depthWithin2PctUsd": {
+    "bid": 9673,
+    "ask": 28171
+   },
+   "solid": false,
+   "listed": false
   },
   {
    "pair": "@1161",
@@ -231,15 +334,35 @@
    "deployer": "0x00eee00eff6addf376a0b15c14c1c5c22963f69a",
    "circulatingSupply": "184467440737.0872192383",
    "hyperEvm": "0x582c6add0eb720ea1c2e2019ff9b7c21fe99288f",
-   "dayVolumeUsd": 9,
-   "bestBid": 251.4,
-   "bestAsk": 252.01,
-   "spreadPct": 0.24,
+   "dayVolumeUsd": 0,
+   "bestBid": 254.26,
+   "bestAsk": 254.82,
+   "spreadPct": 0.22,
    "depthWithin2PctUsd": {
-    "bid": 9506,
-    "ask": 27676
+    "bid": 9627,
+    "ask": 28014
    },
-   "solid": false
+   "solid": false,
+   "listed": false
+  },
+  {
+   "pair": "@1157",
+   "token": "EQAAPL",
+   "quote": "USDC",
+   "fullName": "EQX Tokenized AAPL",
+   "deployer": "0x00eee00eff6addf376a0b15c14c1c5c22963f69a",
+   "circulatingSupply": "184467440737.0915222168",
+   "hyperEvm": "0x15d82780780ca72570818f91587b752562d655bc",
+   "dayVolumeUsd": 0,
+   "bestBid": 358.11,
+   "bestAsk": 358.69,
+   "spreadPct": 0.16,
+   "depthWithin2PctUsd": {
+    "bid": 9622,
+    "ask": 28005
+   },
+   "solid": false,
+   "listed": false
   },
   {
    "pair": "@1160",
@@ -249,123 +372,16 @@
    "deployer": "0x00eee00eff6addf376a0b15c14c1c5c22963f69a",
    "circulatingSupply": "184467440737.0934143066",
    "hyperEvm": "0xca911a8ae21baaf9cdec0baa45259c64ec8ae59e",
-   "dayVolumeUsd": 7,
-   "bestBid": 499.44,
-   "bestAsk": 500.61,
-   "spreadPct": 0.23,
-   "depthWithin2PctUsd": {
-    "bid": 9550,
-    "ask": 28035
-   },
-   "solid": false
-  },
-  {
-   "pair": "@189",
-   "token": "USPYX",
-   "quote": "USDC",
-   "fullName": "Unit SP500 xStock",
-   "deployer": "0xf036a5261406a394bd63eb4df49c464634a66155",
-   "circulatingSupply": "10000000.0",
-   "hyperEvm": null,
    "dayVolumeUsd": 0,
-   "bestBid": null,
-   "bestAsk": null,
-   "spreadPct": null,
+   "bestBid": 490.87,
+   "bestAsk": 491.84,
+   "spreadPct": 0.2,
    "depthWithin2PctUsd": {
-    "bid": 0,
-    "ask": 0
+    "bid": 9383,
+    "ask": 27519
    },
-   "solid": false
-  },
-  {
-   "pair": "@263",
-   "token": "CRCL",
-   "quote": "USDC",
-   "fullName": null,
-   "deployer": "0x9a93d976277bfda0b69b1625358cb257f4908106",
-   "circulatingSupply": "234999999.0274492502",
-   "hyperEvm": "0xe74aa6c4050a15790525eb11cc4562c664dc67c9",
-   "dayVolumeUsd": 0,
-   "bestBid": 35.1,
-   "bestAsk": 110,
-   "spreadPct": 103.24,
-   "depthWithin2PctUsd": {
-    "bid": 0,
-    "ask": 0
-   },
-   "solid": false
-  },
-  {
-   "pair": "@264",
-   "token": "TSLA",
-   "quote": "USDC",
-   "fullName": "Tesla - Wagyu.xyz",
-   "deployer": "0x207700bd207df757825f9193ef9c648c1c65e06a",
-   "circulatingSupply": "99999999.9318144768",
-   "hyperEvm": "0x3727c797073840936e3c18b4088f3574cd1a72a3",
-   "dayVolumeUsd": 0,
-   "bestBid": 164,
-   "bestAsk": 1470,
-   "spreadPct": 159.85,
-   "depthWithin2PctUsd": {
-    "bid": 0,
-    "ask": 0
-   },
-   "solid": false
-  },
-  {
-   "pair": "@265",
-   "token": "SLV",
-   "quote": "USDC",
-   "fullName": null,
-   "deployer": "0x9a93d976277bfda0b69b1625358cb257f4908106",
-   "circulatingSupply": "584999999.3776973486",
-   "hyperEvm": "0x7ef4eba0c0200957e357627ced1884d6cb63e961",
-   "dayVolumeUsd": 0,
-   "bestBid": 33.003,
-   "bestAsk": 119,
-   "spreadPct": 113.15,
-   "depthWithin2PctUsd": {
-    "bid": 0,
-    "ask": 0
-   },
-   "solid": false
-  },
-  {
-   "pair": "@266",
-   "token": "GOOGL",
-   "quote": "USDC",
-   "fullName": null,
-   "deployer": "0x9a93d976277bfda0b69b1625358cb257f4908106",
-   "circulatingSupply": "12066999999.9759902954",
-   "hyperEvm": "0x35eeda03e55ff217a013892e9e2e37e792b264ea",
-   "dayVolumeUsd": 0,
-   "bestBid": 250,
-   "bestAsk": 310,
-   "spreadPct": 21.43,
-   "depthWithin2PctUsd": {
-    "bid": 0,
-    "ask": 0
-   },
-   "solid": false
-  },
-  {
-   "pair": "@268",
-   "token": "AAPL",
-   "quote": "USDC",
-   "fullName": null,
-   "deployer": "0x9a93d976277bfda0b69b1625358cb257f4908106",
-   "circulatingSupply": "14775999999.9999256134",
-   "hyperEvm": "0x7374dc1894fbd1bc6c42f6ebbc50b78c211a8606",
-   "dayVolumeUsd": 0,
-   "bestBid": 301,
-   "bestAsk": 363.06,
-   "spreadPct": 18.69,
-   "depthWithin2PctUsd": {
-    "bid": 0,
-    "ask": 0
-   },
-   "solid": false
+   "solid": false,
+   "listed": false
   },
   {
    "pair": "@279",
@@ -383,7 +399,179 @@
     "bid": 78,
     "ask": 11
    },
-   "solid": false
+   "solid": false,
+   "listed": false
+  },
+  {
+   "pair": "@189",
+   "token": "USPYX",
+   "quote": "USDC",
+   "fullName": "Unit SP500 xStock",
+   "deployer": "0xf036a5261406a394bd63eb4df49c464634a66155",
+   "circulatingSupply": "10000000.0",
+   "hyperEvm": null,
+   "dayVolumeUsd": 0,
+   "bestBid": null,
+   "bestAsk": null,
+   "spreadPct": null,
+   "depthWithin2PctUsd": {
+    "bid": 0,
+    "ask": 0
+   },
+   "solid": false,
+   "listed": false
+  },
+  {
+   "pair": "@263",
+   "token": "CRCL",
+   "quote": "USDC",
+   "fullName": null,
+   "deployer": "0x9a93d976277bfda0b69b1625358cb257f4908106",
+   "circulatingSupply": "234999999.0274492502",
+   "hyperEvm": "0xe74aa6c4050a15790525eb11cc4562c664dc67c9",
+   "dayVolumeUsd": 0,
+   "bestBid": 35.1,
+   "bestAsk": 110,
+   "spreadPct": 103.24,
+   "depthWithin2PctUsd": {
+    "bid": 0,
+    "ask": 0
+   },
+   "solid": false,
+   "listed": false
+  },
+  {
+   "pair": "@264",
+   "token": "TSLA",
+   "quote": "USDC",
+   "fullName": "Tesla - Wagyu.xyz",
+   "deployer": "0x207700bd207df757825f9193ef9c648c1c65e06a",
+   "circulatingSupply": "99999999.9318144768",
+   "hyperEvm": "0x3727c797073840936e3c18b4088f3574cd1a72a3",
+   "dayVolumeUsd": 0,
+   "bestBid": 164,
+   "bestAsk": 1470,
+   "spreadPct": 159.85,
+   "depthWithin2PctUsd": {
+    "bid": 0,
+    "ask": 0
+   },
+   "solid": false,
+   "listed": false
+  },
+  {
+   "pair": "@265",
+   "token": "SLV",
+   "quote": "USDC",
+   "fullName": null,
+   "deployer": "0x9a93d976277bfda0b69b1625358cb257f4908106",
+   "circulatingSupply": "584999999.3776973486",
+   "hyperEvm": "0x7ef4eba0c0200957e357627ced1884d6cb63e961",
+   "dayVolumeUsd": 0,
+   "bestBid": 33.003,
+   "bestAsk": 119,
+   "spreadPct": 113.15,
+   "depthWithin2PctUsd": {
+    "bid": 0,
+    "ask": 0
+   },
+   "solid": false,
+   "listed": false
+  },
+  {
+   "pair": "@266",
+   "token": "GOOGL",
+   "quote": "USDC",
+   "fullName": null,
+   "deployer": "0x9a93d976277bfda0b69b1625358cb257f4908106",
+   "circulatingSupply": "12066999999.9759902954",
+   "hyperEvm": "0x35eeda03e55ff217a013892e9e2e37e792b264ea",
+   "dayVolumeUsd": 0,
+   "bestBid": 250,
+   "bestAsk": 310,
+   "spreadPct": 21.43,
+   "depthWithin2PctUsd": {
+    "bid": 0,
+    "ask": 0
+   },
+   "solid": false,
+   "listed": false
+  },
+  {
+   "pair": "@268",
+   "token": "AAPL",
+   "quote": "USDC",
+   "fullName": null,
+   "deployer": "0x9a93d976277bfda0b69b1625358cb257f4908106",
+   "circulatingSupply": "14775999999.9999256134",
+   "hyperEvm": "0x7374dc1894fbd1bc6c42f6ebbc50b78c211a8606",
+   "dayVolumeUsd": 0,
+   "bestBid": 301,
+   "bestAsk": 363.06,
+   "spreadPct": 18.69,
+   "depthWithin2PctUsd": {
+    "bid": 0,
+    "ask": 0
+   },
+   "solid": false,
+   "listed": false
+  },
+  {
+   "pair": "@271",
+   "token": "HOOD",
+   "quote": "USDC",
+   "fullName": null,
+   "deployer": "0x9a93d976277bfda0b69b1625358cb257f4908106",
+   "circulatingSupply": "286999999.9966228008",
+   "hyperEvm": "0xc304a9d52cf9165024ebc7814250ef3a5013f924",
+   "dayVolumeUsd": 3281,
+   "bestBid": 32,
+   "bestAsk": 105.26,
+   "spreadPct": 106.75,
+   "depthWithin2PctUsd": {
+    "bid": 0,
+    "ask": 0
+   },
+   "solid": false,
+   "listed": false
+  },
+  {
+   "pair": "@276",
+   "token": "GLD",
+   "quote": "USDC",
+   "fullName": null,
+   "deployer": "0x9a93d976277bfda0b69b1625358cb257f4908106",
+   "circulatingSupply": "379999999.9975882173",
+   "hyperEvm": "0x08be08c37d93e689518ced744a89f113b4afaad4",
+   "dayVolumeUsd": 0,
+   "bestBid": 300,
+   "bestAsk": 338,
+   "spreadPct": 11.91,
+   "depthWithin2PctUsd": {
+    "bid": 0,
+    "ask": 0
+   },
+   "solid": false,
+   "listed": false
+  },
+  {
+   "pair": "@280",
+   "token": "AMZN",
+   "quote": "USDC",
+   "fullName": null,
+   "deployer": "0x9a93d976277bfda0b69b1625358cb257f4908106",
+   "circulatingSupply": "12029999999.9965553284",
+   "hyperEvm": "0x4f2164c12d2d450a8b1d430492ef6670fe4cad8e",
+   "dayVolumeUsd": 0,
+   "bestBid": 191,
+   "bestAsk": 493,
+   "spreadPct": 88.3,
+   "depthWithin2PctUsd": {
+    "bid": 0,
+    "ask": 0
+   },
+   "solid": false,
+   "listed": false
   },
   {
    "pair": "@287",
@@ -401,7 +589,27 @@
     "bid": 0,
     "ask": 0
    },
-   "solid": false
+   "solid": false,
+   "listed": false
+  },
+  {
+   "pair": "@288",
+   "token": "QQQ",
+   "quote": "USDC",
+   "fullName": null,
+   "deployer": "0x9a93d976277bfda0b69b1625358cb257f4908106",
+   "circulatingSupply": "658999999.9973534346",
+   "hyperEvm": "0x499e347174f237ad28687b947b94c0d49570d1b7",
+   "dayVolumeUsd": 5495710,
+   "bestBid": 100,
+   "bestAsk": 1200,
+   "spreadPct": 169.23,
+   "depthWithin2PctUsd": {
+    "bid": 0,
+    "ask": 0
+   },
+   "solid": false,
+   "listed": false
   },
   {
    "pair": "@289",
@@ -419,7 +627,8 @@
     "bid": 0,
     "ask": 0
    },
-   "solid": false
+   "solid": false,
+   "listed": false
   },
   {
    "pair": "@331",
@@ -437,7 +646,8 @@
     "bid": 0,
     "ask": 0
    },
-   "solid": false
+   "solid": false,
+   "listed": false
   },
   {
    "pair": "@332",
@@ -455,97 +665,46 @@
     "bid": 0,
     "ask": 0
    },
-   "solid": false
+   "solid": false,
+   "listed": false
   },
   {
-   "pair": "@702",
-   "token": "NVDAX",
+   "pair": "@333",
+   "token": "MU",
    "quote": "USDC",
-   "fullName": "Wrapped NVIDIA xStock",
-   "deployer": "0xe2810af447c12c787ce02e60587c248529344b8a",
-   "circulatingSupply": "92233720368.2696380615",
-   "hyperEvm": "0xa8ddb5cd96b5222afe198316e9a57caa642850d5",
-   "dayVolumeUsd": 0,
-   "bestBid": 155.06,
-   "bestAsk": 155.08,
-   "spreadPct": 0.01,
+   "fullName": null,
+   "deployer": "0x9a93d976277bfda0b69b1625358cb257f4908106",
+   "circulatingSupply": "1127999999.9952249527",
+   "hyperEvm": "0x173c83a71c1a9e254721a86b7512cd65bf92648d",
+   "dayVolumeUsd": 3592,
+   "bestBid": 210,
+   "bestAsk": 897.5,
+   "spreadPct": 124.15,
    "depthWithin2PctUsd": {
-    "bid": 90062,
-    "ask": 46155
+    "bid": 0,
+    "ask": 0
    },
-   "solid": true
+   "solid": false,
+   "listed": false
   },
   {
-   "pair": "@703",
-   "token": "SPYX",
+   "pair": "@590",
+   "token": "SPCX",
    "quote": "USDC",
-   "fullName": "Wrapped SP500 xStock",
-   "deployer": "0xe2810af447c12c787ce02e60587c248529344b8a",
-   "circulatingSupply": "92233720368.537902832",
-   "hyperEvm": "0xe7e553cd128f0011777323a0b44a7b96ea1cb540",
-   "dayVolumeUsd": 0,
-   "bestBid": 734,
-   "bestAsk": 734.37,
-   "spreadPct": 0.05,
+   "fullName": null,
+   "deployer": "0x9a93d976277bfda0b69b1625358cb257f4908106",
+   "circulatingSupply": "13075999999.9970321655",
+   "hyperEvm": "0xe8c8afdf7e80be51e91afa28b6ac44404d270b5d",
+   "dayVolumeUsd": 30489,
+   "bestBid": 105,
+   "bestAsk": 376,
+   "spreadPct": 112.68,
    "depthWithin2PctUsd": {
-    "bid": 66289,
-    "ask": 66249
+    "bid": 0,
+    "ask": 0
    },
-   "solid": true
-  },
-  {
-   "pair": "@704",
-   "token": "QQQX",
-   "quote": "USDC",
-   "fullName": "Wrapped Nasdaq xStock",
-   "deployer": "0xe2810af447c12c787ce02e60587c248529344b8a",
-   "circulatingSupply": "92233720368.5329284668",
-   "hyperEvm": "0x4c1ae29c159838fc1b224636e28e086eb69101f7",
-   "dayVolumeUsd": 0,
-   "bestBid": 650.55,
-   "bestAsk": 650.77,
-   "spreadPct": 0.03,
-   "depthWithin2PctUsd": {
-    "bid": 65021,
-    "ask": 64979
-   },
-   "solid": true
-  },
-  {
-   "pair": "@705",
-   "token": "SKHYX",
-   "quote": "USDC",
-   "fullName": "Wrapped SK hynix xStock",
-   "deployer": "0xe2810af447c12c787ce02e60587c248529344b8a",
-   "circulatingSupply": "92233720368.2972869873",
-   "hyperEvm": "0x6215a58ed045d71f2561aaabe54f4c885c522998",
-   "dayVolumeUsd": 0,
-   "bestBid": 116.55,
-   "bestAsk": 116.83,
-   "spreadPct": 0.24,
-   "depthWithin2PctUsd": {
-    "bid": 79568,
-    "ask": 79717
-   },
-   "solid": true
-  },
-  {
-   "pair": "@706",
-   "token": "MUX",
-   "quote": "USDC",
-   "fullName": "Wrapped Micron Technology xStock",
-   "deployer": "0xe2810af447c12c787ce02e60587c248529344b8a",
-   "circulatingSupply": "92233720368.53956604",
-   "hyperEvm": "0xe2047ee3bddb5c99ae428ab83df63f8730698e30",
-   "dayVolumeUsd": 0,
-   "bestBid": 634.03,
-   "bestAsk": 634.5,
-   "spreadPct": 0.07,
-   "depthWithin2PctUsd": {
-    "bid": 45510,
-    "ask": 45508
-   },
-   "solid": true
+   "solid": false,
+   "listed": false
   },
   {
    "pair": "@709",
@@ -563,7 +722,8 @@
     "bid": 0,
     "ask": 0
    },
-   "solid": false
+   "solid": false,
+   "listed": false
   },
   {
    "pair": "@710",
@@ -581,7 +741,8 @@
     "bid": 0,
     "ask": 0
    },
-   "solid": false
+   "solid": false,
+   "listed": false
   },
   {
    "pair": "@712",
@@ -599,7 +760,8 @@
     "bid": 0,
     "ask": 0
    },
-   "solid": false
+   "solid": false,
+   "listed": false
   },
   {
    "pair": "@713",
@@ -617,7 +779,8 @@
     "bid": 0,
     "ask": 0
    },
-   "solid": false
+   "solid": false,
+   "listed": false
   },
   {
    "pair": "@714",
@@ -635,115 +798,8 @@
     "bid": 0,
     "ask": 0
    },
-   "solid": false
-  },
-  {
-   "pair": "@1156",
-   "token": "EQTSLA",
-   "quote": "USDC",
-   "fullName": "EQX Tokenized TSLA",
-   "deployer": "0x00eee00eff6addf376a0b15c14c1c5c22963f69a",
-   "circulatingSupply": "184467440737.0915527344",
-   "hyperEvm": "0x883dad2aa97175c0d1569e1de61204ac47b2b8fb",
-   "dayVolumeUsd": 0,
-   "bestBid": 387.87,
-   "bestAsk": 388.84,
-   "spreadPct": 0.25,
-   "depthWithin2PctUsd": {
-    "bid": 9625,
-    "ask": 28183
-   },
-   "solid": false
-  },
-  {
-   "pair": "@1157",
-   "token": "EQAAPL",
-   "quote": "USDC",
-   "fullName": "EQX Tokenized AAPL",
-   "deployer": "0x00eee00eff6addf376a0b15c14c1c5c22963f69a",
-   "circulatingSupply": "184467440737.0915222168",
-   "hyperEvm": "0x15d82780780ca72570818f91587b752562d655bc",
-   "dayVolumeUsd": 0,
-   "bestBid": 358.32,
-   "bestAsk": 359.14,
-   "spreadPct": 0.23,
-   "depthWithin2PctUsd": {
-    "bid": 9625,
-    "ask": 28052
-   },
-   "solid": false
-  },
-  {
-   "pair": "@1158",
-   "token": "EQGOOG",
-   "quote": "USDC",
-   "fullName": "EQX Tokenized GOOGL",
-   "deployer": "0x00eee00eff6addf376a0b15c14c1c5c22963f69a",
-   "circulatingSupply": "184467440737.0889282227",
-   "hyperEvm": "0x4720b40c89ff3a74c6be8ea34cf40fae5eaced79",
-   "dayVolumeUsd": 0,
-   "bestBid": 280.01,
-   "bestAsk": 280.59,
-   "spreadPct": 0.21,
-   "depthWithin2PctUsd": {
-    "bid": 11666,
-    "ask": 29341
-   },
-   "solid": true
-  },
-  {
-   "pair": "@1159",
-   "token": "EQMETA",
-   "quote": "USDC",
-   "fullName": "EQX Tokenized META",
-   "deployer": "0x00eee00eff6addf376a0b15c14c1c5c22963f69a",
-   "circulatingSupply": "184467440737.0951843262",
-   "hyperEvm": "0xf5c6190d9178097563372a4aca15d52ec24f129a",
-   "dayVolumeUsd": 0,
-   "bestBid": 623.19,
-   "bestAsk": 624.74,
-   "spreadPct": 0.25,
-   "depthWithin2PctUsd": {
-    "bid": 9938,
-    "ask": 29323
-   },
-   "solid": false
-  },
-  {
-   "pair": "@1162",
-   "token": "EQMU",
-   "quote": "USDC",
-   "fullName": "EQX Tokenized MU",
-   "deployer": "0x00eee00eff6addf376a0b15c14c1c5c22963f69a",
-   "circulatingSupply": "184467440737.0910339355",
-   "hyperEvm": "0x9164fd5f67fe4188ff79675182183512bc37d66d",
-   "dayVolumeUsd": 0,
-   "bestBid": 633.46,
-   "bestAsk": 633.99,
-   "spreadPct": 0.08,
-   "depthWithin2PctUsd": {
-    "bid": 15863,
-    "ask": 51561
-   },
-   "solid": true
-  },
-  {
-   "pair": "@1163",
-   "token": "EQSPCX",
-   "quote": "USDC",
-   "fullName": "EQX Tokenized SPCX",
-   "deployer": "0x00eee00eff6addf376a0b15c14c1c5c22963f69a",
-   "circulatingSupply": "184467440737.0503540039",
-   "hyperEvm": "0xf115ff708a795cd0e06531dec57ed716138be8bd",
-   "dayVolumeUsd": 0,
-   "bestBid": 132.45,
-   "bestAsk": 132.56,
-   "spreadPct": 0.08,
-   "depthWithin2PctUsd": {
-    "bid": 16829,
-    "ask": 60358
-   },
-   "solid": true
+   "solid": false,
+   "listed": false
   }
  ]
 }

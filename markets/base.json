@@ -1,13 +1,15 @@
 {
  "chain": "Base",
  "chainId": 8453,
- "generatedAt": "2026-11-27T07:56:43.537Z",
+ "generatedAt": "2026-11-27T17:33:26.923Z",
  "standard": "B20 (native precompile tokens, ERC-20 compatible, 8 decimals; multiplier for dividends/splits)",
  "priceSource": "Chainlink tokenized-equity feeds (total return, 24/5, 8 decimals)",
+ "liquidity": "DexScreener pool liquidity (USD); listed = the top 20 basketable tokens by liquidity",
  "counts": {
   "tokens": 435,
   "withFeed": 13,
-  "basketable": 13
+  "basketable": 13,
+  "listed": 13
  },
  "tokens": [
   {
@@ -16,12 +18,17 @@
    "token": "0xb20000000000000000000078ee7ce2fE4908108C",
    "decimals": 8,
    "multiplier": 1.0005379395763694,
-   "supply": 70834.99569987,
+   "supply": 72665.01126199,
    "pausedFeatures": [],
    "feed": "0x04689a41629776563E6822F76f2e57D148d28513",
-   "price": 154.48401715,
-   "feedAgeSec": 859,
-   "basketable": true
+   "price": 149.56141174,
+   "feedAgeSec": 310,
+   "basketable": true,
+   "liquidityUsd": 1859000,
+   "volume24hUsd": 35740387,
+   "pools": 1,
+   "liquidityRank": 1,
+   "listed": true
   },
   {
    "symbol": "GOOGLc",
@@ -29,64 +36,17 @@
    "token": "0xb2000000000000000000002D0BA3164cc74f58B7",
    "decimals": 8,
    "multiplier": 1.0003771186767842,
-   "supply": 38180.95051704,
+   "supply": 38333.89283966,
    "pausedFeatures": [],
    "feed": "0x5bF49E0ffA937CE2FfF033c739aD7C634c4D34F2",
-   "price": 279.96594676,
-   "feedAgeSec": 2409,
-   "basketable": true
-  },
-  {
-   "symbol": "METAc",
-   "name": "Meta Platforms Inc.",
-   "token": "0xb2000000000000000000008bC8786B856E61707C",
-   "decimals": 8,
-   "multiplier": 1.0003137922895982,
-   "supply": 9246.44188256,
-   "pausedFeatures": [],
-   "feed": "0x6526aE6797A76123638b863AeE4dD27Ba4E4b27D",
-   "price": 622.83822887,
-   "feedAgeSec": 440,
-   "basketable": true
-  },
-  {
-   "symbol": "SPCXc",
-   "name": "Space Exploration Technologies Corp.",
-   "token": "0xb2000000000000000000007b9fcbd005511aCBd5",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 30580.36553606,
-   "pausedFeatures": [],
-   "feed": "0x6A634B235903C4ad6376892180d6fF8612e3Fa68",
-   "price": 132.30482888,
-   "feedAgeSec": 883,
-   "basketable": true
-  },
-  {
-   "symbol": "AMZNc",
-   "name": "Amazon.com Inc.",
-   "token": "0xb200000000000000000000d9192b6B456483C2E8",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 11022.50295316,
-   "pausedFeatures": [],
-   "feed": "0x06A8E4b3aBB3B7543d8396FB2B763d22820cB295",
-   "price": 250.54620821,
-   "feedAgeSec": 14307,
-   "basketable": true
-  },
-  {
-   "symbol": "TSLAc",
-   "name": "Tesla Inc.",
-   "token": "0xb2000000000000000000001e800a7f5189430cD0",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 6464.4246083,
-   "pausedFeatures": [],
-   "feed": "0xFaf869185383a24F8cb00e27BdA6b63B9905DCb4",
-   "price": 388.4091171,
-   "feedAgeSec": 1078,
-   "basketable": true
+   "price": 274.01329656,
+   "feedAgeSec": 3422,
+   "basketable": true,
+   "liquidityUsd": 1377958,
+   "volume24hUsd": 12489131,
+   "pools": 1,
+   "liquidityRank": 2,
+   "listed": true
   },
   {
    "symbol": "SNDKc",
@@ -94,51 +54,53 @@
    "token": "0xb200000000000000000000397293Cb8cda9a10c5",
    "decimals": 8,
    "multiplier": 8,
-   "supply": 3555.78853669,
+   "supply": 3291.53853669,
    "pausedFeatures": [],
    "feed": "0x388b0dC46C0Fb05A74BeE0994fa5b02c6Fcca2eA",
-   "price": 633.87224144,
-   "feedAgeSec": 895,
-   "basketable": true
+   "price": 665.08,
+   "feedAgeSec": 406,
+   "basketable": true,
+   "liquidityUsd": 1362807,
+   "volume24hUsd": 26497652,
+   "pools": 1,
+   "liquidityRank": 3,
+   "listed": true
   },
   {
-   "symbol": "AAPLc",
-   "name": "Apple Inc.",
-   "token": "0xb200000000000000000000C2e324d24d7eEcd1fb",
-   "decimals": 8,
-   "multiplier": 1.0005003893019802,
-   "supply": 5842.25161951,
-   "pausedFeatures": [],
-   "feed": "0x787f13dEa48Db0897CbCDD985de77809D837F988",
-   "price": 358.41424808,
-   "feedAgeSec": 19369,
-   "basketable": true
-  },
-  {
-   "symbol": "MSTRc",
-   "name": "Strategy Inc.",
-   "token": "0xb2000000000000000000004884b426556b92883d",
+   "symbol": "SPCXc",
+   "name": "Space Exploration Technologies Corp.",
+   "token": "0xb2000000000000000000007b9fcbd005511aCBd5",
    "decimals": 8,
    "multiplier": 1,
-   "supply": 22583.97804302,
+   "supply": 30922.21302107,
    "pausedFeatures": [],
-   "feed": "0xB3cE282CD188b35DA0E38D8Bc7d58e33173D202a",
-   "price": 84.30306734,
-   "feedAgeSec": 696,
-   "basketable": true
+   "feed": "0x6A634B235903C4ad6376892180d6fF8612e3Fa68",
+   "price": 131.833,
+   "feedAgeSec": 2388,
+   "basketable": true,
+   "liquidityUsd": 1067395,
+   "volume24hUsd": 8494246,
+   "pools": 1,
+   "liquidityRank": 4,
+   "listed": true
   },
   {
-   "symbol": "ANTc",
-   "name": "Anthropic, PBC",
-   "token": "0xb20000000000000000000016e38FD364d271Ba28",
+   "symbol": "METAc",
+   "name": "Meta Platforms Inc.",
+   "token": "0xb2000000000000000000008bC8786B856E61707C",
    "decimals": 8,
-   "multiplier": 1,
-   "supply": 19606.59938358,
+   "multiplier": 1.0003137922895982,
+   "supply": 9238.44439216,
    "pausedFeatures": [],
-   "feed": "0xeEDc7412E991a3F2BD693eb2aC7fB0F27d4660dA",
-   "price": 88.22628098,
-   "feedAgeSec": 70,
-   "basketable": true
+   "feed": "0x6526aE6797A76123638b863AeE4dD27Ba4E4b27D",
+   "price": 628.8172561,
+   "feedAgeSec": 1813,
+   "basketable": true,
+   "liquidityUsd": 717312,
+   "volume24hUsd": 10058133,
+   "pools": 1,
+   "liquidityRank": 5,
+   "listed": true
   },
   {
    "symbol": "MSFTc",
@@ -146,298 +108,35 @@
    "token": "0xB200000000000000000000Ab99cFa739E253872B",
    "decimals": 8,
    "multiplier": 1,
-   "supply": 2588.72338925,
+   "supply": 2596.00153801,
    "pausedFeatures": [],
    "feed": "0xeB10A6c9aa7E537aEd766C08c35Dae35B321b18c",
-   "price": 500.53770863,
-   "feedAgeSec": 13385,
-   "basketable": true
+   "price": 489.9205,
+   "feedAgeSec": 4971,
+   "basketable": true,
+   "liquidityUsd": 400216,
+   "volume24hUsd": 7138364,
+   "pools": 1,
+   "liquidityRank": 6,
+   "listed": true
   },
   {
-   "symbol": "CRCLc",
-   "name": "Circle Internet Group Inc.",
-   "token": "0xB20000000000000000000019f6E7C675b73C2e4D",
+   "symbol": "AAPLc",
+   "name": "Apple Inc.",
+   "token": "0xb200000000000000000000C2e324d24d7eEcd1fb",
    "decimals": 8,
-   "multiplier": 1,
-   "supply": 3341.4313546,
+   "multiplier": 1.0005003893019802,
+   "supply": 5837.25412021,
    "pausedFeatures": [],
-   "feed": "0x0231cF2635D1E17bB5c2462cc7504Ba1fBd61f33",
-   "price": 50.43698583,
-   "feedAgeSec": 998,
-   "basketable": true
-  },
-  {
-   "symbol": "INTCc",
-   "name": "Intel Corporation",
-   "token": "0xB2000000000000000000004AFF16039bA04bdFBc",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 2837.12756753,
-   "pausedFeatures": [],
-   "feed": "0xAB657C39bac0D5886250D70849e2E3E008F2EECB",
-   "price": 56.49595522,
-   "feedAgeSec": 817,
-   "basketable": true
-  },
-  {
-   "symbol": "RKTc",
-   "name": "Rocket Companies, Inc.",
-   "token": "0xb200000000000000000000000D3176ee4af1102d",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 140,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "LYFTc",
-   "name": "Lyft, Inc.",
-   "token": "0xB20000000000000000000005717Baa337022c782",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 120,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "APPc",
-   "name": "AppLovin Corporation",
-   "token": "0xb20000000000000000000006f910a0e7BBD3c168",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 66.01157522,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "AMDc",
-   "name": "Advanced Micro Devices, Inc.",
-   "token": "0xB2000000000000000000000d8Ce462E99ee7A47B",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 1332.61499485,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "KSSc",
-   "name": "Kohl's Corporation",
-   "token": "0xB200000000000000000000105A1f43ff3605C5De",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 90,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "BEc",
-   "name": "Bloom Energy Corporation",
-   "token": "0xb20000000000000000000016f9dfe862feBA122b",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 1630.98802313,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "SANc",
-   "name": "Banco Santander, S.A.",
-   "token": "0xB20000000000000000000017BB66E9301E913A99",
-   "decimals": 8,
-   "multiplier": 1.0105710788687274,
-   "supply": 2491,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "SKHYc",
-   "name": "SK hynix Inc.",
-   "token": "0xb200000000000000000000187f7071D6E321a7d2",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 2804.7041319,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "PFEc",
-   "name": "Pfizer Inc",
-   "token": "0xB20000000000000000000018FE7eC7d6DfeeB528",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 9.86627835,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "BROSc",
-   "name": "Dutch Bros Inc.",
-   "token": "0xB2000000000000000000001ECFAcCd9047D3B544",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 57,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "SOUNc",
-   "name": "SoundHound AI, Inc.",
-   "token": "0xB2000000000000000000002137743D4a01Fe4e88",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 693.93243255,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "BRK.Bc",
-   "name": "Berkshire Hathaway Inc. Class B",
-   "token": "0xb20000000000000000000024170488e788CBbCb4",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 251.16992071,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "MRKc",
-   "name": "Merck & Co., Inc.",
-   "token": "0xb200000000000000000000241fe94fe97FcBf034",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 190,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "OPENc",
-   "name": "Opendoor Technologies Inc.",
-   "token": "0xb200000000000000000000259694B27Bf052E7d7",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 1600,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "HTZc",
-   "name": "Hertz Global Holdings, Inc.",
-   "token": "0xb2000000000000000000002601C5C94F435da168",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 225.71941499,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "ARMc",
-   "name": "Arm Holdings plc",
-   "token": "0xB20000000000000000000026215D755356E5043f",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 283.49890308,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "NIOc",
-   "name": "NIO Inc.",
-   "token": "0xb2000000000000000000002D2B5dc53c61f1bA06",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 15319,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "ISRGc",
-   "name": "Intuitive Surgical, Inc.",
-   "token": "0xB2000000000000000000002F7Bd112b645574214",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 4.8,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "SEc",
-   "name": "Sea Limited",
-   "token": "0xB2000000000000000000003088798F6d0722AaAC",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 447,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "ADBEc",
-   "name": "Adobe Inc.",
-   "token": "0xB20000000000000000000034533Ed3961f222Cd4",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 600,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
+   "feed": "0x787f13dEa48Db0897CbCDD985de77809D837F988",
+   "price": 358.32871417,
+   "feedAgeSec": 8136,
+   "basketable": true,
+   "liquidityUsd": 365684,
+   "volume24hUsd": 6333905,
+   "pools": 1,
+   "liquidityRank": 7,
+   "listed": true
   },
   {
    "symbol": "ORCLc",
@@ -445,142 +144,16 @@
    "token": "0xb200000000000000000000347AFbA223D7B6b63C",
    "decimals": 8,
    "multiplier": 1.0000399883233386,
-   "supply": 3382.16600347,
+   "supply": 3166.06859473,
    "pausedFeatures": [],
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "LRCXc",
-   "name": "Lam Research Corporation",
-   "token": "0xB20000000000000000000034975347FF1848AAb9",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 133.54755984,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "ULc",
-   "name": "Unilever Plc",
-   "token": "0xB200000000000000000000349ef3Aa93a0897476",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 564,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "MPc",
-   "name": "MP Materials Corp.",
-   "token": "0xB2000000000000000000003958003d801724F9d3",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 750,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "NEMc",
-   "name": "Newmont Corporation",
-   "token": "0xb2000000000000000000003AA0410688bAf4Da88",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 21.11104377,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "CMCSAc",
-   "name": "Comcast Corporation",
-   "token": "0xb2000000000000000000003bd46dbdE905508B16",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 972,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "RIVNc",
-   "name": "Rivian Automotive, Inc.",
-   "token": "0xB2000000000000000000003e4249C65bd6c037d9",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 2232.42655743,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "SOFIc",
-   "name": "SoFi Technologies, Inc.",
-   "token": "0xB2000000000000000000003eF37a7c863DC1482A",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 1958.55365474,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "DJTc",
-   "name": "Trump Media & Technology Group Corp.",
-   "token": "0xb200000000000000000000428E3a3eebBb20692B",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 12337.7700557,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "CROXc",
-   "name": "Crocs, Inc.",
-   "token": "0xb200000000000000000000431a5C1E48E3b1d130",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 13,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "WULFc",
-   "name": "TeraWulf Inc.",
-   "token": "0xb200000000000000000000432a1d2Bd864ACEc82",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 190,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 270861,
+   "volume24hUsd": 2777243,
+   "pools": 1,
+   "listed": false
   },
   {
    "symbol": "HIMSc",
@@ -588,922 +161,33 @@
    "token": "0xB20000000000000000000043a599976181Bcf336",
    "decimals": 8,
    "multiplier": 1,
-   "supply": 21864.29559356,
+   "supply": 19156.50674893,
    "pausedFeatures": [],
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 254147,
+   "volume24hUsd": 2068380,
+   "pools": 1,
+   "listed": false
   },
   {
-   "symbol": "WENc",
-   "name": "Wendy's Co",
-   "token": "0xB20000000000000000000044E3CD7a0E1028E57a",
+   "symbol": "TTWOc",
+   "name": "Take-Two Interactive Software, Inc.",
+   "token": "0xB200000000000000000000f720C26062Bc3067Da",
    "decimals": 8,
    "multiplier": 1,
-   "supply": 465.99488697,
+   "supply": 1672.3987293,
    "pausedFeatures": [],
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "PYPLc",
-   "name": "PayPal Holdings, Inc.",
-   "token": "0xb200000000000000000000450ad3abE5d4846c6E",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 615.06274496,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "TKRc",
-   "name": "The Timken Company",
-   "token": "0xB20000000000000000000049B9fC3b3c8C9402ff",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 18,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "SNOWc",
-   "name": "Snowflake Inc.",
-   "token": "0xB2000000000000000000004AcDC9A922FCfBCc7f",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 500,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "AALc",
-   "name": "American Airlines Group Inc.",
-   "token": "0xB2000000000000000000004FeB8D277Dd14b08Bb",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 160,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "BIRDc",
-   "name": "Smartbird, Inc.",
-   "token": "0xB200000000000000000000535fE96f18204BFD96",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 1,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "ULTAc",
-   "name": "Ulta Beauty, Inc.",
-   "token": "0xb20000000000000000000053d000bAC95662D1e4",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 3.2,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "QCOMc",
-   "name": "Qualcomm Incorporated",
-   "token": "0xB2000000000000000000005672D78eFF30D24665",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 160.68524724,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "NFLXc",
-   "name": "Netflix Inc",
-   "token": "0xb20000000000000000000058B8c947e44011dFE6",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 7004.18582151,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "IONQc",
-   "name": "IonQ, Inc.",
-   "token": "0xb20000000000000000000058F143099d5F79b0ec",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 88,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "NOKc",
-   "name": "Nokia Corporation",
-   "token": "0xB2000000000000000000005ac674f707E357409c",
-   "decimals": 8,
-   "multiplier": 1.0019604756256093,
-   "supply": 5644.30348936,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "NDSNc",
-   "name": "Nordson Corporation",
-   "token": "0xb2000000000000000000005B1E5aD3c6aeaBedDd",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 6.2,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "RBLXc",
-   "name": "Roblox Corporation",
-   "token": "0xB2000000000000000000005bd7AE89b9E6189Bb5",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 73.40046308,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "YUMc",
-   "name": "YUM! Brands, Inc.",
-   "token": "0xB2000000000000000000005C8324136dE0f4134a",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 12,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "AEOc",
-   "name": "American Eagle Outfitters, Inc.",
-   "token": "0xB2000000000000000000006064f8EC027f042294",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 82,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "VALEc",
-   "name": "Vale S.A.",
-   "token": "0xB20000000000000000000063376b142C0764B489",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 3503,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "CRMc",
-   "name": "Salesforce, Inc.",
-   "token": "0xB2000000000000000000006432a3a7991e718DBB",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 140,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "RDDTc",
-   "name": "Reddit, Inc.",
-   "token": "0xb20000000000000000000066242d4067724cB7A1",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 651.79872126,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "CIFRc",
-   "name": "Cipher Digital Inc.",
-   "token": "0xB200000000000000000000690275843B6e246286",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 330,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "ELFc",
-   "name": "e.l.f. Beauty, Inc.",
-   "token": "0xb2000000000000000000006b7f6966EE0453E251",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 19,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "HUTc",
-   "name": "Hut 8 Corp.",
-   "token": "0xb2000000000000000000006Ee1C139a723872e09",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 40,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "HOODc",
-   "name": "Robinhood Markets, Inc.",
-   "token": "0xb2000000000000000000006F944897540579D3f2",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 4824.61260998,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "CBRSc",
-   "name": "Cerebras Systems Inc.",
-   "token": "0xb200000000000000000000720133EeDF525f93E2",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 2.9058763,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "BALLc",
-   "name": "Ball Corporation",
-   "token": "0xb200000000000000000000747BFfA52Fe2C2510B",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 28,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "GMEc",
-   "name": "GameStop Corp.",
-   "token": "0xb2000000000000000000007790ed6E48e06eD935",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 6490.00732968,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "BIIBc",
-   "name": "Biogen Inc.",
-   "token": "0xB20000000000000000000077bbd6469ecFE8c0b4",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 7.7,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "VSTc",
-   "name": "Vistra Corp.",
-   "token": "0xB20000000000000000000079DC24fe2FBD09110f",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 215,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "PLTRc",
-   "name": "Palantir Technologies Inc.",
-   "token": "0xb2000000000000000000007d16372840dF4dAbbe",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 3122.1644923,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "NOWc",
-   "name": "ServiceNow, Inc.",
-   "token": "0xB20000000000000000000082Cd2C7801305808Df",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 1400,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "ONc",
-   "name": "ON Semiconductor Corporation",
-   "token": "0xB20000000000000000000085367ee92c15B5F613",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 30,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "WWc",
-   "name": "WW International, Inc.",
-   "token": "0xb20000000000000000000089221e238277d52515",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 250,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "AFRMc",
-   "name": "Affirm Holdings, Inc.",
-   "token": "0xb200000000000000000000896d4cF2f1866d9bCe",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 34,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "NVOc",
-   "name": "Novo Nordisk A/S",
-   "token": "0xb2000000000000000000008D5328e9208773dC58",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 818,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "PMc",
-   "name": "Philip Morris International Inc.",
-   "token": "0xB2000000000000000000008FC2A8C23cf5937b66",
-   "decimals": 8,
-   "multiplier": 1.558821201905387,
-   "supply": 0.2513925,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "WDCc",
-   "name": "Western Digital Corporation",
-   "token": "0xb2000000000000000000008fde21a1F5c69FeC0b",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 500.02604587,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "Uc",
-   "name": "Unity Software Inc.",
-   "token": "0xB200000000000000000000902F48CBa1f39149F7",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 42,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "JNJc",
-   "name": "Johnson & Johnson",
-   "token": "0xb20000000000000000000090658e3f9b29E2f5C2",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 92,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "PTONc",
-   "name": "Peloton Interactive, Inc.",
-   "token": "0xB2000000000000000000009272A491812842Aa84",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 357.83166189,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "INTUc",
-   "name": "Intuit Inc.",
-   "token": "0xb200000000000000000000989432cD85947EE845",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 7.2,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "LULUc",
-   "name": "lululemon athletica inc.",
-   "token": "0xB200000000000000000000989dc22D3656717734",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 250,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "HPQc",
-   "name": "HP Inc.",
-   "token": "0xB2000000000000000000009a3602cF5d020afA98",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 69,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "PRc",
-   "name": "Permian Resources Corporation",
-   "token": "0xB200000000000000000000a0390525880C1ac72B",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 88,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "SONYc",
-   "name": "Sony Group Corporation",
-   "token": "0xb200000000000000000000a26326a922FFA87f6C",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 1836,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "MARAc",
-   "name": "MARA Holdings, Inc.",
-   "token": "0xB200000000000000000000a310e034E09186Fb2d",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 400.46948356,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "CHWYc",
-   "name": "Chewy, Inc.",
-   "token": "0xb200000000000000000000A5E12a1842DfcDb118",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 92,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "DUOLc",
-   "name": "Duolingo, Inc.",
-   "token": "0xb200000000000000000000A613D12dEAfBBb1Db7",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 22.428144,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "GILDc",
-   "name": "Gilead Sciences, Inc.",
-   "token": "0xb200000000000000000000AcccFe56da68b19a0D",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 12,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "FSLRc",
-   "name": "First Solar, Inc.",
-   "token": "0xb200000000000000000000b096f2f6021Ac39617",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 14,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "ASTSc",
-   "name": "AST SpaceMobile, Inc.",
-   "token": "0xB200000000000000000000B1a29cF17A1819288a",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 121.16528914,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "VRTc",
-   "name": "Vertiv Holdings Co",
-   "token": "0xB200000000000000000000b2E8dBA585B1ffB158",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 151.62171831,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "VRTXc",
-   "name": "Vertex Pharmaceuticals Incorporated",
-   "token": "0xb200000000000000000000B92922f6d0c592a456",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 3.7,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "GAPc",
-   "name": "The Gap, Inc.",
-   "token": "0xb200000000000000000000bBA79A25EdfD4B66c0",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 91,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "RIOTc",
-   "name": "Riot Platforms, Inc.",
-   "token": "0xb200000000000000000000bd0C7627b663c581A6",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 120,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "DASHc",
-   "name": "DoorDash, Inc.",
-   "token": "0xb200000000000000000000bf391678bf2e38CedB",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 12,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "ADIc",
-   "name": "Analog Devices, Inc.",
-   "token": "0xB200000000000000000000c33e458d1f892A7917",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 5.5232081,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "UNHc",
-   "name": "UnitedHealth Group Incorporated",
-   "token": "0xb200000000000000000000c367d37d07150182A2",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 70.02456844,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "BUDc",
-   "name": "Anheuser-Busch InBev SA/NV",
-   "token": "0xB200000000000000000000c36ce081Dd09e86cA2",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 418,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "NVAXc",
-   "name": "Novavax Inc",
-   "token": "0xB200000000000000000000C597c476FCf9Aed3a8",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 252.26930751,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "PDDc",
-   "name": "PDD Holdings Inc.",
-   "token": "0xB200000000000000000000c8A7223510467D8563",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 400,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "QUBTc",
-   "name": "Quantum Computing Inc.",
-   "token": "0xb200000000000000000000CA425ab42e07C35bC3",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 287.21009592,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "BILIc",
-   "name": "Bilibili Inc.",
-   "token": "0xb200000000000000000000ca7C6D1438e7245eb6",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 2350,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "UBERc",
-   "name": "Uber Technologies, Inc.",
-   "token": "0xb200000000000000000000cAE20cb1446462e24c",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 2100,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "AMCc",
-   "name": "AMC Entertainment Holdings, Inc.",
-   "token": "0xB200000000000000000000CD7e6b8042cb7c2BB5",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 9261.84104696,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "AAOIc",
-   "name": "Applied Optoelectronics Inc",
-   "token": "0xb200000000000000000000cf36D05963A3E2205c",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 3118.06915254,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "BIDUc",
-   "name": "Baidu, Inc.",
-   "token": "0xb200000000000000000000d2b7D9aeE52F6C6BEf",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 405,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "MCDc",
-   "name": "McDonald's Corporation",
-   "token": "0xb200000000000000000000d2f4cf2f7DEBB244BB",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 536.66264349,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "LIc",
-   "name": "Li Auto Inc.",
-   "token": "0xb200000000000000000000D61eFD9F54A23ef9eB",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 2852,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "SAPc",
-   "name": "SAP SE",
-   "token": "0xb200000000000000000000da6F64c306234127E0",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 148,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "GTLBc",
-   "name": "GitLab Inc.",
-   "token": "0xb200000000000000000000df14B76C292A32982d",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 575,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "TAPc",
-   "name": "Molson Coors Beverage Company",
-   "token": "0xb200000000000000000000e0B9460c97F38f412F",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 51,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 253929,
+   "volume24hUsd": 2047420,
+   "pools": 1,
+   "listed": false
   },
   {
    "symbol": "MRNAc",
@@ -1511,103 +195,16 @@
    "token": "0xB200000000000000000000e215e9B76ecBA02468",
    "decimals": 8,
    "multiplier": 1,
-   "supply": 598.8769278,
+   "supply": 638.77023382,
    "pausedFeatures": [],
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "ZBRAc",
-   "name": "Zebra Technologies Corporation",
-   "token": "0xb200000000000000000000e2C4CB0F18B68Cc776",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 5.4,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "BACc",
-   "name": "Bank of America Corporation",
-   "token": "0xB200000000000000000000E3e784CDF88Df2959d",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 522.30188126,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "CMGc",
-   "name": "Chipotle Mexican Grill, Inc.",
-   "token": "0xB200000000000000000000E4A60215E10D6D8c2b",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 715,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "ANETc",
-   "name": "Arista Networks, Inc.",
-   "token": "0xB200000000000000000000E71D4E45D1421251cb",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 150,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "WRDc",
-   "name": "WeRide Inc.",
-   "token": "0xb200000000000000000000e88EFe88D8aDE3f0dA",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 7504,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "RKLBc",
-   "name": "Rocket Lab Corporation",
-   "token": "0xb200000000000000000000e8E50CBbb9a3861a3C",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 551.1199841,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "BMNRc",
-   "name": "BitMine Immersion Technologies, Inc.",
-   "token": "0xB200000000000000000000eA2df44A307CaB279C",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 0.52705231,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 234700,
+   "volume24hUsd": 95324,
+   "pools": 1,
+   "listed": false
   },
   {
    "symbol": "MRVLc",
@@ -1615,12 +212,33 @@
    "token": "0xB200000000000000000000eC3c4c7395Cc609813",
    "decimals": 8,
    "multiplier": 1.0000018650482796,
-   "supply": 1012.77923213,
+   "supply": 1088.53398595,
    "pausedFeatures": [],
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 225052,
+   "volume24hUsd": 114464,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "BEc",
+   "name": "Bloom Energy Corporation",
+   "token": "0xb20000000000000000000016f9dfe862feBA122b",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 1575.42014732,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 223038,
+   "volume24hUsd": 129194,
+   "pools": 1,
+   "listed": false
   },
   {
    "symbol": "LITEc",
@@ -1633,46 +251,98 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 218974,
+   "volume24hUsd": 5505,
+   "pools": 1,
+   "listed": false
   },
   {
-   "symbol": "CRWVc",
-   "name": "CoreWeave, Inc.",
-   "token": "0xB200000000000000000000F111184A74720787E6",
+   "symbol": "MCDc",
+   "name": "McDonald's Corporation",
+   "token": "0xb200000000000000000000d2f4cf2f7DEBB244BB",
    "decimals": 8,
    "multiplier": 1,
-   "supply": 2605.05644622,
+   "supply": 580.55671497,
    "pausedFeatures": [],
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 211848,
+   "volume24hUsd": 39219,
+   "pools": 1,
+   "listed": false
   },
   {
-   "symbol": "LLYc",
-   "name": "Eli Lilly & Co",
-   "token": "0xB200000000000000000000f1a0F91e34892E4718",
+   "symbol": "ANTc",
+   "name": "Anthropic, PBC",
+   "token": "0xb20000000000000000000016e38FD364d271Ba28",
    "decimals": 8,
    "multiplier": 1,
-   "supply": 130.21072031,
+   "supply": 18418.59938358,
    "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
+   "feed": "0xeEDc7412E991a3F2BD693eb2aC7fB0F27d4660dA",
+   "price": 92.572,
+   "feedAgeSec": 91,
+   "basketable": true,
+   "liquidityUsd": 116548,
+   "volume24hUsd": 246674,
+   "pools": 1,
+   "liquidityRank": 8,
+   "listed": true
   },
   {
-   "symbol": "CAKEc",
-   "name": "Cheesecake Factory Inc",
-   "token": "0xb200000000000000000000f215E4C890CFb7176B",
+   "symbol": "MSTRc",
+   "name": "Strategy Inc.",
+   "token": "0xb2000000000000000000004884b426556b92883d",
    "decimals": 8,
-   "multiplier": 1.001716356027849,
-   "supply": 2.12483479,
+   "multiplier": 1,
+   "supply": 22757.97804302,
+   "pausedFeatures": [],
+   "feed": "0xB3cE282CD188b35DA0E38D8Bc7d58e33173D202a",
+   "price": 81.145,
+   "feedAgeSec": 957,
+   "basketable": true,
+   "liquidityUsd": 89723,
+   "volume24hUsd": 23620,
+   "pools": 1,
+   "liquidityRank": 9,
+   "listed": true
+  },
+  {
+   "symbol": "SKHYc",
+   "name": "SK hynix Inc.",
+   "token": "0xb200000000000000000000187f7071D6E321a7d2",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 2804.7041319,
    "pausedFeatures": [],
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 58857,
+   "volume24hUsd": 169447,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "NIOc",
+   "name": "NIO Inc.",
+   "token": "0xb2000000000000000000002D2B5dc53c61f1bA06",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 15319,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 58082,
+   "volume24hUsd": 50,
+   "pools": 1,
+   "listed": false
   },
   {
    "symbol": "HSAIc",
@@ -1685,20 +355,164 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 50827,
+   "volume24hUsd": 5,
+   "pools": 1,
+   "listed": false
   },
   {
-   "symbol": "GEc",
-   "name": "General Electric Company",
-   "token": "0xb200000000000000000000F5049c6a6F3a47348d",
+   "symbol": "SAPc",
+   "name": "SAP SE",
+   "token": "0xb200000000000000000000da6F64c306234127E0",
    "decimals": 8,
    "multiplier": 1,
-   "supply": 6.2,
+   "supply": 148,
    "pausedFeatures": [],
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 50813,
+   "volume24hUsd": 4,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "NVOc",
+   "name": "Novo Nordisk A/S",
+   "token": "0xb2000000000000000000008D5328e9208773dC58",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 818,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 50785,
+   "volume24hUsd": 0,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "SONYc",
+   "name": "Sony Group Corporation",
+   "token": "0xb200000000000000000000a26326a922FFA87f6C",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 1836,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 50784,
+   "volume24hUsd": 861,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "BUDc",
+   "name": "Anheuser-Busch InBev SA/NV",
+   "token": "0xB200000000000000000000c36ce081Dd09e86cA2",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 418,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 50770,
+   "volume24hUsd": 1,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "SEc",
+   "name": "Sea Limited",
+   "token": "0xB2000000000000000000003088798F6d0722AaAC",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 447,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 50752,
+   "volume24hUsd": 235,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "SANc",
+   "name": "Banco Santander, S.A.",
+   "token": "0xB20000000000000000000017BB66E9301E913A99",
+   "decimals": 8,
+   "multiplier": 1.0105710788687274,
+   "supply": 2491,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 50749,
+   "volume24hUsd": 28,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "BILIc",
+   "name": "Bilibili Inc.",
+   "token": "0xb200000000000000000000ca7C6D1438e7245eb6",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 2350,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 50148,
+   "volume24hUsd": 289,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "VALEc",
+   "name": "Vale S.A.",
+   "token": "0xB20000000000000000000063376b142C0764B489",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 3503,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 45705,
+   "volume24hUsd": 5,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "LIc",
+   "name": "Li Auto Inc.",
+   "token": "0xb200000000000000000000D61eFD9F54A23ef9eB",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 2852,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 44035,
+   "volume24hUsd": 14,
+   "pools": 1,
+   "listed": false
   },
   {
    "symbol": "INFYc",
@@ -1711,59 +525,63 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 44012,
+   "volume24hUsd": 0,
+   "pools": 1,
+   "listed": false
   },
   {
-   "symbol": "TTWOc",
-   "name": "Take-Two Interactive Software, Inc.",
-   "token": "0xB200000000000000000000f720C26062Bc3067Da",
+   "symbol": "TSLAc",
+   "name": "Tesla Inc.",
+   "token": "0xb2000000000000000000001e800a7f5189430cD0",
    "decimals": 8,
    "multiplier": 1,
-   "supply": 1789.3987293,
+   "supply": 6288.64620133,
+   "pausedFeatures": [],
+   "feed": "0xFaf869185383a24F8cb00e27BdA6b63B9905DCb4",
+   "price": 399.1085,
+   "feedAgeSec": 7043,
+   "basketable": true,
+   "liquidityUsd": 43570,
+   "volume24hUsd": 11995,
+   "pools": 1,
+   "liquidityRank": 10,
+   "listed": true
+  },
+  {
+   "symbol": "BIDUc",
+   "name": "Baidu, Inc.",
+   "token": "0xb200000000000000000000d2b7D9aeE52F6C6BEf",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 405,
    "pausedFeatures": [],
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 40636,
+   "volume24hUsd": 432,
+   "pools": 1,
+   "listed": false
   },
   {
-   "symbol": "CLSKc",
-   "name": "CleanSpark, Inc.",
-   "token": "0xB200000000000000000000fa63cFFF5c794dbB95",
+   "symbol": "WRDc",
+   "name": "WeRide Inc.",
+   "token": "0xb200000000000000000000e88EFe88D8aDE3f0dA",
    "decimals": 8,
    "multiplier": 1,
-   "supply": 370,
+   "supply": 7504,
    "pausedFeatures": [],
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "AVGOc",
-   "name": "Broadcom Inc.",
-   "token": "0xB200000000000000000000Fc737aeA6196aB5a4c",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 1163.00284633,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
-  },
-  {
-   "symbol": "BAc",
-   "name": "The Boeing Company",
-   "token": "0xB200000000000000000000Fd10D35a781efB5C2F",
-   "decimals": 8,
-   "multiplier": 1,
-   "supply": 12,
-   "pausedFeatures": [],
-   "feed": null,
-   "price": null,
-   "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 40629,
+   "volume24hUsd": 36,
+   "pools": 1,
+   "listed": false
   },
   {
    "symbol": "MUc",
@@ -1771,25 +589,138 @@
    "token": "0xb200000000000000000000Fd2f87532B90095211",
    "decimals": 8,
    "multiplier": 1.0001006811764792,
-   "supply": 1833.68612036,
+   "supply": 1829.68652308,
    "pausedFeatures": [],
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 23574,
+   "volume24hUsd": 14835,
+   "pools": 1,
+   "listed": false
   },
   {
-   "symbol": "VVVc",
-   "name": "Valvoline Inc",
-   "token": "0xb200000000000000000000FEC679b39992F67627",
+   "symbol": "AMDc",
+   "name": "Advanced Micro Devices, Inc.",
+   "token": "0xB2000000000000000000000d8Ce462E99ee7A47B",
    "decimals": 8,
    "multiplier": 1,
-   "supply": 53,
+   "supply": 1243.44202168,
    "pausedFeatures": [],
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 22129,
+   "volume24hUsd": 12456,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "AMZNc",
+   "name": "Amazon.com Inc.",
+   "token": "0xb200000000000000000000d9192b6B456483C2E8",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 10316.50295316,
+   "pausedFeatures": [],
+   "feed": "0x06A8E4b3aBB3B7543d8396FB2B763d22820cB295",
+   "price": 254.454,
+   "feedAgeSec": 5354,
+   "basketable": true,
+   "liquidityUsd": 16464,
+   "volume24hUsd": 1480,
+   "pools": 1,
+   "liquidityRank": 11,
+   "listed": true
+  },
+  {
+   "symbol": "INTCc",
+   "name": "Intel Corporation",
+   "token": "0xB2000000000000000000004AFF16039bA04bdFBc",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 2699.93638445,
+   "pausedFeatures": [],
+   "feed": "0xAB657C39bac0D5886250D70849e2E3E008F2EECB",
+   "price": 56.0895,
+   "feedAgeSec": 1800,
+   "basketable": true,
+   "liquidityUsd": 10485,
+   "volume24hUsd": 3592,
+   "pools": 1,
+   "liquidityRank": 12,
+   "listed": true
+  },
+  {
+   "symbol": "PLTRc",
+   "name": "Palantir Technologies Inc.",
+   "token": "0xb2000000000000000000007d16372840dF4dAbbe",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 2992.37037466,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 10481,
+   "volume24hUsd": 2178,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "CRCLc",
+   "name": "Circle Internet Group Inc.",
+   "token": "0xB20000000000000000000019f6E7C675b73C2e4D",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 3326.4313546,
+   "pausedFeatures": [],
+   "feed": "0x0231cF2635D1E17bB5c2462cc7504Ba1fBd61f33",
+   "price": 49.26,
+   "feedAgeSec": 402,
+   "basketable": true,
+   "liquidityUsd": 10274,
+   "volume24hUsd": 3748,
+   "pools": 1,
+   "liquidityRank": 13,
+   "listed": true
+  },
+  {
+   "symbol": "AVGOc",
+   "name": "Broadcom Inc.",
+   "token": "0xB200000000000000000000Fc737aeA6196aB5a4c",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 1077.15050967,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 10011,
+   "volume24hUsd": 2591,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "NFLXc",
+   "name": "Netflix Inc",
+   "token": "0xb20000000000000000000058B8c947e44011dFE6",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 6713.74896032,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 9995,
+   "volume24hUsd": 1741,
+   "pools": 1,
+   "listed": false
   },
   {
    "symbol": "KOc",
@@ -1802,7 +733,1643 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 6378,
+   "volume24hUsd": 4531,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "HOODc",
+   "name": "Robinhood Markets, Inc.",
+   "token": "0xb2000000000000000000006F944897540579D3f2",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 4834.98518689,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 6232,
+   "volume24hUsd": 2773,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "LLYc",
+   "name": "Eli Lilly & Co",
+   "token": "0xB200000000000000000000f1a0F91e34892E4718",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 130.21072031,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 3986,
+   "volume24hUsd": 616,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "AAOIc",
+   "name": "Applied Optoelectronics Inc",
+   "token": "0xb200000000000000000000cf36D05963A3E2205c",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 3118.06915254,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 1525,
+   "volume24hUsd": 1058,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "ARMc",
+   "name": "Arm Holdings plc",
+   "token": "0xB20000000000000000000026215D755356E5043f",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 242.49890308,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 1114,
+   "volume24hUsd": 3,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "GMEc",
+   "name": "GameStop Corp.",
+   "token": "0xb2000000000000000000007790ed6E48e06eD935",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 6490.00732968,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 541,
+   "volume24hUsd": 1080,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "WDCc",
+   "name": "Western Digital Corporation",
+   "token": "0xb2000000000000000000008fde21a1F5c69FeC0b",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 500.02604587,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 537,
+   "volume24hUsd": 350,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "NOKc",
+   "name": "Nokia Corporation",
+   "token": "0xB2000000000000000000005ac674f707E357409c",
+   "decimals": 8,
+   "multiplier": 1.0019604756256093,
+   "supply": 5644.30348936,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 499,
+   "volume24hUsd": 29,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "UBERc",
+   "name": "Uber Technologies, Inc.",
+   "token": "0xb200000000000000000000cAE20cb1446462e24c",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 2100,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 312,
+   "volume24hUsd": 4,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "ADBEc",
+   "name": "Adobe Inc.",
+   "token": "0xB20000000000000000000034533Ed3961f222Cd4",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 600,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 307,
+   "volume24hUsd": 4,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "BRK.Bc",
+   "name": "Berkshire Hathaway Inc. Class B",
+   "token": "0xb20000000000000000000024170488e788CBbCb4",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 251.16992071,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 305,
+   "volume24hUsd": 2,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "NOWc",
+   "name": "ServiceNow, Inc.",
+   "token": "0xB20000000000000000000082Cd2C7801305808Df",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 1400,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 303,
+   "volume24hUsd": 17,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "SNOWc",
+   "name": "Snowflake Inc.",
+   "token": "0xB2000000000000000000004AcDC9A922FCfBCc7f",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 500,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 301,
+   "volume24hUsd": 10,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "RBLXc",
+   "name": "Roblox Corporation",
+   "token": "0xB2000000000000000000005bd7AE89b9E6189Bb5",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 73.40046308,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 281,
+   "volume24hUsd": 5,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "PDDc",
+   "name": "PDD Holdings Inc.",
+   "token": "0xB200000000000000000000c8A7223510467D8563",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 400,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 156,
+   "volume24hUsd": 54,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "CRWVc",
+   "name": "CoreWeave, Inc.",
+   "token": "0xB200000000000000000000F111184A74720787E6",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 2605.05644622,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 130,
+   "volume24hUsd": 0,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "ULc",
+   "name": "Unilever Plc",
+   "token": "0xB200000000000000000000349ef3Aa93a0897476",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 564,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 94,
+   "volume24hUsd": 75,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "DJTc",
+   "name": "Trump Media & Technology Group Corp.",
+   "token": "0xb200000000000000000000428E3a3eebBb20692B",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 12337.7700557,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 44,
+   "volume24hUsd": 5,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "PFEc",
+   "name": "Pfizer Inc",
+   "token": "0xB20000000000000000000018FE7eC7d6DfeeB528",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 9.86627835,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 42,
+   "volume24hUsd": 1,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "DUOLc",
+   "name": "Duolingo, Inc.",
+   "token": "0xb200000000000000000000A613D12dEAfBBb1Db7",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 170.843144,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 5,
+   "volume24hUsd": 3,
+   "pools": 1,
+   "listed": false
+  },
+  {
+   "symbol": "RKTc",
+   "name": "Rocket Companies, Inc.",
+   "token": "0xb200000000000000000000000D3176ee4af1102d",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 1630,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "LYFTc",
+   "name": "Lyft, Inc.",
+   "token": "0xB20000000000000000000005717Baa337022c782",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 1470,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "APPc",
+   "name": "AppLovin Corporation",
+   "token": "0xb20000000000000000000006f910a0e7BBD3c168",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 66.01157522,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "KSSc",
+   "name": "Kohl's Corporation",
+   "token": "0xB200000000000000000000105A1f43ff3605C5De",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 936,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "BROSc",
+   "name": "Dutch Bros Inc.",
+   "token": "0xB2000000000000000000001ECFAcCd9047D3B544",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 693,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "SOUNc",
+   "name": "SoundHound AI, Inc.",
+   "token": "0xB2000000000000000000002137743D4a01Fe4e88",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 9453.93243255,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "MRKc",
+   "name": "Merck & Co., Inc.",
+   "token": "0xb200000000000000000000241fe94fe97FcBf034",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 190,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "OPENc",
+   "name": "Opendoor Technologies Inc.",
+   "token": "0xb200000000000000000000259694B27Bf052E7d7",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 19800,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "HTZc",
+   "name": "Hertz Global Holdings, Inc.",
+   "token": "0xb2000000000000000000002601C5C94F435da168",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 225.71941499,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "ISRGc",
+   "name": "Intuitive Surgical, Inc.",
+   "token": "0xB2000000000000000000002F7Bd112b645574214",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 58.5,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "LRCXc",
+   "name": "Lam Research Corporation",
+   "token": "0xB20000000000000000000034975347FF1848AAb9",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 133.54755984,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "MPc",
+   "name": "MP Materials Corp.",
+   "token": "0xB2000000000000000000003958003d801724F9d3",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 750,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "NEMc",
+   "name": "Newmont Corporation",
+   "token": "0xb2000000000000000000003AA0410688bAf4Da88",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 245.99994377,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "CMCSAc",
+   "name": "Comcast Corporation",
+   "token": "0xb2000000000000000000003bd46dbdE905508B16",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 972,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "RIVNc",
+   "name": "Rivian Automotive, Inc.",
+   "token": "0xB2000000000000000000003e4249C65bd6c037d9",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 2232.42655743,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "SOFIc",
+   "name": "SoFi Technologies, Inc.",
+   "token": "0xB2000000000000000000003eF37a7c863DC1482A",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 1958.55365474,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "CROXc",
+   "name": "Crocs, Inc.",
+   "token": "0xb200000000000000000000431a5C1E48E3b1d130",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 156,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "WULFc",
+   "name": "TeraWulf Inc.",
+   "token": "0xb200000000000000000000432a1d2Bd864ACEc82",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 2490,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "WENc",
+   "name": "Wendy's Co",
+   "token": "0xB20000000000000000000044E3CD7a0E1028E57a",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 3052.53238697,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "PYPLc",
+   "name": "PayPal Holdings, Inc.",
+   "token": "0xb200000000000000000000450ad3abE5d4846c6E",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 615.06274496,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "TKRc",
+   "name": "The Timken Company",
+   "token": "0xB20000000000000000000049B9fC3b3c8C9402ff",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 245,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "AALc",
+   "name": "American Airlines Group Inc.",
+   "token": "0xB2000000000000000000004FeB8D277Dd14b08Bb",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 1990,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "BIRDc",
+   "name": "Smartbird, Inc.",
+   "token": "0xB200000000000000000000535fE96f18204BFD96",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 1,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "ULTAc",
+   "name": "Ulta Beauty, Inc.",
+   "token": "0xb20000000000000000000053d000bAC95662D1e4",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 38.9,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "QCOMc",
+   "name": "Qualcomm Incorporated",
+   "token": "0xB2000000000000000000005672D78eFF30D24665",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 160.68524724,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "IONQc",
+   "name": "IonQ, Inc.",
+   "token": "0xb20000000000000000000058F143099d5F79b0ec",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 1060,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "NDSNc",
+   "name": "Nordson Corporation",
+   "token": "0xb2000000000000000000005B1E5aD3c6aeaBedDd",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 77.9,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "YUMc",
+   "name": "YUM! Brands, Inc.",
+   "token": "0xB2000000000000000000005C8324136dE0f4134a",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 150,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "AEOc",
+   "name": "American Eagle Outfitters, Inc.",
+   "token": "0xB2000000000000000000006064f8EC027f042294",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 1130,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "CRMc",
+   "name": "Salesforce, Inc.",
+   "token": "0xB2000000000000000000006432a3a7991e718DBB",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 140,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "RDDTc",
+   "name": "Reddit, Inc.",
+   "token": "0xb20000000000000000000066242d4067724cB7A1",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 651.79872126,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "CIFRc",
+   "name": "Cipher Digital Inc.",
+   "token": "0xB200000000000000000000690275843B6e246286",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 4540,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "ELFc",
+   "name": "e.l.f. Beauty, Inc.",
+   "token": "0xb2000000000000000000006b7f6966EE0453E251",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 230,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "HUTc",
+   "name": "Hut 8 Corp.",
+   "token": "0xb2000000000000000000006Ee1C139a723872e09",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 512,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "CBRSc",
+   "name": "Cerebras Systems Inc.",
+   "token": "0xb200000000000000000000720133EeDF525f93E2",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 2.9058763,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "BALLc",
+   "name": "Ball Corporation",
+   "token": "0xb200000000000000000000747BFfA52Fe2C2510B",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 372,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "BIIBc",
+   "name": "Biogen Inc.",
+   "token": "0xB20000000000000000000077bbd6469ecFE8c0b4",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 95.6,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "VSTc",
+   "name": "Vistra Corp.",
+   "token": "0xB20000000000000000000079DC24fe2FBD09110f",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 215,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "ONc",
+   "name": "ON Semiconductor Corporation",
+   "token": "0xB20000000000000000000085367ee92c15B5F613",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 400,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "WWc",
+   "name": "WW International, Inc.",
+   "token": "0xb20000000000000000000089221e238277d52515",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 3190,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "AFRMc",
+   "name": "Affirm Holdings, Inc.",
+   "token": "0xb200000000000000000000896d4cF2f1866d9bCe",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 413,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "PMc",
+   "name": "Philip Morris International Inc.",
+   "token": "0xB2000000000000000000008FC2A8C23cf5937b66",
+   "decimals": 8,
+   "multiplier": 1.558821201905387,
+   "supply": 0.2513925,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "Uc",
+   "name": "Unity Software Inc.",
+   "token": "0xB200000000000000000000902F48CBa1f39149F7",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 518,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "JNJc",
+   "name": "Johnson & Johnson",
+   "token": "0xb20000000000000000000090658e3f9b29E2f5C2",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 92,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "PTONc",
+   "name": "Peloton Interactive, Inc.",
+   "token": "0xB2000000000000000000009272A491812842Aa84",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 4417.83166189,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "INTUc",
+   "name": "Intuit Inc.",
+   "token": "0xb200000000000000000000989432cD85947EE845",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 92,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "LULUc",
+   "name": "lululemon athletica inc.",
+   "token": "0xB200000000000000000000989dc22D3656717734",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 250,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "HPQc",
+   "name": "HP Inc.",
+   "token": "0xB2000000000000000000009a3602cF5d020afA98",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 803,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "PRc",
+   "name": "Permian Resources Corporation",
+   "token": "0xB200000000000000000000a0390525880C1ac72B",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 1170,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "MARAc",
+   "name": "MARA Holdings, Inc.",
+   "token": "0xB200000000000000000000a310e034E09186Fb2d",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 4609.99998356,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "CHWYc",
+   "name": "Chewy, Inc.",
+   "token": "0xb200000000000000000000A5E12a1842DfcDb118",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 1220,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "GILDc",
+   "name": "Gilead Sciences, Inc.",
+   "token": "0xb200000000000000000000AcccFe56da68b19a0D",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 141,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "FSLRc",
+   "name": "First Solar, Inc.",
+   "token": "0xb200000000000000000000b096f2f6021Ac39617",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 169,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "ASTSc",
+   "name": "AST SpaceMobile, Inc.",
+   "token": "0xB200000000000000000000B1a29cF17A1819288a",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 1003.16528914,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "VRTc",
+   "name": "Vertiv Holdings Co",
+   "token": "0xB200000000000000000000b2E8dBA585B1ffB158",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 151.62171831,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "VRTXc",
+   "name": "Vertex Pharmaceuticals Incorporated",
+   "token": "0xb200000000000000000000B92922f6d0c592a456",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 44.3,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "GAPc",
+   "name": "The Gap, Inc.",
+   "token": "0xb200000000000000000000bBA79A25EdfD4B66c0",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 1080,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "RIOTc",
+   "name": "Riot Platforms, Inc.",
+   "token": "0xb200000000000000000000bd0C7627b663c581A6",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 1500,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "DASHc",
+   "name": "DoorDash, Inc.",
+   "token": "0xb200000000000000000000bf391678bf2e38CedB",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 150,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "ADIc",
+   "name": "Analog Devices, Inc.",
+   "token": "0xB200000000000000000000c33e458d1f892A7917",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 75.0999081,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "UNHc",
+   "name": "UnitedHealth Group Incorporated",
+   "token": "0xb200000000000000000000c367d37d07150182A2",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 70.02456844,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "NVAXc",
+   "name": "Novavax Inc",
+   "token": "0xB200000000000000000000C597c476FCf9Aed3a8",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 3202.26930751,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "QUBTc",
+   "name": "Quantum Computing Inc.",
+   "token": "0xb200000000000000000000CA425ab42e07C35bC3",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 287.21009592,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "AMCc",
+   "name": "AMC Entertainment Holdings, Inc.",
+   "token": "0xB200000000000000000000CD7e6b8042cb7c2BB5",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 9261.84104696,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "GTLBc",
+   "name": "GitLab Inc.",
+   "token": "0xb200000000000000000000df14B76C292A32982d",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 575,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "TAPc",
+   "name": "Molson Coors Beverage Company",
+   "token": "0xb200000000000000000000e0B9460c97F38f412F",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 610,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "ZBRAc",
+   "name": "Zebra Technologies Corporation",
+   "token": "0xb200000000000000000000e2C4CB0F18B68Cc776",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 78.5,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "BACc",
+   "name": "Bank of America Corporation",
+   "token": "0xB200000000000000000000E3e784CDF88Df2959d",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 522.30188126,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "CMGc",
+   "name": "Chipotle Mexican Grill, Inc.",
+   "token": "0xB200000000000000000000E4A60215E10D6D8c2b",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 715,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "ANETc",
+   "name": "Arista Networks, Inc.",
+   "token": "0xB200000000000000000000E71D4E45D1421251cb",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 150,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "RKLBc",
+   "name": "Rocket Lab Corporation",
+   "token": "0xb200000000000000000000e8E50CBbb9a3861a3C",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 551.1199841,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "BMNRc",
+   "name": "BitMine Immersion Technologies, Inc.",
+   "token": "0xB200000000000000000000eA2df44A307CaB279C",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 0.52705231,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "CAKEc",
+   "name": "Cheesecake Factory Inc",
+   "token": "0xb200000000000000000000f215E4C890CFb7176B",
+   "decimals": 8,
+   "multiplier": 1.001716356027849,
+   "supply": 2.12483479,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "GEc",
+   "name": "General Electric Company",
+   "token": "0xb200000000000000000000F5049c6a6F3a47348d",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 78.9,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "CLSKc",
+   "name": "CleanSpark, Inc.",
+   "token": "0xB200000000000000000000fa63cFFF5c794dbB95",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 4830,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "BAc",
+   "name": "The Boeing Company",
+   "token": "0xB200000000000000000000Fd10D35a781efB5C2F",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 152,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
+  },
+  {
+   "symbol": "VVVc",
+   "name": "Valvoline Inc",
+   "token": "0xb200000000000000000000FEC679b39992F67627",
+   "decimals": 8,
+   "multiplier": 1,
+   "supply": 641,
+   "pausedFeatures": [],
+   "feed": null,
+   "price": null,
+   "feedAgeSec": null,
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "FUNc",
@@ -1814,7 +2381,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ABNBc",
@@ -1826,7 +2397,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "DOCNc",
@@ -1838,7 +2413,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "COHUc",
@@ -1850,7 +2429,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "BJc",
@@ -1862,7 +2445,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "MIRc",
@@ -1874,7 +2461,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "TRONc",
@@ -1886,7 +2477,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "DISc",
@@ -1898,7 +2493,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SEZLc",
@@ -1910,7 +2509,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SLSc",
@@ -1922,7 +2525,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "QXOc",
@@ -1934,7 +2541,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "QBTSc",
@@ -1946,7 +2557,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SHAZc",
@@ -1958,7 +2573,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "NUVBc",
@@ -1970,7 +2589,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ZMc",
@@ -1982,7 +2605,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "RUMc",
@@ -1994,7 +2621,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ABSIc",
@@ -2006,7 +2637,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "XXIc",
@@ -2018,7 +2653,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "PLNTc",
@@ -2030,7 +2669,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ALNTc",
@@ -2042,7 +2685,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "LYVc",
@@ -2054,7 +2701,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SMPLc",
@@ -2066,7 +2717,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "CSCOc",
@@ -2078,7 +2733,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "AEHRc",
@@ -2090,7 +2749,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "OMERc",
@@ -2102,7 +2765,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ANFc",
@@ -2114,7 +2781,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "IONSc",
@@ -2126,7 +2797,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SERVc",
@@ -2138,7 +2813,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "CORZc",
@@ -2150,7 +2829,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "STZc",
@@ -2162,7 +2845,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "CAVAc",
@@ -2174,7 +2861,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "DHRc",
@@ -2186,7 +2877,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "MVISc",
@@ -2198,7 +2893,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "CHPTc",
@@ -2210,7 +2909,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "PINSc",
@@ -2222,7 +2925,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "FWDIc",
@@ -2234,7 +2941,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "TWLOc",
@@ -2246,7 +2957,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "TNDMc",
@@ -2258,7 +2973,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "HOGc",
@@ -2270,7 +2989,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SOCc",
@@ -2282,7 +3005,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "RRc",
@@ -2294,7 +3021,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "REALc",
@@ -2306,7 +3037,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "CGNXc",
@@ -2318,7 +3053,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "HUBSc",
@@ -2330,7 +3069,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ROKc",
@@ -2342,7 +3085,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "OKTAc",
@@ -2354,7 +3101,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "GTc",
@@ -2366,7 +3117,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "FMCc",
@@ -2378,7 +3133,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "WINGc",
@@ -2390,7 +3149,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "NVTSc",
@@ -2402,7 +3165,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "OPNWc",
@@ -2414,7 +3181,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "VSTMc",
@@ -2426,7 +3197,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SIDUc",
@@ -2438,7 +3213,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "AMKRc",
@@ -2450,7 +3229,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "DDOGc",
@@ -2462,7 +3245,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ASSTc",
@@ -2474,7 +3261,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "TRIPc",
@@ -2486,7 +3277,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "OPADc",
@@ -2498,7 +3293,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "VCc",
@@ -2510,7 +3309,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "OUSTc",
@@ -2522,7 +3325,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "WUc",
@@ -2534,7 +3341,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "WAYc",
@@ -2546,7 +3357,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "PRMEc",
@@ -2558,7 +3373,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "CRMDc",
@@ -2570,7 +3389,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "CPNGc",
@@ -2582,7 +3405,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "QNTc",
@@ -2594,7 +3421,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "TGTXc",
@@ -2606,7 +3437,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "NRGVc",
@@ -2618,7 +3453,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "UMACc",
@@ -2630,7 +3469,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "CVXc",
@@ -2642,7 +3485,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "HRBc",
@@ -2654,7 +3501,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "YOUc",
@@ -2666,7 +3517,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "BOOTc",
@@ -2678,7 +3533,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "FIGSc",
@@ -2690,7 +3549,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SNAPc",
@@ -2702,7 +3565,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "FIGc",
@@ -2714,7 +3581,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "UIc",
@@ -2726,7 +3597,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SWBIc",
@@ -2738,7 +3613,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "CELHc",
@@ -2750,7 +3629,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "TEAMc",
@@ -2762,7 +3645,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "QUITc",
@@ -2774,7 +3661,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ITc",
@@ -2786,7 +3677,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "WDAYc",
@@ -2798,7 +3693,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "GRPNc",
@@ -2810,7 +3709,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ANNXc",
@@ -2822,7 +3725,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ALABc",
@@ -2834,7 +3741,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SYMc",
@@ -2846,7 +3757,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "AMGNc",
@@ -2858,7 +3773,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ROOTc",
@@ -2870,7 +3789,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "XNCRc",
@@ -2882,7 +3805,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "AXONc",
@@ -2894,7 +3821,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "BLNKc",
@@ -2906,7 +3837,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "VOYGc",
@@ -2918,7 +3853,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "FLYc",
@@ -2930,7 +3869,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "RXRXc",
@@ -2942,7 +3885,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "DELLc",
@@ -2954,7 +3901,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "VPGc",
@@ -2966,7 +3917,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "NTLAc",
@@ -2978,7 +3933,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "Vc",
@@ -2990,7 +3949,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "GAMEc",
@@ -3002,7 +3965,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SBETc",
@@ -3014,7 +3981,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "CLOVc",
@@ -3026,7 +3997,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "CADLc",
@@ -3038,7 +4013,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "FIGRc",
@@ -3050,7 +4029,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SNDXc",
@@ -3062,7 +4045,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "MNSTc",
@@ -3074,7 +4061,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SHAKc",
@@ -3086,7 +4077,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "DNUTc",
@@ -3098,7 +4093,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "BILLc",
@@ -3110,7 +4109,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "NNc",
@@ -3122,7 +4125,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "CATc",
@@ -3134,7 +4141,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SAILc",
@@ -3146,7 +4157,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "YETIc",
@@ -3158,7 +4173,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "REGNc",
@@ -3170,7 +4189,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "WHRc",
@@ -3182,7 +4205,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "YELPc",
@@ -3194,7 +4221,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "BXc",
@@ -3206,7 +4237,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "JBLUc",
@@ -3218,7 +4253,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "PURRc",
@@ -3230,7 +4269,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SMCIc",
@@ -3242,7 +4285,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "XOMc",
@@ -3254,7 +4301,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "LUNRc",
@@ -3266,7 +4317,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "XYZc",
@@ -3278,7 +4333,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "PZZAc",
@@ -3290,7 +4349,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "FLNCc",
@@ -3302,7 +4365,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "NNEc",
@@ -3314,7 +4381,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "KURAc",
@@ -3326,7 +4397,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "TERc",
@@ -3338,7 +4413,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "PATHc",
@@ -3350,7 +4429,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "PEPc",
@@ -3362,7 +4445,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "GLXYc",
@@ -3374,7 +4461,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "NKEc",
@@ -3386,7 +4477,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "TTMIc",
@@ -3398,7 +4493,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "AIc",
@@ -3410,7 +4509,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "EBAYc",
@@ -3422,7 +4525,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ZSc",
@@ -3434,7 +4541,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "IBRXc",
@@ -3446,7 +4557,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "PCTc",
@@ -3458,7 +4573,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "UPSTc",
@@ -3470,7 +4589,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ENPHc",
@@ -3482,7 +4605,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "AMPXc",
@@ -3494,7 +4621,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "NEXTc",
@@ -3506,7 +4637,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "APLDc",
@@ -3518,7 +4653,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "GSATc",
@@ -3530,7 +4669,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "BYNDc",
@@ -3542,7 +4685,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "EATc",
@@ -3554,7 +4701,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "RHc",
@@ -3566,7 +4717,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "LCIDc",
@@ -3578,7 +4733,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "CIENc",
@@ -3590,7 +4749,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "IOTc",
@@ -3602,7 +4765,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "GERNc",
@@ -3614,7 +4781,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "DRIc",
@@ -3626,7 +4797,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "DKSc",
@@ -3638,7 +4813,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "BZFDc",
@@ -3650,7 +4829,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "MDBc",
@@ -3662,7 +4845,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "UAAc",
@@ -3674,7 +4861,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "PLAYc",
@@ -3686,7 +4877,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "BBAIc",
@@ -3698,7 +4893,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "Wc",
@@ -3710,7 +4909,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ACHRc",
@@ -3722,7 +4925,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "WMTc",
@@ -3734,7 +4941,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "PANWc",
@@ -3746,7 +4957,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "TTDc",
@@ -3758,7 +4973,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "FOURc",
@@ -3770,7 +4989,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "GLWc",
@@ -3782,7 +5005,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "BNCc",
@@ -3794,7 +5021,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "Sc",
@@ -3806,7 +5037,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "NRGc",
@@ -3818,7 +5053,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "MDGLc",
@@ -3830,7 +5069,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "UPSc",
@@ -3842,7 +5085,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "WOLFc",
@@ -3854,7 +5101,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "CELCc",
@@ -3866,7 +5117,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "OKLOc",
@@ -3878,7 +5133,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "USDEc",
@@ -3890,7 +5149,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "FPSc",
@@ -3902,7 +5165,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SRPTc",
@@ -3914,7 +5181,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ACIc",
@@ -3926,7 +5197,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "RIGLc",
@@ -3938,7 +5213,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SMRc",
@@ -3950,7 +5229,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "VKTXc",
@@ -3962,7 +5245,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "OLLIc",
@@ -3974,7 +5261,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ALLc",
@@ -3986,7 +5277,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "NKTRc",
@@ -3998,7 +5293,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "DAVEc",
@@ -4010,7 +5309,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "AMATc",
@@ -4022,7 +5325,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "GEMIc",
@@ -4034,7 +5341,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "AXPc",
@@ -4046,7 +5357,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "IBMc",
@@ -4058,7 +5373,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "PSc",
@@ -4070,7 +5389,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "CRWDc",
@@ -4082,7 +5405,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "TWSTc",
@@ -4094,7 +5421,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "COMPc",
@@ -4106,7 +5437,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SKYDc",
@@ -4118,7 +5453,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "INCYc",
@@ -4130,7 +5469,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "EXELc",
@@ -4142,7 +5485,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "TDOCc",
@@ -4154,7 +5501,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "KODKc",
@@ -4166,7 +5517,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "AXTIc",
@@ -4178,7 +5533,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "RCATc",
@@ -4190,7 +5549,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "KRMNc",
@@ -4202,7 +5565,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "GSc",
@@ -4214,7 +5581,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "COHRc",
@@ -4226,7 +5597,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "KMBc",
@@ -4238,7 +5613,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "KDc",
@@ -4250,7 +5629,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "VSXYc",
@@ -4262,7 +5645,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "TMDXc",
@@ -4274,7 +5661,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ADSKc",
@@ -4286,7 +5677,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "HONc",
@@ -4298,7 +5693,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SPHRc",
@@ -4310,7 +5709,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "EVERc",
@@ -4322,7 +5725,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "HDc",
@@ -4334,7 +5741,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "RUNc",
@@ -4346,7 +5757,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "OWLc",
@@ -4358,7 +5773,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "INFQc",
@@ -4370,7 +5789,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "JACKc",
@@ -4382,7 +5805,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "AAPc",
@@ -4394,7 +5821,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SGc",
@@ -4406,7 +5837,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "WOOFc",
@@ -4418,7 +5853,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "RBRKc",
@@ -4430,7 +5869,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "DECKc",
@@ -4442,7 +5885,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "TKOc",
@@ -4454,7 +5901,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "LWLGc",
@@ -4466,7 +5917,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ETSYc",
@@ -4478,7 +5933,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ENVXc",
@@ -4490,7 +5949,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SANAc",
@@ -4502,7 +5965,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "BKSYc",
@@ -4514,7 +5981,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ACMRc",
@@ -4526,7 +5997,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SMMTc",
@@ -4538,7 +6013,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "QSc",
@@ -4550,7 +6029,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "NCNOc",
@@ -4562,7 +6045,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "CLFc",
@@ -4574,7 +6061,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "IRONc",
@@ -4586,7 +6077,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "RGTIc",
@@ -4598,7 +6093,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "PGc",
@@ -4610,7 +6109,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SBUXc",
@@ -4622,7 +6125,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "LOVEc",
@@ -4634,7 +6141,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "NOCc",
@@ -4646,7 +6157,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "PLUGc",
@@ -4658,7 +6173,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "WGSc",
@@ -4670,7 +6189,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "TGTc",
@@ -4682,7 +6205,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "TDCc",
@@ -4694,7 +6221,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "MEDc",
@@ -4706,7 +6237,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "PLc",
@@ -4718,7 +6253,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "DNAc",
@@ -4730,7 +6269,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "TNGXc",
@@ -4742,7 +6285,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "RDWc",
@@ -4754,7 +6301,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "UALc",
@@ -4766,7 +6317,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "Fc",
@@ -4778,7 +6333,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "TOSTc",
@@ -4790,7 +6349,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "AURc",
@@ -4802,7 +6365,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "CRVSc",
@@ -4814,7 +6381,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "TEMc",
@@ -4826,7 +6397,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "AVAVc",
@@ -4838,7 +6413,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SWKSc",
@@ -4850,7 +6429,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "HEc",
@@ -4862,7 +6445,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "WTIc",
@@ -4874,7 +6461,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "LUVc",
@@ -4886,7 +6477,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ABTc",
@@ -4898,7 +6493,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SPCEc",
@@ -4910,7 +6509,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "USARc",
@@ -4922,7 +6525,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "HPEc",
@@ -4934,7 +6541,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "BEAMc",
@@ -4946,7 +6557,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "CEGc",
@@ -4958,7 +6573,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "LFMDc",
@@ -4970,7 +6589,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "KLACc",
@@ -4982,7 +6605,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SMc",
@@ -4994,7 +6621,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SLDPc",
@@ -5006,7 +6637,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "WKHSc",
@@ -5018,7 +6653,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "PUMPc",
@@ -5030,7 +6669,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "OLMAc",
@@ -5042,7 +6685,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "CCc",
@@ -5054,7 +6701,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SAMc",
@@ -5066,7 +6717,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "KTOSc",
@@ -5078,7 +6733,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "NTAPc",
@@ -5090,7 +6749,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "RTXc",
@@ -5102,7 +6765,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ONDSc",
@@ -5114,7 +6781,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "ESc",
@@ -5126,7 +6797,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SPBc",
@@ -5138,7 +6813,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "COPc",
@@ -5150,7 +6829,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "FIZZc",
@@ -5162,7 +6845,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "MTNc",
@@ -5174,7 +6861,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "PENGc",
@@ -5186,7 +6877,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "VERAc",
@@ -5198,7 +6893,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "VRDNc",
@@ -5210,7 +6909,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "GPROc",
@@ -5222,7 +6925,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "HSYc",
@@ -5234,7 +6941,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "CANc",
@@ -5246,7 +6957,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "SOc",
@@ -5258,7 +6973,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "BWc",
@@ -5270,7 +6989,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "LEUc",
@@ -5282,7 +7005,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "HYMCc",
@@ -5294,7 +7021,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "EMRc",
@@ -5306,7 +7037,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "JPMc",
@@ -5318,7 +7053,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "OPRAc",
@@ -5330,7 +7069,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "BOXc",
@@ -5342,7 +7085,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "FUBOc",
@@ -5354,7 +7101,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   },
   {
    "symbol": "CVNAc",
@@ -5366,7 +7117,11 @@
    "feed": null,
    "price": null,
    "feedAgeSec": null,
-   "basketable": false
+   "basketable": false,
+   "liquidityUsd": 0,
+   "volume24hUsd": 0,
+   "pools": 0,
+   "listed": false
   }
  ]
 }

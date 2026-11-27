@@ -8,7 +8,7 @@ import { BasketCert, StockCert } from "../components/Cert";
 import { BasketMark, Change, Reveal, SectionHead, go } from "../components/shared";
 
 // ------------------------------------------------------------------ hero: a basket, and the stocks it holds fanned behind it
-const FAN = ["TSLA", "NVDA", "SPY", "AAPL", "MSFT"];
+const FAN = ["TSLA", "NVDA", "SPY", "GOOGL", "MSFT"];
 
 function Fan() {
   const ref = useRef<HTMLDivElement>(null);
@@ -98,7 +98,7 @@ function MiniFan() {
   const b = basketById("ai-kings");
   return (
     <div className="show-md" style={{ position: "relative", height: 300, marginTop: 48, justifyContent: "center" }}>
-      {["NVDA", "AAPL", "MSFT"].map((t, i) => (
+      {["NVDA", "GOOGL", "MSFT"].map((t, i) => (
         <div key={t} style={{ position: "absolute", top: 0, left: "50%", transform: `translateX(calc(-50% + ${(i - 1) * 54}px)) rotate(${(i - 1) * 10}deg)`, transformOrigin: "50% 120%" }}>
           <StockCert t={t} size="md" />
         </div>
@@ -238,7 +238,7 @@ function Statement() {
 }
 
 // ------------------------------------------------------------------ builder
-const PICKS = ["NVDA", "MSFT", "AAPL", "AMZN", "GOOGL", "META", "TSM", "AMD", "TSLA", "SPY", "QQQ", "MU"];
+const PICKS = ["NVDA", "MSFT", "COIN", "AMZN", "GOOGL", "META", "TSM", "AMD", "TSLA", "SPY", "QQQ", "MU"];
 
 export function Builder() {
   const [chosen, setChosen] = useState<string[]>(["NVDA", "MSFT", "TSM"]);

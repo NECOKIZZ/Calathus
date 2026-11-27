@@ -71,6 +71,45 @@ function save(name, data) {
   console.log(`wrote markets/${name}.json`);
 }
 
+
+// ---------------------------------------------------------------- liquidity
+// Calathus lists at most this many stocks per chain: the most liquid ones.
+const MAX_LISTED = 20;
+
+/** On-chain pool liquidity per token (DexScreener, every DEX pool the token is in), in USD. */
+async function dexLiquidity(chain, addresses) {
+  const out = new Map(addresses.map((a) => [a.toLowerCase(), { liquidityUsd: 0, volume24hUsd: 0, pools: 0 }]));
+  const seen = new Set();
+  for (let i = 0; i < addresses.length; i += 30) {
+    const batch = addresses.slice(i, i + 30);
+    const pairs = await getJson(`https://api.dexscreener.com/tokens/v1/${chain}/${batch.join(",")}`);
+    for (const p of Array.isArray(pairs) ? pairs : []) {
+      if (seen.has(p.pairAddress)) continue;
+      seen.add(p.pairAddress);
+      for (const side of [p.baseToken, p.quoteToken]) {
+        const x = out.get(side?.address?.toLowerCase());
+        if (!x) continue;
+        x.liquidityUsd += p.liquidity?.usd ?? 0;
+        x.volume24hUsd += p.volume?.h24 ?? 0;
+        x.pools += 1;
+      }
+    }
+  }
+  for (const x of out.values()) {
+    x.liquidityUsd = Math.round(x.liquidityUsd);
+    x.volume24hUsd = Math.round(x.volume24hUsd);
+  }
+  return out;
+}
+
+/** Rank the basketable tokens by liquidity; the top MAX_LISTED with any liquidity are listed. */
+function listTop(rows, liq, ok = (r) => r.basketable) {
+  const ranked = rows.filter((r) => ok(r) && liq(r) > 0).sort((a, b) => liq(b) - liq(a));
+  ranked.forEach((r, i) => (r.liquidityRank = i + 1));
+  for (const r of rows) r.listed = !!r.liquidityRank && r.liquidityRank <= MAX_LISTED;
+  return ranked.slice(0, MAX_LISTED);
+}
+
 // ---------------------------------------------------------------- Base (Coinbase B20)
 async function base() {
   const RPC = process.env.BASE_RPC_URL ?? "https://base-rpc.publicnode.com";
@@ -105,7 +144,10 @@ async function base() {
       basketable: fresh && !(t.paused_features ?? []).length,
     };
   });
-  rows.sort((a, b) => (b.price ?? 0) * Number(b.supply ?? 0) - (a.price ?? 0) * Number(a.supply ?? 0));
+  const liq = await dexLiquidity("base", rows.map((r) => r.token));
+  for (const r of rows) Object.assign(r, liq.get(r.token.toLowerCase()));
+  const listed = listTop(rows, (r) => r.liquidityUsd);
+  rows.sort((a, b) => b.liquidityUsd - a.liquidityUsd);
   const ok = rows.filter((r) => r.basketable);
   save("base", {
     chain: "Base",
@@ -113,10 +155,11 @@ async function base() {
     generatedAt: new Date().toISOString(),
     standard: "B20 (native precompile tokens, ERC-20 compatible, 8 decimals; multiplier for dividends/splits)",
     priceSource: "Chainlink tokenized-equity feeds (total return, 24/5, 8 decimals)",
-    counts: { tokens: rows.length, withFeed: rows.filter((r) => r.feed).length, basketable: ok.length },
+    liquidity: `DexScreener pool liquidity (USD); listed = the top ${MAX_LISTED} basketable tokens by liquidity`,
+    counts: { tokens: rows.length, withFeed: rows.filter((r) => r.feed).length, basketable: ok.length, listed: listed.length },
     tokens: rows,
   });
-  console.log(`Base: ${rows.length} tokens, ${ok.length} basketable: ${ok.map((r) => r.symbol).join(", ")}`);
+  console.log(`Base: ${rows.length} tokens, ${ok.length} basketable, ${listed.length} listed: ${listed.map((r) => r.symbol).join(", ")}`);
 }
 
 // ---------------------------------------------------------------- Robinhood Chain
@@ -155,6 +198,10 @@ async function robinhood() {
       basketable: fresh && a.status === "ASSET_STATUS_ACTIVE" && oraclePaused === false,
     };
   });
+  const liq = await dexLiquidity("robinhood", rows.map((r) => r.token));
+  for (const r of rows) Object.assign(r, liq.get(r.token.toLowerCase()));
+  const listed = listTop(rows, (r) => r.liquidityUsd);
+  rows.sort((a, b) => b.liquidityUsd - a.liquidityUsd);
   const ok = rows.filter((r) => r.basketable);
   save("robinhood", {
     chain: "Robinhood Chain",
@@ -164,10 +211,11 @@ async function robinhood() {
     priceSource: "Chainlink tokenized-equity feeds (total return, 24/5, 8 decimals) + the token's oraclePaused()",
     dollar: { symbol: "USDG", token: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168", decimals: 6 },
     feedList: "markets/robinhood-feeds.json (Chainlink's Robinhood directory, via NECOKIZZ/kickoffstocks)",
-    counts: { assets: rows.length, withFeed: rows.filter((r) => r.feed).length, basketable: ok.length },
+    liquidity: `DexScreener pool liquidity (USD); listed = the top ${MAX_LISTED} basketable tokens by liquidity`,
+    counts: { assets: rows.length, withFeed: rows.filter((r) => r.feed).length, basketable: ok.length, listed: listed.length },
     tokens: rows,
   });
-  console.log(`Robinhood: ${rows.length} stock tokens, ${ok.length} basketable: ${ok.map((r) => r.symbol).join(", ")}`);
+  console.log(`Robinhood: ${rows.length} stock tokens, ${ok.length} basketable, ${listed.length} listed: ${listed.map((r) => r.symbol).join(", ")}`);
 }
 
 // ---------------------------------------------------------------- Hyperliquid spot (for Elysium)
@@ -223,13 +271,17 @@ async function hyperliquid() {
       solid: spreadPct !== null && spreadPct < 1 && depthBid2 >= 10_000 && depthAsk2 >= 10_000,
     };
   });
-  rows.sort((a, b) => b.dayVolumeUsd - a.dayVolumeUsd);
+  // liquidity on a book: the thinner side of the depth within 2% of the mid
+  const depth = (r) => Math.min(r.depthWithin2PctUsd.bid, r.depthWithin2PctUsd.ask);
+  const listed = listTop(rows, depth, (r) => r.solid);
+  rows.sort((a, b) => depth(b) - depth(a));
   const ok = rows.filter((r) => r.solid);
   save("hyperliquid-spot", {
     chain: "Hyperliquid spot (stock liquidity for Elysium)",
     generatedAt: new Date().toISOString(),
     rule: "solid = spread < 1% and at least $10,000 of bids and of asks within 2% of the mid",
-    counts: { stockLikePairs: rows.length, solid: ok.length },
+    liquidity: `listed = the top ${MAX_LISTED} solid pairs by the thinner side of the 2% depth`,
+    counts: { stockLikePairs: rows.length, solid: ok.length, listed: listed.length },
     pairs: rows,
   });
   console.log(`Hyperliquid spot: ${rows.length} stock-like pairs, ${ok.length} solid${ok.length ? ": " + ok.map((r) => r.token).join(", ") : ""}`);

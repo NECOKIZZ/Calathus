@@ -13,9 +13,11 @@ export interface Stock {
   price: number;
   token: string;
   change24h: number; // %, demo
+  liquidityUsd: number; // on-chain pool liquidity (DexScreener)
+  liquidityRank: number; // 1 = most liquid; only the top 20 are listed
 }
 
-type RhRow = { symbol: string; name: string; kind: string | null; token: string; price: number | null; basketable: boolean };
+type RhRow = { symbol: string; name: string; kind: string | null; token: string; price: number | null; basketable: boolean; listed?: boolean; liquidityUsd?: number; liquidityRank?: number };
 
 // deterministic pseudo-random numbers so demo charts don't jump between renders
 export function seeded(seed: string) {
@@ -33,7 +35,9 @@ const cleanName = (n: string) => n.replace(/\s*•\s*Robinhood Token$/i, "").tri
 
 export const STOCKS: Record<string, Stock> = Object.fromEntries(
   (rh.tokens as RhRow[])
-    .filter((t) => t.basketable && t.price)
+    // listed = basketable and among the chain's 20 most liquid stocks (scripts/markets.mjs)
+    .filter((t) => t.listed && t.price)
+    .sort((a, b) => (a.liquidityRank ?? 99) - (b.liquidityRank ?? 99))
     .map((t) => {
       const r = seeded(t.symbol);
       return [
@@ -45,6 +49,8 @@ export const STOCKS: Record<string, Stock> = Object.fromEntries(
           price: t.price as number,
           token: t.token,
           change24h: (r() - 0.42) * 6,
+          liquidityUsd: t.liquidityUsd ?? 0,
+          liquidityRank: t.liquidityRank ?? 0,
         } satisfies Stock,
       ];
     }),
@@ -108,10 +114,10 @@ export const BASKETS: Basket[] = [
       symbol: "CORE4",
       creator: "tolu",
       mode: "Rider",
-      blurb: "The S&P 500 with three of its giants on top.",
+      blurb: "The S&P 500, the Nasdaq, and two giants on top.",
       parts: [
         { t: "SPY", w: 40 },
-        { t: "AAPL", w: 20 },
+        { t: "QQQ", w: 20 },
         { t: "TSLA", w: 20 },
         { t: "NVDA", w: 20 },
       ],
@@ -127,13 +133,12 @@ export const BASKETS: Basket[] = [
       symbol: "BIGT",
       creator: "ada",
       mode: "Rider",
-      blurb: "Five platforms, equal weights.",
+      blurb: "Four platforms, equal weights.",
       parts: [
-        { t: "AAPL", w: 20 },
-        { t: "MSFT", w: 20 },
-        { t: "GOOGL", w: 20 },
-        { t: "AMZN", w: 20 },
-        { t: "META", w: 20 },
+        { t: "MSFT", w: 25 },
+        { t: "GOOGL", w: 25 },
+        { t: "AMZN", w: 25 },
+        { t: "META", w: 25 },
       ],
       staked: 30_400,
       holders: 266,
@@ -153,7 +158,7 @@ export const BASKETS: Basket[] = [
         { t: "TSM", w: 25 },
         { t: "MU", w: 20 },
         { t: "AMD", w: 15 },
-        { t: "ASML", w: 15 },
+        { t: "INTC", w: 15 },
       ],
       staked: 18_100,
       holders: 151,
@@ -167,12 +172,12 @@ export const BASKETS: Basket[] = [
       symbol: "FRNT",
       creator: "zainab",
       mode: "Rider",
-      blurb: "Rockets and qubits. Bold, and it moves.",
+      blurb: "Rockets, AI software and crypto rails. Bold, and it moves.",
       parts: [
         { t: "SPCX", w: 40 },
-        { t: "RKLB", w: 30 },
-        { t: "IONQ", w: 15 },
-        { t: "RGTI", w: 15 },
+        { t: "PLTR", w: 25 },
+        { t: "COIN", w: 20 },
+        { t: "CRCL", w: 15 },
       ],
       staked: 9_700,
       holders: 97,
@@ -186,11 +191,11 @@ export const BASKETS: Basket[] = [
       symbol: "STDY",
       creator: "bayo",
       mode: "Rider",
-      blurb: "The market, T-bills and silver. Sleeps well.",
+      blurb: "Two index funds and a little oil. Sleeps well.",
       parts: [
         { t: "SPY", w: 50 },
-        { t: "SGOV", w: 30 },
-        { t: "SLV", w: 20 },
+        { t: "QQQ", w: 30 },
+        { t: "USO", w: 20 },
       ],
       staked: 12_300,
       holders: 133,

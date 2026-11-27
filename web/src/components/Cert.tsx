@@ -5,6 +5,7 @@ import type { CSSProperties } from "react";
 import { BASKETS, STOCKS, logoOf, usd, type Basket } from "../data";
 import { Mark } from "./shared";
 import { BRAND_COLOR } from "../brandColors";
+import { CARD_COLOR } from "../cardColors";
 
 /** IndX's card themes: gradient stops and the ink that reads on them. */
 export const CARD_THEMES = [
@@ -131,21 +132,73 @@ function Card({
 
 const pct = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}%`;
 
-/** A stock token as a card: its name, its logo, its price and 24h change. */
+// ------------------------------------------------------------------ stock cards (kickoff's design)
+// A black card with the stock's own colour glowing up from below, a huge ticker (solid, then outline),
+// the logo as a tilted watermark, and a white price bar. Sizes: lg 218 × 312 · md 150 × 215 · sm 104 × 149.
+const SC: Record<Size, { w: number; h: number; r: number; pad: number; badge: number; wm: [number, number, number] }> = {
+  lg: { w: 218, h: 312, r: 22, pad: 15, badge: 30, wm: [170, -38, 118] },
+  md: { w: 150, h: 215, r: 16, pad: 10, badge: 22, wm: [118, -28, 80] },
+  sm: { w: 104, h: 149, r: 12, pad: 8, badge: 18, wm: [80, -20, 56] },
+};
+const tickerPx = (n: number, size: Size) =>
+  size === "lg" ? (n >= 5 ? 50 : n === 4 ? 60 : 72) : size === "md" ? (n >= 5 ? 34 : n === 4 ? 41 : 50) : n >= 5 ? 23 : n === 4 ? 28 : 34;
+
+function glow(c: string, l: string) {
+  return [
+    `radial-gradient(38% 22% at 28% 52%, ${c} 0%, transparent 100%)`,
+    `radial-gradient(30% 34% at 66% 40%, ${c} 0%, transparent 100%)`,
+    `radial-gradient(34% 16% at 64% 74%, ${l} 0%, transparent 100%)`,
+    `radial-gradient(28% 14% at 30% 80%, ${l} 0%, transparent 100%)`,
+    `linear-gradient(180deg, #000 0%, #000 20%, ${c} 48%, ${c} 60%, ${l} 82%, ${l} 100%)`,
+  ].join(",");
+}
+
+const arrow = (v: number) => `${v >= 0 ? "▲" : "▼"} ${Math.abs(v).toFixed(2)}%`;
+
+/** A stock token as a card: its ticker, name, logo, price and 24h change; optionally its weight in a basket. */
 export function StockCert({ t, size = "md", weight, style, onClick }: { t: string; size?: Size; weight?: number; style?: CSSProperties; onClick?: () => void }) {
   const s = STOCKS[t];
   if (!s) return null;
+  const d = SC[size];
+  const col = CARD_COLOR[t] ?? { c: "#4FAE12", l: "#EBF7E2" };
+  const src = logoOf(t);
+  const px = tickerPx(t.length, size);
+  const up = s.change24h >= 0;
   return (
-    <Card
-      theme={brandTheme(t)}
-      size={size}
-      name={size === "sm" ? t : s.name}
-      logos={[t]}
-      big={size === "sm" ? (weight !== undefined ? `${weight}%` : t) : usd(s.price)}
-      sub={size === "sm" ? undefined : `${t} · ${pct(s.change24h)}${weight !== undefined ? ` · ${weight}%` : ""}`}
-      style={style}
-      onClick={onClick}
-    />
+    <div className="scard" onClick={onClick} style={{ width: d.w, height: d.h, borderRadius: d.r, cursor: onClick ? "pointer" : undefined, ...style }} aria-label={`${s.name} (${t})`}>
+      <div className="scard-glow" style={{ background: glow(col.c, col.l) }} />
+      {src && size !== "sm" && <img className="scard-wm" src={src} alt="" aria-hidden style={{ width: d.wm[0], height: d.wm[0], right: d.wm[1], top: d.wm[2] }} />}
+      <div className="scard-in" style={{ padding: d.pad }}>
+        <div className="scard-top">
+          <span className="scard-kind" style={{ fontSize: size === "lg" ? 9.5 : 8 }}>
+            <Mark size={size === "lg" ? 18 : size === "md" ? 14 : 12} />
+            {size !== "sm" && (s.kind === "etf" ? "FUND" : "STOCK")}
+            {weight !== undefined && size !== "sm" && <span className="scard-w">{weight}%</span>}
+          </span>
+          <span className="scard-badge" style={{ width: d.badge, height: d.badge }}>
+            {src && <img src={src} alt={t} />}
+          </span>
+        </div>
+        <div className="scard-tk" style={{ fontSize: px, marginTop: size === "lg" ? 24 : size === "md" ? 16 : 12 }}>
+          {t}
+        </div>
+        <div className="scard-tk scard-tk-o" style={{ fontSize: px }} aria-hidden>
+          {t}
+        </div>
+        {size === "lg" && <div className="scard-name">{s.name}</div>}
+        {size === "sm" ? (
+          weight !== undefined && <div className="scard-bar scard-bar-sm">{weight}%</div>
+        ) : (
+          <div className={`scard-bar ${size === "lg" ? "" : "scard-bar-md"}`}>
+            <div>
+              <div className="scard-p">{usd(s.price)}</div>
+              <div className={`scard-c ${up ? "u" : "d"}`}>{arrow(s.change24h)}</div>
+            </div>
+            {size === "lg" && <span className="scard-plus">+</span>}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 

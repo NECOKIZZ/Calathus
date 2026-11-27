@@ -487,6 +487,173 @@ img {
   transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.45s;
 }
 
+/* ------------------------------------------------------------ stock cards (kickoff's design) */
+.scard {
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  background: #000;
+  color: #fff;
+  isolation: isolate;
+  box-shadow: 0 24px 48px -18px rgba(0, 0, 0, 0.6);
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.scard-glow {
+  position: absolute;
+  inset: -30px;
+  filter: blur(18px);
+  z-index: -1;
+}
+
+.scard-wm {
+  position: absolute;
+  transform: rotate(-14deg);
+  opacity: 0.16;
+  filter: grayscale(1) brightness(1.6);
+  clip-path: circle(41%);
+  object-fit: contain;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.scard-in {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.scard-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.scard-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--f-mono);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: #fff;
+}
+
+.scard-w {
+  margin-left: 2px;
+  padding: 3px 6px;
+  border-radius: 2px;
+  background: #fff;
+  color: #111;
+  letter-spacing: 0.02em;
+}
+
+.scard-badge {
+  border-radius: 50%;
+  background: #fff;
+  overflow: hidden;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25);
+  flex: none;
+}
+
+.scard-badge img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.scard-tk {
+  font-family: var(--f-text);
+  font-weight: 900;
+  line-height: 0.86;
+  letter-spacing: -0.05em;
+  white-space: nowrap;
+}
+
+.scard-tk-o {
+  margin-top: 0 !important;
+  color: transparent;
+  -webkit-text-stroke: 1.2px rgba(255, 255, 255, 0.9);
+}
+
+.scard-name {
+  margin-top: 10px;
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.92);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scard-bar {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 10px 9px 13px;
+  border-radius: 16px;
+  background: #fff;
+  color: #111;
+  box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.25);
+}
+
+.scard-bar-md {
+  padding: 7px 10px;
+  border-radius: 11px;
+}
+
+.scard-bar-sm {
+  align-self: flex-start;
+  padding: 4px 7px;
+  border-radius: 7px;
+  font-family: var(--f-mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.scard-p {
+  font-family: var(--f-mono);
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: -0.02em;
+}
+
+.scard-bar-md .scard-p {
+  font-size: 11px;
+}
+
+.scard-c {
+  font-family: var(--f-mono);
+  font-weight: 600;
+  font-size: 10px;
+}
+
+.scard-bar-md .scard-c {
+  font-size: 9px;
+}
+
+.scard-c.u {
+  color: #0f8a3c;
+}
+
+.scard-c.d {
+  color: #c8102e;
+}
+
+.scard-plus {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #111;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  line-height: 1;
+}
+
 /* ------------------------------------------------------------ nav */
 .nav {
   position: sticky;
@@ -782,6 +949,7 @@ img {
 }
 
 .deck .icard:hover,
+.deck .scard:hover,
 .lift:hover {
   transform: translateY(-10px) rotate(-1.5deg);
 }
