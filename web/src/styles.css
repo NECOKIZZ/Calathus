@@ -39,7 +39,8 @@
   --card-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
   /* the woven basket behind the hero */
   --basket: url("./assets/basket/basket-dark.jpg");
-  --basket-fade: linear-gradient(180deg, rgba(5, 5, 5, 0.35) 0%, rgba(5, 5, 5, 0.55) 55%, #050505 100%);
+  --scrim: rgba(5, 5, 5, 0.55);
+  --basket-fade: linear-gradient(180deg, rgba(5, 5, 5, 0.12) 0%, rgba(5, 5, 5, 0.18) 62%, #050505 100%);
 
   --f-display: "PP Editorial New", "Instrument Serif", "Iowan Old Style", Georgia, serif;
   --f-serif: var(--f-display);
@@ -81,7 +82,9 @@
     --field-edge: inset 0 1px rgba(11, 12, 14, 0.06);
     --card-shadow: 0 1px 1px rgba(40, 30, 10, 0.08), 0 12px 20px -6px rgba(40, 30, 10, 0.18), 0 34px 52px -16px rgba(40, 30, 10, 0.3);
     --basket: url("./assets/basket/basket-light.jpg");
-    --basket-fade: linear-gradient(180deg, rgba(250, 250, 247, 0.25) 0%, rgba(250, 250, 247, 0.5) 55%, #fafaf7 100%);
+    --scrim: rgba(250, 250, 247, 0.82);
+    --scrim: rgba(250, 250, 247, 0.82);
+  --basket-fade: linear-gradient(180deg, rgba(250, 250, 247, 0.06) 0%, rgba(250, 250, 247, 0.12) 62%, #fafaf7 100%);
     color-scheme: light;
   }
 }
@@ -112,7 +115,7 @@
   --field-edge: inset 0 1px rgba(11, 12, 14, 0.06);
   --card-shadow: 0 1px 1px rgba(40, 30, 10, 0.08), 0 12px 20px -6px rgba(40, 30, 10, 0.18), 0 34px 52px -16px rgba(40, 30, 10, 0.3);
   --basket: url("./assets/basket/basket-light.jpg");
-  --basket-fade: linear-gradient(180deg, rgba(250, 250, 247, 0.25) 0%, rgba(250, 250, 247, 0.5) 55%, #fafaf7 100%);
+  --basket-fade: linear-gradient(180deg, rgba(250, 250, 247, 0.06) 0%, rgba(250, 250, 247, 0.12) 62%, #fafaf7 100%);
   color-scheme: light;
 }
 
@@ -470,6 +473,19 @@ img {
   background: var(--bg);
 }
 
+.basket-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--scrim) 0%, var(--scrim) 30%, transparent 55%);
+  pointer-events: none;
+}
+
+.basket-bg > * {
+  position: relative;
+  z-index: 1;
+}
+
 .basket-bg::before {
   content: "";
   position: absolute;
@@ -652,6 +668,125 @@ img {
   place-items: center;
   font-size: 15px;
   line-height: 1;
+}
+
+/* ------------------------------------------------------------ hero hand */
+.hand-card {
+  position: relative;
+  cursor: pointer;
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.42s ease;
+}
+
+/* cards lying on the basket: a tight contact shadow and a long soft one, light from the top left */
+.hand-card .scard {
+  box-shadow: 2px 3px 4px rgba(0, 0, 0, 0.5), 10px 16px 22px rgba(0, 0, 0, 0.42), 26px 40px 60px rgba(0, 0, 0, 0.5);
+  transition: box-shadow 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* lifted: the shadow drops away and spreads */
+.hand-card.is-up .scard {
+  box-shadow: 4px 8px 10px rgba(0, 0, 0, 0.35), 20px 36px 48px rgba(0, 0, 0, 0.45), 44px 70px 100px rgba(0, 0, 0, 0.55);
+}
+
+/* the read-out over a lifted card */
+.readout {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%) rotate(var(--r, 0deg));
+  transform-origin: 50% 100%;
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  animation: readout-in 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes readout-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px) rotate(var(--r, 0deg));
+  }
+}
+
+.readout-box {
+  position: relative;
+  width: 100%;
+  min-height: 86px;
+  padding: 12px 14px 14px;
+  border-radius: 2px;
+  background: rgba(5, 5, 5, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.12), 0 18px 40px rgba(0, 0, 0, 0.5);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color: #f2f2f2;
+  text-align: left;
+}
+
+/* corner ticks, like a targeting frame */
+.readout-box::before,
+.readout-box::after {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-color: var(--lime);
+  border-style: solid;
+}
+
+.readout-box::before {
+  left: -1px;
+  top: -1px;
+  border-width: 1px 0 0 1px;
+}
+
+.readout-box::after {
+  right: -1px;
+  bottom: -1px;
+  border-width: 0 1px 1px 0;
+}
+
+.readout-head {
+  font-family: var(--f-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  color: var(--lime);
+  min-height: 14px;
+  white-space: nowrap;
+}
+
+.readout-body {
+  margin-top: 8px;
+  font-family: var(--f-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.readout-cursor {
+  display: inline-block;
+  width: 7px;
+  height: 13px;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: var(--lime);
+  animation: blink 0.8s steps(1) infinite;
+}
+
+.readout-line {
+  width: 1px;
+  height: 22px;
+  background: linear-gradient(var(--lime), rgba(210, 227, 154, 0.2));
+}
+
+.readout-dot {
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--lime);
+  transform: rotate(45deg);
+  margin-top: -1px;
 }
 
 /* ------------------------------------------------------------ nav */

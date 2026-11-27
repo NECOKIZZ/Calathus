@@ -6,96 +6,88 @@ import { round, standings } from "../league";
 import { BasketTable } from "../components/BasketTable";
 import { BasketCert, StockCert } from "../components/Cert";
 import { BasketMark, Change, Reveal, SectionHead, go } from "../components/shared";
+import { ABOUT } from "../stockInfo";
 
-// ------------------------------------------------------------------ hero: a basket, and the stocks it holds fanned behind it
-const FAN = ["TSLA", "NVDA", "SPY", "GOOGL", "MSFT"];
+// ------------------------------------------------------------------ hero: a hand of stock cards on the basket
+// Kickoff's deck: cards fanned 7° apart, each dropping a little further out. Hover a card and it lifts,
+// straightens and comes to the front, and a read-out types itself out above it.
+const HAND = ["NVDA", "MSFT", "TSLA", "GOOGL", "SPY"];
+
+function useTypewriter(text: string, speed = 16) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    setN(0);
+    if (!text) return;
+    const id = setInterval(() => setN((k) => (k >= text.length ? (clearInterval(id), k) : k + 1)), speed);
+    return () => clearInterval(id);
+  }, [text, speed]);
+  return text.slice(0, n);
+}
+
+/** The read-out: a small square panel over the card, a leader line down to it, text typed in. */
+function Readout({ t, tilt }: { t: string; tilt: number }) {
+  const s = STOCKS[t];
+  const head = `${t} · ${usd(s.price)} · ${s.change24h >= 0 ? "▲" : "▼"} ${Math.abs(s.change24h).toFixed(2)}%`;
+  const body = ABOUT[t] ?? s.name;
+  const typedHead = useTypewriter(head, 14);
+  const typedBody = useTypewriter(typedHead.length === head.length ? body : "", 18);
+  const done = typedBody.length === body.length;
+  return (
+    <div className="readout" style={{ ["--r" as string]: `${-tilt}deg` }}>
+      <div className="readout-box">
+        <div className="readout-head">{typedHead}</div>
+        <div className="readout-body">
+          {typedBody}
+          {!done && <span className="readout-cursor" />}
+        </div>
+      </div>
+      <span className="readout-line" />
+      <span className="readout-dot" />
+    </div>
+  );
+}
 
 function Fan() {
-  const ref = useRef<HTMLDivElement>(null);
-  const mx = useMotionValue(0);
-  const my = useMotionValue(0);
-  const rx = useSpring(useTransform(my, [-0.5, 0.5], [8, -8]), { stiffness: 120, damping: 18 });
-  const ry = useSpring(useTransform(mx, [-0.5, 0.5], [-10, 10]), { stiffness: 120, damping: 18 });
-  const [open, setOpen] = useState(false);
-  const b = basketById("ai-kings");
-  const tracked = tracking(b);
-
+  const [hover, setHover] = useState<number | null>(null);
+  const [dealt, setDealt] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setDealt(true), 150);
+    return () => clearTimeout(id);
+  }, []);
+  const mid = (HAND.length - 1) / 2;
   return (
-    <div
-      ref={ref}
-      className="hide-md"
-      onMouseMove={(e) => {
-        const r = ref.current!.getBoundingClientRect();
-        mx.set((e.clientX - r.left) / r.width - 0.5);
-        my.set((e.clientY - r.top) / r.height - 0.5);
-      }}
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => {
-        setOpen(false);
-        mx.set(0);
-        my.set(0);
-      }}
-      style={{ position: "relative", width: 560, height: 560, perspective: 1400, flex: "none", marginRight: -8 }}
-    >
-      <span className="glow glow-a" style={{ width: 460, height: 460, left: 80, top: 40 }} />
-      <span className="glow glow-c" style={{ width: 300, height: 300, right: -40, top: -20 }} />
-      <motion.div style={{ position: "absolute", inset: 0, rotateX: rx, rotateY: ry, transformStyle: "preserve-3d" }}>
-        {FAN.map((t, i) => {
-          const k = i - (FAN.length - 1) / 2;
-          return (
-            <motion.div
-              key={t}
-              initial={{ y: 220, opacity: 0, rotate: 0 }}
-              animate={{ y: open ? -18 - Math.abs(k) * 2 : Math.abs(k) * 10, opacity: 1, rotate: k * (open ? 12.5 : 10), x: k * (open ? 58 : 46) }}
-              transition={{ type: "spring", stiffness: 90, damping: 16, delay: open ? 0 : 0.15 + i * 0.08 }}
-              style={{ position: "absolute", left: 196, top: 70, transformOrigin: "50% 120%" }}
-            >
-              <StockCert t={t} size="lg" />
-            </motion.div>
-          );
-        })}
-        <motion.div
-          initial={{ y: 260, opacity: 0 }}
-          animate={{ y: open ? 150 : 122, opacity: 1 }}
-          transition={{ type: "spring", stiffness: 80, damping: 15, delay: open ? 0 : 0.7 }}
-          style={{ position: "absolute", left: 196, top: 70, transform: "translateZ(40px)" }}
-        >
-          <BasketCert b={b} size="lg" onClick={() => go(`/basket/${b.id}`)} style={{ boxShadow: "0 40px 80px -24px rgba(0,0,0,0.95)" }} />
-        </motion.div>
-        {/* glass over the cards: the token tracking what's inside */}
-        <motion.div
-          className="glass"
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 1.2, ease: [0.2, 0.8, 0.2, 1] }}
-          style={{ position: "absolute", left: 18, bottom: 34, width: 250, padding: "16px 18px", transform: "translateZ(90px)" }}
-        >
-          <div className="eyebrow" style={{ fontSize: 10.5 }}>
-            ${b.symbol} · tracking
+    <div className="hide-md" style={{ display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "170px 44px 60px", flex: "none" }}>
+      {HAND.map((t, i) => {
+        const off = i - mid;
+        const h = hover === i;
+        const rot = off * 7;
+        const ty = Math.abs(off) * 18;
+        return (
+          <div
+            key={t}
+            onMouseEnter={() => setHover(i)}
+            onMouseLeave={() => setHover(null)}
+            onClick={() => go(`/stock/${t}`)}
+            className={`hand-card${h ? " is-up" : ""}`}
+            style={{
+              margin: "0 -44px",
+              zIndex: h ? 50 : 20 - Math.abs(Math.round(off * 2)),
+              transitionDelay: dealt && hover === null ? `${Math.abs(off) * 70}ms` : "0ms",
+              transform: dealt ? `translateY(${ty - (h ? 26 : 0)}px) rotate(${h ? rot * 0.4 : rot}deg) scale(${h ? 1.05 : 1})` : "translateY(90px) rotate(0deg) scale(.9)",
+              opacity: dealt ? 1 : 0,
+            }}
+          >
+            {h && <Readout t={t} tilt={rot * 0.4} />}
+            <StockCert t={t} size="lg" />
           </div>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 8 }}>
-            <span className="display" style={{ fontSize: 34, color: "var(--accent)" }}>
-              {tracked.score.toFixed(1)}
-            </span>
-            <span className="mono dim" style={{ fontSize: 12 }}>
-              / 100
-            </span>
-          </div>
-          <div className="mono" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4, fontSize: 12, marginTop: 10 }}>
-            <span className="dim">Token</span>
-            <span style={{ textAlign: "right" }}>{usd(tracked.market[tracked.market.length - 1])}</span>
-            <span className="dim">NAV</span>
-            <span style={{ textAlign: "right" }}>{usd(tracked.nav[tracked.nav.length - 1])}</span>
-          </div>
-        </motion.div>
-      </motion.div>
+        );
+      })}
     </div>
   );
 }
 
 /** Tablets and phones: the same idea, small and still. */
 function MiniFan() {
-  const b = basketById("ai-kings");
   return (
     <div className="show-md" style={{ position: "relative", height: 300, marginTop: 48, justifyContent: "center" }}>
       {["NVDA", "GOOGL", "MSFT"].map((t, i) => (
@@ -103,9 +95,6 @@ function MiniFan() {
           <StockCert t={t} size="md" />
         </div>
       ))}
-      <div style={{ position: "absolute", top: 40, left: "50%", transform: "translateX(-50%)" }}>
-        <BasketCert b={b} size="md" />
-      </div>
     </div>
   );
 }
