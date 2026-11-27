@@ -70,6 +70,13 @@
   --glow-a: rgba(18, 62, 43, 0.9);
   --glow-b: rgba(197, 218, 197, 0.16);
   --glow-c: rgba(210, 227, 154, 0.12);
+  /* fine print grain (fractal noise) for the desk */
+  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.35 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  /* the desk the hero cards sit on */
+  --desk: #070908;
+  --desk-line: rgba(255, 255, 255, 0.035);
+  --desk-tick: rgba(255, 255, 255, 0.22);
+  --card-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
 
   --f-display: "Clash Display", "Satoshi", system-ui, sans-serif;
   --f-text: "Satoshi", system-ui, sans-serif;
@@ -105,6 +112,10 @@
     --glow-a: rgba(197, 218, 197, 0.85);
     --glow-b: rgba(210, 227, 154, 0.6);
     --glow-c: rgba(143, 179, 217, 0.28);
+    --desk: #f1ede3;
+    --desk-line: rgba(18, 62, 43, 0.075);
+    --desk-tick: rgba(18, 62, 43, 0.42);
+    --card-shadow: 0 1px 1px rgba(40, 30, 10, 0.08), 0 3px 6px rgba(40, 30, 10, 0.08), 0 12px 20px -6px rgba(40, 30, 10, 0.18), 0 34px 52px -16px rgba(40, 30, 10, 0.34);
     color-scheme: light;
   }
 }
@@ -130,6 +141,10 @@
   --glow-a: rgba(197, 218, 197, 0.85);
   --glow-b: rgba(210, 227, 154, 0.6);
   --glow-c: rgba(143, 179, 217, 0.28);
+  --desk: #f1ede3;
+  --desk-line: rgba(18, 62, 43, 0.075);
+  --desk-tick: rgba(18, 62, 43, 0.42);
+  --card-shadow: 0 1px 1px rgba(40, 30, 10, 0.08), 0 3px 6px rgba(40, 30, 10, 0.08), 0 12px 20px -6px rgba(40, 30, 10, 0.18), 0 34px 52px -16px rgba(40, 30, 10, 0.34);
   color-scheme: light;
 }
 
@@ -417,6 +432,67 @@ img {
 
 .icon-btn:hover {
   border-color: var(--text);
+}
+
+/* ------------------------------------------------------------ the desk (hero) */
+/* a warm ledger mat: a fine grid, ruler ticks along the top and left edges, a forest margin rule */
+.desk {
+  position: relative;
+  background-color: var(--desk);
+  background-image: linear-gradient(var(--desk-line) 1px, transparent 1px), linear-gradient(90deg, var(--desk-line) 1px, transparent 1px);
+  background-size: 32px 32px;
+  border-bottom: 1px solid var(--line);
+  overflow: hidden;
+  transition: background-color 0.3s ease;
+}
+
+.desk::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--grain, none);
+  opacity: 0.5;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+.ruler-x,
+.ruler-y {
+  position: absolute;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.ruler-x {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 26px;
+  border-bottom: 1px solid var(--desk-tick);
+  background-image: repeating-linear-gradient(90deg, var(--desk-tick) 0 1px, transparent 1px 8px), repeating-linear-gradient(90deg, var(--desk-tick) 0 1px, transparent 1px 64px);
+  background-size: 100% 5px, 100% 11px;
+  background-position: bottom, bottom;
+  background-repeat: no-repeat;
+}
+
+.ruler-y {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 26px;
+  border-right: 1px solid var(--desk-tick);
+  background-image: repeating-linear-gradient(180deg, var(--desk-tick) 0 1px, transparent 1px 8px), repeating-linear-gradient(180deg, var(--desk-tick) 0 1px, transparent 1px 64px);
+  background-size: 5px 100%, 11px 100%;
+  background-position: right, right;
+  background-repeat: no-repeat;
+}
+
+.ruler-num {
+  position: absolute;
+  font-family: var(--f-mono);
+  font-size: 9px;
+  color: var(--desk-tick);
+  letter-spacing: 0.04em;
 }
 
 /* ------------------------------------------------------------ IndX-style cards */

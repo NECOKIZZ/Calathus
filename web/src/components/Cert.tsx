@@ -4,6 +4,7 @@
 import type { CSSProperties } from "react";
 import { BASKETS, STOCKS, logoOf, usd, type Basket } from "../data";
 import { Mark } from "./shared";
+import { BRAND_COLOR } from "../brandColors";
 
 /** IndX's card themes: gradient stops and the ink that reads on them. */
 export const CARD_THEMES = [
@@ -14,9 +15,29 @@ export const CARD_THEMES = [
   { stops: ["#9FD3C7", "#3E8A7B", "#142A26"], ink: "#0B0C0E" },
 ] as const;
 
-const TICKERS = Object.keys(STOCKS).sort();
-export const themeIndexOf = (t: string) => (TICKERS.indexOf(t) * 3) % CARD_THEMES.length;
 export const basketThemeIndex = (b: Basket) => BASKETS.indexOf(b) % CARD_THEMES.length;
+
+type CardTheme = { stops: readonly [string, string, string] | readonly string[]; ink: string };
+
+// ---- a stock's card from its own brand colour, in IndX's three-stop structure
+const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const toHex = (c: number[]) => "#" + c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
+const mix = (a: string, b: string, k: number) => toHex(hex(a).map((v, i) => v + (hex(b)[i] - v) * k));
+const lum = (h: string) => {
+  const [r, g, b] = hex(h).map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+export function brandTheme(t: string): CardTheme {
+  const c = BRAND_COLOR[t] ?? "#5E8C78";
+  const L = lum(c);
+  if (L < 0.03) return { stops: [mix(c, "#ffffff", 0.34), mix(c, "#ffffff", 0.1), "#000000"], ink: "#F6F8F5" }; // graphite for black brands
+  if (L > 0.42) return { stops: [mix(c, "#ffffff", 0.45), c, mix(c, "#000000", 0.32)], ink: "#0B0C0E" }; //       light brands: dark ink
+  return { stops: [mix(c, "#ffffff", 0.24), c, mix(c, "#000000", 0.58)], ink: "#F6F8F5" }; //                      mid and deep: white ink
+}
 
 type Size = "lg" | "md" | "sm";
 // IndX's card is 132 × 172; these keep its proportions at web sizes
@@ -53,7 +74,7 @@ function Card({
   style,
   onClick,
 }: {
-  theme: number;
+  theme: number | CardTheme;
   size: Size;
   name: string;
   logos: string[];
@@ -62,7 +83,7 @@ function Card({
   style?: CSSProperties;
   onClick?: () => void;
 }) {
-  const t = CARD_THEMES[theme % CARD_THEMES.length];
+  const t = typeof theme === "number" ? CARD_THEMES[theme % CARD_THEMES.length] : theme;
   const d = DIM[size];
   return (
     <div
@@ -74,7 +95,7 @@ function Card({
         borderRadius: d.r,
         background: `linear-gradient(152deg, ${t.stops[0]} 0%, ${t.stops[1]} 55%, ${t.stops[2]} 100%)`,
         border: "1px solid rgba(255,255,255,0.18)",
-        boxShadow: "0 18px 40px rgba(0,0,0,0.55)",
+        boxShadow: "var(--card-shadow)",
         color: t.ink,
         cursor: onClick ? "pointer" : undefined,
         ...style,
@@ -116,7 +137,7 @@ export function StockCert({ t, size = "md", weight, style, onClick }: { t: strin
   if (!s) return null;
   return (
     <Card
-      theme={themeIndexOf(t)}
+      theme={brandTheme(t)}
       size={size}
       name={size === "sm" ? t : s.name}
       logos={[t]}

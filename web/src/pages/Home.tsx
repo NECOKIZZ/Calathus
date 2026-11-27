@@ -110,9 +110,36 @@ function MiniFan() {
   );
 }
 
+/** The hero sits on a desk: a ledger mat with ruler edges. */
+function Desk({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="desk">
+      <div className="ruler-x" aria-hidden>
+        {Array.from({ length: 40 }, (_, i) => (
+          <span key={i} className="ruler-num" style={{ left: i * 64 + 4, top: 3 }}>
+            {i * 64}
+          </span>
+        ))}
+      </div>
+      <div className="ruler-y hide-sm" aria-hidden>
+        {Array.from({ length: 16 }, (_, i) => (
+          <span key={i} className="ruler-num" style={{ top: i * 64 + 4, left: 3 }}>
+            {i}
+          </span>
+        ))}
+      </div>
+      <span className="mono hide-sm" aria-hidden style={{ position: "absolute", right: 28, bottom: 18, fontSize: 10, letterSpacing: "0.2em", color: "var(--desk-tick)", zIndex: 1 }}>
+        CALATHUS · LEDGER № 001
+      </span>
+      {children}
+    </div>
+  );
+}
+
 function Hero() {
   return (
-    <section className="wrap" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 24, minHeight: "calc(100vh - 108px)", padding: "48px 32px 32px" }}>
+    <Desk>
+    <section className="wrap" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 24, minHeight: "calc(100vh - 108px)", padding: "72px 32px 48px", position: "relative", zIndex: 2 }}>
       <div style={{ maxWidth: 640 }}>
         <motion.h1 className="display h1" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.1, ease: [0.2, 0.8, 0.2, 1] }}>
           The market,
@@ -156,6 +183,7 @@ function Hero() {
       </div>
       <Fan />
     </section>
+    </Desk>
   );
 }
 
