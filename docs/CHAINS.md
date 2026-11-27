@@ -66,21 +66,55 @@ Live token lists come from `node scripts/markets.mjs all`, which writes `markets
 
 ## Elysium (Hyperliquid)
 
-- **Elysium** is Kinetiq's L2 for Hyperliquid. Its stock liquidity will come from Hyperliquid through precompiles, once they go live. Until then, `scripts/markets.mjs hyperliquid` reads Hyperliquid's spot API (`spotMetaAndAssetCtxs`, `tokenDetails`, `l2Book`).
-- **What Hyperliquid spot has** (27 Nov):
+**Elysium** is Kinetiq's L2 for Hyperliquid: an Arbitrum Orbit chain (stock ArbOS 61), mainnet chain ID **99901** (testnet 99801), HYPE as gas, 100 ms blocks, settling to HyperEVM (chain 999). Mainnet went live on 9 Nov 2026. Public RPC `https://rpc.elysium.kinetiq.xyz`. Our `BasketFactory` and `HyperCorePriceAdapter` deploy on it unchanged (checked by simulating the deployment on Elysium mainnet).
 
-| Kind | Examples | Issuer address | Market |
+### What arrives in the upgrade (about four weeks after mainnet, so around 7 Dec)
+
+An ArbOS network upgrade adds the two pieces that matter to us. Kinetiq has **not yet published their addresses or ABIs**.
+
+- **HyperCore market-data precompile (reads).** Order books from best bid and offer to full depth; oracle, mark and spot prices; balances and positions; depth within ±bps of the mid and expected slippage. Each response is stamped with the HyperCore block height and time (≈70 ms granularity, ≈150–350 ms fresh). It's attested by the sequencer, not proven by HyperCore.
+- **ElysiumCoreWriter (writes).** A contract emits order intents; a keeper places them on the user's own HyperCore account through a trade-only agent, in about 100 ms. **There's no atomicity:** a contract can't assume an order filled. Results come back through an optional on-chain callback.
+
+### How a Hyperliquid stock reaches Elysium
+
+HyperCore spot token → its linked HyperEVM ERC-20 → the canonical bridge's 1:1 representation on Elysium. Bridging is permissionless, and the Elysium address is deterministic (`calculateL2TokenAddress` on the HyperEVM router `0x5D24…68c0`). Withdrawing back to HyperEVM takes the ~24-hour challenge period.
+
+`node scripts/markets.mjs elysium` maps every solid Hyperliquid stock to its Elysium address and checks Elysium for it (`markets/elysium.json`). On 27 Nov, **12 of the 13 are already bridged** (SPCXD isn't):
+
+| Token | Issuer | On Elysium | Locked on HyperEVM |
 |---|---|---|---|
-| Wrapped xStocks | NVDAX, SPYX, QQQX, MUX, SKHYX, ANTX | `0xe2810af4…` | Tight (0.01–0.24% spread), **$45k–90k each side within 2%**, prices match Chainlink (NVDAX $155.06 vs NVDA $154.48), **almost no trades**: market makers are quoting and nobody is taking |
-| EQX tokenized | EQQQQ, EQSPY, EQNVDA, EQGOOG, EQMU, EQSPCX, EQANT | `0x00eee00e…` | Tight, $10k–90k each side; EQQQQ ~$4.25M a day |
-| SpaceX | SPCXD | `0xc96fbe54…` | ~$530k each side |
-| **Plain tickers** | QQQ, MU, SPCX, MSFT, AAPL, HOOD | `0x9a93d976…` | **Junk:** e.g. QQQ $100 bid / $1,200 ask with no depth. Its "$8.9M volume" isn't real. Never list |
+| wNVDAx | xStocks | 265.69 | 275.29 |
+| EQNVDA | EQX | 197.37 | 222.37 |
+| EQSPCX | EQX | 152.93 | 152.93 |
+| wQQQx | xStocks | 37.41 | 37.54 |
+| wSPYx | xStocks | 33.66 | 34.78 |
+| EQANT, EQMU, wMUx, wSKHYx, EQGOOG, EQMETA | | small | |
 
-  - Most of these tokens also have a HyperEVM ERC-20 address (`hyperEvm` in `markets/hyperliquid-spot.json`).
-  - **Before any of them counts as solid,** we must confirm who backs each one (who issues the wrapped xStocks and EQX tokens, and how a holder redeems), and get a price that isn't the order book itself.
-- **Not built yet for Elysium:**
-  - a price adapter reading Hyperliquid's oracle or mark price through the precompile;
-  - zaps through Hyperliquid's order book.
+More is locked than exists on Elysium where withdrawals are waiting out the challenge period; the bridge never lets Elysium hold more than is locked.
+
+### Who backs them
+
+- **Wrapped xStocks** (wNVDAx, wSPYx, wQQQx, wMUx, wSKHYx; deployer `0xe2810af4…`): Payward's xStocks (Kraken's parent), live on HyperCore since 10 Aug. They reach HyperEVM through Chainlink CCIP and are wrapped there.
+- **EQ tokens** (EQNVDA, EQSPCX, EQMU, EQGOOG, EQMETA, EQANT; deployer `0x00eee00e…`): issued by EQX SPC Ltd (BVI), a segregated portfolio per ticker, each token backed 1:1 by shares at DTC-member custodians. Legally an unsecured, limited-recourse debt instrument of the issuer, not direct share ownership. No issuer fees; not for US persons.
+- **Plain tickers** from `0x9a93d976…` (QQQ, MU, SPCX, MSFT, AAPL, HOOD): junk books. Never list.
+
+### Prices: `HyperCorePriceAdapter`
+
+The factory needs a price only to check a new basket's $10 seed. The adapter reads HyperCore through `IHyperCoreReader`, an interface of our own, so moving from HyperEVM's precompiles to Elysium's is one `setReader` call. A price is usable only if:
+
+1. every read is fresh (HyperCore time within `maxAge`);
+2. the book is tight and two-sided (spread within `maxSpreadBps`, capped at 5%);
+3. where the stock has an independent reference (the oracle price of its stock perp, e.g. `xyz:NVDA`), spot is within `maxDeviationBps` of it (capped at 10%).
+
+`HyperEvmL1Reader` implements the interface on HyperEVM's L1Read precompiles, live today. HyperEVM's `oraclePx` doesn't serve builder-deployed perps, so check 3 waits for Elysium's precompile. Stock perps exist for NVDA, MU, GOOGL, META, SPCX, SKHY and ANT (on `xyz`, and some on Kinetiq's own `km` and `mkts` dexes); SPY and QQQ have none, so they rely on checks 1 and 2.
+
+**Tested:** `test/HyperCorePriceAdapter.t.sol` (10 tests, including a basket created on HyperCore prices). `npm run probe:hyperevm` runs our real reader, adapter and factory on HyperEVM mainnet in one read-only call, hosted at the Elysium gateway that holds real bridged xStocks. It prices wNVDAx, wSPYx and wQQQx live (spreads 0.02–0.05%) and creates, mints and redeems a real basket. **PASS** (27 Nov).
+
+### Still to do for Elysium
+
+- **The Elysium reader:** a few lines, once Kinetiq publishes the precompile's ABI.
+- **Buying with USDC (the Elysium zap):** through ElysiumCoreWriter. It can't be atomic, so it needs an escrow-and-callback design: hold the USDC, emit the orders, mint the basket when the fills come back, refund on failure.
+- **Deploy:** factory, adapter and the 13 markets on Elysium mainnet. It needs a funded deployer key, which is the owner's call.
 
 ---
 

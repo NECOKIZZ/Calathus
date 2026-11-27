@@ -1,6 +1,6 @@
 // Live registry of tokenized stocks on Calathus's target chains. Writes markets/<chain>.json.
 //
-//   node scripts/markets.mjs base | robinhood | hyperliquid | all
+//   node scripts/markets.mjs base | robinhood | hyperliquid | elysium | all
 //
 // A stock is "basketable" on-chain only if it has a fresh on-chain price (creating a basket checks the
 // seed against it). Everything here is read-only and comes from public endpoints; the output is data,
@@ -287,8 +287,75 @@ async function hyperliquid() {
   console.log(`Hyperliquid spot: ${rows.length} stock-like pairs, ${ok.length} solid${ok.length ? ": " + ok.map((r) => r.token).join(", ") : ""}`);
 }
 
+
+// ---------------------------------------------------------------- Elysium (Kinetiq's L2 for Hyperliquid)
+// A Hyperliquid spot stock reaches Elysium in two hops: HyperCore spot -> its linked HyperEVM ERC-20 ->
+// the canonical bridge's 1:1 representation on Elysium (permissionless, deterministic address). This
+// maps every solid Hyperliquid stock to its Elysium address and reports whether it has been bridged.
+const HYPEREVM_RPC = process.env.HYPEREVM_RPC_URL ?? "https://rpc.hyperliquid.xyz/evm";
+const ELYSIUM_RPC = process.env.ELYSIUM_RPC_URL ?? "https://rpc.elysium.kinetiq.xyz";
+const HYPEREVM_ROUTER = "0x5D24f760DD7664b4214bDD4B04a3f62B9edd68c0"; // gateway router on HyperEVM (mainnet)
+const pad = (a) => a.toLowerCase().replace(/^0x/, "").padStart(64, "0");
+const addrOf = (hex) => "0x" + hex.slice(-40);
+const strOf = (hex) => {
+  try {
+    const b = Buffer.from(hex.slice(2), "hex");
+    const len = Number(BigInt("0x" + b.subarray(32, 64).toString("hex")));
+    return b.subarray(64, 64 + len).toString("utf8");
+  } catch {
+    return null;
+  }
+};
+
+async function elysium() {
+  const hl = JSON.parse(readFileSync(new URL("hyperliquid-spot.json", OUT), "utf8"));
+  const solid = hl.pairs.filter((p) => p.solid && p.hyperEvm);
+  const rows = await pool(solid, 3, async (p) => {
+    const t = p.hyperEvm;
+    const [rep, gateway, sym, dec, evmSupply] = await Promise.all([
+      call(HYPEREVM_RPC, HYPEREVM_ROUTER, "0xa7e28d48" + pad(t)).then(addrOf), //  calculateL2TokenAddress(address)
+      call(HYPEREVM_RPC, HYPEREVM_ROUTER, "0xbda009fe" + pad(t)).then(addrOf), //  getGateway(address)
+      call(HYPEREVM_RPC, t, "0x95d89b41").then(strOf).catch(() => null), //            symbol()
+      call(HYPEREVM_RPC, t, "0x313ce567").then((h) => Number(BigInt(h))).catch(() => null),
+      call(HYPEREVM_RPC, t, "0x18160ddd").then((h) => BigInt(h)).catch(() => null),
+    ]);
+    const code = await rpc(ELYSIUM_RPC, "eth_getCode", [rep, "latest"]);
+    const bridged = code && code !== "0x";
+    const elySupply = bridged ? BigInt(await call(ELYSIUM_RPC, rep, "0x18160ddd")) : 0n;
+    const lockedInGateway = BigInt(await call(HYPEREVM_RPC, t, "0x70a08231" + pad(gateway)).catch(() => "0x0"));
+    const units = (x) => (x === null || dec === null ? null : Number(x) / 10 ** dec);
+    return {
+      token: p.token,
+      issuer: p.deployer,
+      hyperEvm: t,
+      hyperEvmSymbol: sym,
+      decimals: dec,
+      hyperEvmSupply: units(evmSupply),
+      elysium: rep,
+      gateway,
+      bridged,
+      elysiumSupply: units(elySupply),
+      lockedInGateway: units(lockedInGateway), // must equal elysiumSupply (the bridge's invariant)
+      liquidityRank: p.liquidityRank ?? null,
+    };
+  });
+  const live = rows.filter((r) => r.bridged);
+  save("elysium", {
+    chain: "Elysium",
+    chainId: 99901,
+    generatedAt: new Date().toISOString(),
+    standard: "Canonical bridge representations (Arbitrum Nitro standard gateway) of HyperEVM ERC-20s linked to Hyperliquid spot",
+    priceSource: "none yet: the HyperCore market-data precompile ships in an ArbOS upgrade about four weeks after mainnet (Nov 9)",
+    dollar: { symbol: "USDC", token: "0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65", decimals: 6 },
+    routers: { hyperEvm: HYPEREVM_ROUTER, elysium: "0x61EbbC3A29f1970aF2Ce862bA9c5364832E14d17" },
+    counts: { solidOnHyperliquid: rows.length, bridgedToElysium: live.length },
+    tokens: rows,
+  });
+  console.log(`Elysium: ${rows.length} solid Hyperliquid stocks mapped, ${live.length} already bridged${live.length ? ": " + live.map((r) => r.token).join(", ") : ""}`);
+}
+
 const which = process.argv[2] ?? "all";
-const jobs = { base, robinhood, hyperliquid };
+const jobs = { base, robinhood, hyperliquid, elysium };
 for (const [name, fn] of Object.entries(jobs)) {
   if (which === "all" || which === name) await fn();
 }
