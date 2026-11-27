@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { STOCKS, basketsWith, stockHistory, usd, PRICES_AT } from "../data";
-import { BasketCert, StockCert } from "../components/Cert";
+import { StockCert } from "../components/Cert";
+import { BasketTable } from "../components/BasketTable";
 import { Change, Line, Reveal, Stat, go } from "../components/shared";
 
 export function Stocks() {
@@ -12,10 +13,10 @@ export function Stocks() {
   return (
     <div className="wrap" style={{ paddingTop: 40 }}>
       <div className="eyebrow">Robinhood Chain · Chainlink prices</div>
-      <h1 className="display" style={{ fontSize: 64, marginTop: 14 }}>
+      <h1 className="display" style={{ fontSize: 56, marginTop: 16 }}>
         Stocks, <span className="serif">as tokens.</span>
       </h1>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 40, borderBottom: "1px solid var(--line)", paddingBottom: 16, flexWrap: "wrap", gap: 16 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 40, flexWrap: "wrap", gap: 16 }}>
         <div className="filters">
           {(["All", "Stocks", "Funds"] as const).map((x) => (
             <button key={x} className={f === x ? "on" : undefined} onClick={() => setF(x)}>
@@ -38,7 +39,7 @@ export function Stocks() {
           </Reveal>
         ))}
       </div>
-      <p className="mono dim" style={{ fontSize: 11, marginTop: 40 }}>
+      <p className="dim" style={{ fontSize: 13, marginTop: 40 }}>
         Prices: Chainlink, {new Date(PRICES_AT).toUTCString().slice(5, 22)} UTC · 24h change is demo data
       </p>
     </div>
@@ -63,16 +64,16 @@ export function StockPage({ t }: { t: string }) {
           <div className="eyebrow">
             {s.ticker} · {s.kind === "etf" ? "Fund" : "Stock"} token · Robinhood Chain
           </div>
-          <h1 className="display" style={{ fontSize: 72, marginTop: 14 }}>
+          <h1 className="display" style={{ fontSize: 64, marginTop: 16 }}>
             {s.name}
           </h1>
           <div style={{ display: "flex", alignItems: "baseline", gap: 18, marginTop: 24 }}>
-            <span className="num" style={{ fontSize: 48, fontWeight: 600 }}>
+            <span className="figure" style={{ fontSize: 56 }}>
               {usd(s.price)}
             </span>
             <Change v={s.change24h} />
           </div>
-          <div className="glass" style={{ padding: 24, marginTop: 32 }}>
+          <div style={{ marginTop: 32, paddingTop: 20, borderTop: "1px solid var(--line)" }}>
             <Line data={hist} w={760} h={220} stroke={2} />
           </div>
           <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 32, marginTop: 32 }}>
@@ -81,7 +82,7 @@ export function StockPage({ t }: { t: string }) {
             <Stat label="Includes" value="Dividends" />
             <Stat label="In baskets" value={inside.length} />
           </div>
-          <div className="mono dim" style={{ fontSize: 12, marginTop: 24 }}>
+          <div className="mono dim" style={{ fontSize: 12, marginTop: 28 }}>
             TOKEN {s.token}
           </div>
         </div>
@@ -91,15 +92,8 @@ export function StockPage({ t }: { t: string }) {
           <h2 className="display h3">
             In {inside.length} basket{inside.length > 1 ? "s" : ""}
           </h2>
-          <div style={{ display: "flex", gap: 20, marginTop: 32, flexWrap: "wrap" }}>
-            {inside.map((b, i) => (
-              <Reveal key={b.id} delay={i * 80}>
-                <BasketCert b={b} size="md" onClick={() => go(`/basket/${b.id}`)} />
-                <div className="mono" style={{ fontSize: 12, marginTop: 12 }}>
-                  <span className="muted">{b.parts.find((p) => p.t === s.ticker)?.w}% of {b.symbol}</span>
-                </div>
-              </Reveal>
-            ))}
+          <div style={{ marginTop: 28 }}>
+            <BasketTable rows={inside} compact />
           </div>
         </section>
       )}

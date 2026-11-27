@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { ChevronRight, Copy } from "lucide-react";
 import { BASKETS, CHAIN, tracking, usd, weekReturn } from "../data";
-import { BasketCert, StockCert } from "../components/Cert";
-import { Change, Reveal, Stat, go } from "../components/shared";
+import { StockCert } from "../components/Cert";
+import { BasketMark, Change, Reveal, Stat, go } from "../components/shared";
 
 const FEE = 0.003;
 
@@ -30,18 +30,18 @@ function DualChart({ market, nav, h = 300 }: { market: number[]; nav: number[]; 
 function Score({ v }: { v: number }) {
   return (
     <div>
-      <div className="eyebrow" style={{ fontSize: 11 }}>
+      <div className="muted" style={{ fontSize: 14 }}>
         Tracking score
       </div>
       <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 6 }}>
-        <span className="display" style={{ fontSize: 54, fontWeight: 600, color: "var(--accent)" }}>
+        <span className="figure" style={{ fontSize: 56 }}>
           {v.toFixed(1)}
         </span>
         <span className="mono dim">/ 100</span>
       </div>
       <div style={{ display: "flex", gap: 3, marginTop: 10 }}>
         {Array.from({ length: 20 }, (_, i) => (
-          <span key={i} style={{ flex: 1, height: 6, borderRadius: 1, background: i < Math.round(v / 5) ? "var(--accent)" : "var(--line)" }} />
+          <span key={i} style={{ flex: 1, height: 6, background: i < Math.round(v / 5) ? "var(--text)" : "var(--line-2)" }} />
         ))}
       </div>
     </div>
@@ -69,53 +69,48 @@ export function BasketPage({ id }: { id: string }) {
         <a href="#/markets">MARKETS</a> <ChevronRight size={13} /> <span className="muted">{b.name.toUpperCase()}</span>
       </div>
 
-      {/* header: the certificate and the numbers */}
-      <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: 56, alignItems: "end", marginTop: 32 }}>
-        <Reveal className="hide-sm">
-          <BasketCert b={b} size="lg" style={{ transform: "rotate(-3deg)" }} />
-        </Reveal>
+      {/* header: the token, its price, the numbers on hairlines */}
+      <div style={{ display: "flex", alignItems: "center", gap: 20, marginTop: 40 }}>
+        <BasketMark basket={b} size={72} />
         <div>
-          <div className="eyebrow">
-            ${b.symbol} · basket token · {CHAIN.name}
-          </div>
-          <h1 className="display" style={{ fontSize: 72, marginTop: 14 }}>
-            {b.name}
+          <h1 className="display" style={{ fontSize: 64 }}>
+            {b.name} <span className="dim" style={{ fontFamily: "var(--f-text)", fontSize: 22, letterSpacing: 0 }}>{b.symbol}</span>
           </h1>
-          <div className="serif muted" style={{ fontSize: 22, marginTop: 8 }}>
-            {b.blurb}
-          </div>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 18, marginTop: 28, flexWrap: "wrap" }}>
-            <span className="num" style={{ fontSize: 48, fontWeight: 600 }}>
-              {usd(price)}
-            </span>
-            <Change v={b.change24h} />
-            <span className="mono dim" style={{ fontSize: 13 }}>
-              NAV {usd(navNow)} · {tr.premiumNow >= 0 ? "+" : "−"}
-              {Math.abs(tr.premiumNow).toFixed(2)}% {tr.premiumNow >= 0 ? "premium" : "discount"}
-            </span>
-          </div>
-          <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 32, marginTop: 36, paddingTop: 28, borderTop: "1px solid var(--line)" }}>
-            <Stat label="30 days" value={<Change v={month} digits={1} />} />
-            <Stat label="This week" value={<Change v={weekReturn(b)} digits={1} />} />
-            <Stat label="In League" value={usd(b.staked, 0)} />
-            <Stat label="Holders" value={b.holders} />
+          <div className="muted" style={{ fontSize: 15, marginTop: 8 }}>
+            {b.blurb} · by {b.creator} · {CHAIN.name}
           </div>
         </div>
+      </div>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 16, marginTop: 36, flexWrap: "wrap" }}>
+        <span className="figure" style={{ fontSize: 64 }}>
+          {usd(price)}
+        </span>
+        <Change v={b.change24h} />
+        <span className="dim" style={{ fontSize: 14 }}>
+          NAV {usd(navNow)} · {tr.premiumNow >= 0 ? "+" : "−"}
+          {Math.abs(tr.premiumNow).toFixed(2)}% {tr.premiumNow >= 0 ? "premium" : "discount"}
+        </span>
+      </div>
+      <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 32, marginTop: 40 }}>
+        <Stat label="30 days" value={<Change v={month} digits={1} />} />
+        <Stat label="This week" value={<Change v={weekReturn(b)} digits={1} />} />
+        <Stat label="In League" value={usd(b.staked, 0)} />
+        <Stat label="Holders" value={b.holders} />
       </div>
 
       {/* token vs what's inside, and trade */}
       <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: 24, marginTop: 64, position: "relative" }}>
-        <span className="glow glow-a" style={{ width: 560, height: 420, left: "18%", top: -40 }} />
-        <span className="glow glow-b" style={{ width: 360, height: 320, right: -60, top: 80 }} />
-        <div className="glass" style={{ padding: 28 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 16 }}>
+                        <div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "end", flexWrap: "wrap", gap: 16 }}>
             <div>
-              <div style={{ fontFamily: "var(--f-display)", fontSize: 22, fontWeight: 600 }}>Token vs what's inside</div>
-              <div style={{ display: "flex", gap: 20, marginTop: 10, fontSize: 13 }} className="mono">
+              <div className="display" style={{ fontSize: 36 }}>
+                Token vs <span className="serif">what's inside</span>
+              </div>
+              <div style={{ display: "flex", gap: 20, marginTop: 14, fontSize: 13 }} className="muted">
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                   <span style={{ width: 16, height: 2, background: "var(--text)" }} /> ${b.symbol} price
                 </span>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "var(--accent)" }}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                   <span style={{ width: 16, height: 0, borderTop: "2px dashed var(--accent)" }} /> NAV (the stocks inside)
                 </span>
               </div>
@@ -131,18 +126,20 @@ export function BasketPage({ id }: { id: string }) {
           <div style={{ marginTop: 28 }}>
             <DualChart market={market} nav={nav} />
           </div>
-          <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr 1fr 1fr", gap: 28, marginTop: 28, paddingTop: 24, borderTop: "1px solid var(--line)", alignItems: "end" }}>
-            <Score v={tr.score} />
+          <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr 1fr 1fr", gap: 28, marginTop: 32, alignItems: "end" }}>
+            <div className="ruled">
+              <Score v={tr.score} />
+            </div>
             <Stat label="Premium now" value={`${tr.premiumNow >= 0 ? "+" : "−"}${Math.abs(tr.premiumNow).toFixed(2)}%`} />
             <Stat label="Avg gap, 30d" value={`${tr.meanAbs.toFixed(2)}%`} />
             <Stat label="Max gap, 30d" value={`${tr.maxAbs.toFixed(2)}%`} />
           </div>
-          <p className="mono dim" style={{ fontSize: 11, margin: "20px 0 0", letterSpacing: "0.04em" }}>
+          <p className="dim" style={{ fontSize: 13, margin: "20px 0 0" }}>
             Anyone can mint or redeem at NAV, so the gap stays small. Market series is demo data until the token trades.
           </p>
         </div>
 
-        <div className="glass" style={{ padding: 28, alignSelf: "start", position: "sticky", top: 88 }}>
+        <div className="plate plate-lit" style={{ padding: 24, alignSelf: "start", position: "sticky", top: 80 }}>
           <div className="tabs" style={{ gap: 32 }}>
             {(["Buy", "Sell"] as const).map((s) => (
               <button key={s} className={side === s ? "on" : undefined} onClick={() => setSide(s)}>
@@ -150,7 +147,7 @@ export function BasketPage({ id }: { id: string }) {
               </button>
             ))}
           </div>
-          <label className="eyebrow" style={{ display: "block", fontSize: 11, margin: "28px 0 10px" }}>
+          <label className="eyebrow" style={{ display: "block", margin: "28px 0 10px" }}>
             Amount
           </label>
           <div style={{ position: "relative" }}>
@@ -161,7 +158,7 @@ export function BasketPage({ id }: { id: string }) {
           </div>
           <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
             {[25, 100, 500].map((q) => (
-              <button key={q} className="mono" onClick={() => setAmt(String(q))} style={{ flex: 1, height: 32, border: "1px solid var(--line)", borderRadius: 6, fontSize: 12, color: "var(--text-2)" }}>
+              <button key={q} className="mono" onClick={() => setAmt(String(q))} style={{ flex: 1, height: 32, border: "1px solid var(--line-2)", borderRadius: 2, background: "var(--bg-2)", fontSize: 12, color: "var(--text-2)" }}>
                 ${q}
               </button>
             ))}
@@ -178,7 +175,7 @@ export function BasketPage({ id }: { id: string }) {
               </div>
             ))}
           </div>
-          <button className="btn btn-lime" style={{ width: "100%" }} disabled={!v}>
+          <button className="btn btn-white" style={{ width: "100%" }} disabled={!v}>
             {side} {b.name}
           </button>
           <hr className="divider" style={{ margin: "24px 0 18px" }} />
@@ -196,7 +193,7 @@ export function BasketPage({ id }: { id: string }) {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "end" }}>
           <div>
             <div className="eyebrow">Inside · {b.mode}</div>
-            <h2 className="display h3" style={{ marginTop: 14 }}>
+            <h2 className="display h3" style={{ marginTop: 16 }}>
               {b.parts.length} stocks, <span className="serif">held for you.</span>
             </h2>
           </div>
@@ -208,10 +205,10 @@ export function BasketPage({ id }: { id: string }) {
           {b.parts.map((p, i) => (
             <Reveal key={p.t} delay={i * 80}>
               <StockCert t={p.t} size="md" weight={p.w} onClick={() => go(`/stock/${p.t}`)} />
-              <div style={{ marginTop: 14, height: 3, background: "var(--line)", borderRadius: 2 }}>
-                <div style={{ height: 3, width: `${p.w * 2}%`, maxWidth: "100%", background: "var(--accent)", borderRadius: 2 }} />
+              <div style={{ marginTop: 16, height: 2, background: "var(--line-2)" }}>
+                <div style={{ height: 2, width: `${p.w * 2}%`, maxWidth: "100%", background: "var(--text)" }} />
               </div>
-              <div className="mono" style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginTop: 8 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginTop: 10 }}>
                 <span className="muted">{p.w}% weight</span>
                 <span>{usd((navNow * p.w) / 100)}</span>
               </div>
@@ -221,17 +218,15 @@ export function BasketPage({ id }: { id: string }) {
       </section>
 
       <section style={{ marginTop: 96 }}>
-        <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 16 }}>
+        <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 32 }}>
           {[
             ["01", "Rider", "Holds the same stocks forever. Never trades."],
             ["02", "Redeem", "Burn the token, receive the stocks. No fee."],
             ["03", "Priced live", `Chainlink feeds for ${b.parts.map((p) => p.t).join(", ")}.`],
           ].map(([n, k, t]) => (
-            <div key={k} className="glass" style={{ padding: 28 }}>
-              <div className="mono" style={{ color: "var(--accent)", fontSize: 12 }}>
-                {n}
-              </div>
-              <div style={{ fontFamily: "var(--f-display)", fontSize: 22, fontWeight: 600, marginTop: 18 }}>{k}</div>
+            <div key={k} className="ruled">
+              <div className="rank">{Number(n)}</div>
+              <div className="display" style={{ fontSize: 30, marginTop: 20 }}>{k}</div>
               <div className="muted" style={{ marginTop: 8, fontSize: 15 }}>
                 {t}
               </div>

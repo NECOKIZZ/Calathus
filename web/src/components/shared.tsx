@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ChevronDown, Globe, Search, ArrowUpRight, Sun, Moon } from "lucide-react";
+import { ChevronDown, Search, ArrowUpRight, Sun, Moon } from "lucide-react";
 import { STOCKS, logoOf, usd, type Basket } from "../data";
 
 // ------------------------------------------------------------------ routing (hash, so a static file works)
@@ -61,8 +61,8 @@ export function Mark({ size = 28 }: { size?: number }) {
 export function Logo() {
   return (
     <a href="#/" style={{ display: "inline-flex", alignItems: "center", gap: 10, color: "var(--text)" }} aria-label="Calathus home">
-      <Mark size={28} />
-      <span style={{ fontFamily: "var(--f-display)", fontWeight: 600, fontSize: 20, letterSpacing: "-0.01em" }}>Calathus</span>
+      <Mark size={24} />
+      <span style={{ fontFamily: "var(--f-display)", fontSize: 26, letterSpacing: "-0.02em", lineHeight: 1 }}>calathus</span>
     </a>
   );
 }
@@ -126,10 +126,7 @@ export function Nav({ route }: { route: string[] }) {
         <button className="icon-btn" onClick={toggle} aria-label={theme === "dark" ? "Light mode" : "Dark mode"} title={theme === "dark" ? "Light mode" : "Dark mode"}>
           {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
         </button>
-        <a href="#/markets" className="hide-sm" style={{ fontSize: 15, fontWeight: 500 }}>
-          Log in
-        </a>
-        <a href="#/markets" className="btn btn-lime btn-sm">
+        <a href="#/markets" className="btn btn-line btn-sm">
           Connect wallet
         </a>
       </div>
@@ -142,10 +139,7 @@ export function Tape() {
   const row = (k: string) =>
     items.map((s) => (
       <a key={k + s.ticker} href={`#/stock/${s.ticker}`} style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13 }}>
-        <StockLogo t={s.ticker} size={18} />
-        <span className="mono" style={{ fontWeight: 600 }}>
-          {s.ticker}
-        </span>
+                <span style={{ fontWeight: 600 }}>{s.ticker}</span>
         <span className="num muted">{usd(s.price)}</span>
         <Change v={s.change24h} />
       </a>
@@ -173,15 +167,15 @@ export function Footer() {
   return (
     <footer className="footer">
       <div className="wrap">
-        <div style={{ display: "grid", gridTemplateColumns: "1.4fr repeat(5, 1fr)", gap: 32 }} className="stack-sm">
+        <div style={{ display: "grid", gridTemplateColumns: "1.5fr repeat(5, 1fr)", gap: 32 }} className="stack-sm">
           <div>
             <Logo />
-            <p className="serif" style={{ fontSize: 22, margin: "18px 0 24px", color: "var(--text-2)", lineHeight: 1.2 }}>
-              The market, by the basket.
+            <p className="muted" style={{ fontSize: 15, margin: "24px 0", lineHeight: 1.45, maxWidth: 260 }}>
+              Tokenized stock baskets. Every basket holds the stocks it says it holds, and redeems for them.
             </p>
-            <button className="btn btn-line btn-sm" style={{ gap: 8, fontWeight: 500 }}>
-              <Globe size={15} /> English / USD
-            </button>
+            <a className="btn-text" href="#/" style={{ height: "auto", fontSize: 15 }}>
+              @Calathus on X
+            </a>
           </div>
           {COLS.map((c) => (
             <div key={c.title}>
@@ -196,15 +190,14 @@ export function Footer() {
             </div>
           ))}
         </div>
-        <hr className="divider" style={{ margin: "56px 0 24px" }} />
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 24, flexWrap: "wrap" }}>
-          <p className="dim" style={{ fontSize: 12, maxWidth: 760, margin: 0, lineHeight: 1.6 }}>
-            Baskets hold tokenized stocks issued by third parties. A basket is not a regulated fund. Not available to US persons. Capital is at risk.
-          </p>
-          <span className="mono dim" style={{ fontSize: 12 }}>
-            © 2026 Calathus
-          </span>
+        <hr className="divider" style={{ margin: "72px 0 24px" }} />
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 24, flexWrap: "wrap", fontSize: 14 }}>
+          <span className="muted">Calathus · baskets of tokenized stocks · redeem in kind</span>
+          <span className="muted">© 2026 Calathus</span>
         </div>
+        <p className="dim" style={{ fontSize: 12, maxWidth: 760, margin: "16px 0 0", lineHeight: 1.6 }}>
+          Baskets hold tokenized stocks issued by third parties. A basket is not a regulated fund. Not available to US persons. Capital is at risk.
+        </p>
       </div>
     </footer>
   );
@@ -241,7 +234,7 @@ export function Logos({ basket, size = 26, max = 4 }: { basket: Basket; size?: n
 export function BasketMark({ basket, size = 36 }: { basket: Basket; size?: number }) {
   const cell = (size - 2) / 2;
   return (
-    <span style={{ width: size, height: size, borderRadius: size * 0.28, overflow: "hidden", display: "inline-grid", gridTemplateColumns: "1fr 1fr", gap: 2, background: "var(--line)", flex: "none" }}>
+    <span style={{ width: size, height: size, borderRadius: 2, overflow: "hidden", display: "inline-grid", gridTemplateColumns: "1fr 1fr", gap: 2, background: "var(--line)", flex: "none" }}>
       {basket.parts.slice(0, 4).map((p) => {
         const src = logoOf(p.t);
         return src ? <img key={p.t} src={src} alt={p.t} width={cell} height={cell} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span key={p.t} />;
@@ -270,7 +263,7 @@ export function SectionHead({ eyebrow, title, link }: { eyebrow?: string; title:
   return (
     <div style={{ display: "flex", alignItems: "end", justifyContent: "space-between", marginBottom: 36, gap: 24 }}>
       <div>
-        {eyebrow && <div className="eyebrow" style={{ marginBottom: 14 }}>{eyebrow}</div>}
+        {eyebrow && <div className="eyebrow" style={{ marginBottom: 16 }}>{eyebrow}</div>}
         <h2 className="display h3">{title}</h2>
       </div>
       {link && (
@@ -282,16 +275,20 @@ export function SectionHead({ eyebrow, title, link }: { eyebrow?: string; title:
   );
 }
 
-export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
+export function Stat({ label, value, sub, size = 40 }: { label: string; value: ReactNode; sub?: ReactNode; size?: number }) {
   return (
-    <div>
-      <div className="eyebrow" style={{ fontSize: 11 }}>
+    <div className="ruled">
+      <div className="muted" style={{ fontSize: 14 }}>
         {label}
       </div>
-      <div className="num" style={{ fontSize: 22, fontWeight: 600, marginTop: 8 }}>
+      <div className="figure" style={{ fontSize: size, marginTop: 10 }}>
         {value}
       </div>
-      {sub && <div style={{ fontSize: 13, marginTop: 2 }}>{sub}</div>}
+      {sub && (
+        <div className="muted" style={{ fontSize: 14, marginTop: 8 }}>
+          {sub}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,46 +1,32 @@
 import { usd } from "../data";
 import { round, standings } from "../league";
-import { BasketMark, Change, Logos, go } from "../components/shared";
+import { BasketMark, Change, Logos, Stat, go } from "../components/shared";
 
 export function League() {
   const r = round();
   const table = standings(r.pot);
   return (
     <div className="wrap" style={{ paddingTop: 40 }}>
-      <div className="dim" style={{ fontSize: 14 }}>
-        Week {r.week}
-      </div>
-      <h1 className="display" style={{ fontSize: 40, marginTop: 6 }}>
-        League
+      <div className="eyebrow">Week {r.week}</div>
+      <h1 className="display" style={{ fontSize: 56, marginTop: 16 }}>
+        The <span className="serif">League</span>
       </h1>
+      <p className="lead" style={{ maxWidth: 560 }}>
+        Stake basket shares. Funding fills the pot. The best baskets of the week split it.
+      </p>
 
-      <div style={{ position: "relative", marginTop: 40 }}>
-        <span className="glow glow-a" style={{ width: 620, height: 260, left: "15%", top: -40 }} />
-        <span className="glow glow-b" style={{ width: 300, height: 200, right: 0, top: -20 }} />
-        <div className="glass stack-sm" style={{ position: "relative", display: "grid", gridTemplateColumns: "repeat(4, 1fr)" }}>
-          {[
-            ["Pot so far", usd(r.pot)],
-            ["Ends in", r.endsIn],
-            ["Staked", usd(r.staked, 0)],
-            ["Funding", "0.02% / day"],
-          ].map(([k, v], i) => (
-            <div key={k} style={{ padding: "28px 28px", borderLeft: i ? "1px solid var(--line)" : undefined }}>
-              <div className="dim" style={{ fontSize: 13 }}>
-                {k}
-              </div>
-              <div className="num" style={{ fontSize: 30, fontWeight: 700, marginTop: 6 }}>
-                {v}
-              </div>
-            </div>
-          ))}
-        </div>
+      <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 32, marginTop: 48 }}>
+        <Stat label="Pot so far" value={usd(r.pot)} sub="paid out Friday" />
+        <Stat label="Ends in" value={r.endsIn} sub={`week ${r.week}`} />
+        <Stat label="Staked" value={usd(r.staked, 0)} sub={`${table.length} baskets`} />
+        <Stat label="Funding" value="0.02%" sub="a day, on staked shares" />
       </div>
 
-      <div style={{ overflowX: "auto", margin: "64px -16px 0" }}>
+      <div style={{ overflowX: "auto", margin: "88px -12px 0" }}>
         <table className="table">
           <thead>
             <tr>
-              <th style={{ width: 40 }}>#</th>
+              <th style={{ width: 32 }}>#</th>
               <th>Basket</th>
               <th className="r">This week</th>
               <th className="hide-md">Inside</th>
@@ -51,13 +37,13 @@ export function League() {
           <tbody>
             {table.map((x) => (
               <tr key={x.b.id} onClick={() => go(`/basket/${x.b.id}`)}>
-                <td className="num" style={{ color: x.rank === 1 ? "var(--accent)" : "var(--text-3)", fontWeight: 600 }}>
-                  {x.rank}
-                </td>
+                <td className="rank" style={{ color: x.rank === 1 ? "var(--text)" : undefined }}>{x.rank}</td>
                 <td>
                   <span style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                    <BasketMark basket={x.b} size={34} />
-                    <span style={{ fontWeight: 600 }}>{x.b.name}</span>
+                    <BasketMark basket={x.b} size={40} />
+                    <span>
+                      <span style={{ fontWeight: 500 }}>{x.b.name}</span> <span className="dim">{x.b.symbol}</span>
+                    </span>
                   </span>
                 </td>
                 <td className="r">
@@ -83,9 +69,9 @@ export function League() {
             ["02", "Pay funding", "0.02% a day goes into the week's pot."],
             ["03", "Win", "The top half split it. First takes most."],
           ].map(([n, t, d]) => (
-            <div key={n} style={{ borderTop: "1px solid var(--line)", paddingTop: 24 }}>
-              <div style={{ color: "var(--accent)", fontVariationSettings: '"wdth" 125', fontWeight: 600, fontSize: 14 }}>{n}</div>
-              <div style={{ fontSize: 22, fontWeight: 600, marginTop: 16 }}>{t}</div>
+            <div key={n} className="ruled">
+              <div className="rank">{Number(n)}</div>
+              <div className="display" style={{ fontSize: 30, marginTop: 20 }}>{t}</div>
               <div className="muted" style={{ marginTop: 8 }}>
                 {d}
               </div>
