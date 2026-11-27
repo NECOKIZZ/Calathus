@@ -1,4 +1,5 @@
-import { Footer, Nav, useRoute } from "./components/shared";
+import { Footer, Nav, Tape, useRoute } from "./components/shared";
+import { Stocks, StockPage } from "./pages/Stocks";
 import { Home, Builder, Faq } from "./pages/Home";
 import { Markets } from "./pages/Markets";
 import { BasketPage } from "./pages/Basket";
@@ -23,6 +24,10 @@ export default function App() {
       <Markets />
     ) : route[0] === "basket" && route[1] ? (
       <BasketPage id={route[1]} />
+    ) : route[0] === "stocks" ? (
+      <Stocks />
+    ) : route[0] === "stock" && route[1] ? (
+      <StockPage t={route[1]} />
     ) : route[0] === "league" ? (
       <League />
     ) : route[0] === "create" ? (
@@ -35,6 +40,7 @@ export default function App() {
   return (
     <>
       <Nav route={route} />
+      <Tape />
       <main>{page}</main>
       <Footer />
     </>

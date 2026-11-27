@@ -1,5 +1,43 @@
-/* Calathus. Four colours only: black, white, forest, chartreuse. Greys are white at lower opacity.
-   No gradients. Glass = a translucent white tint + blur, over solid shapes. */
+/* Calathus. Four colours: black, white, forest, chartreuse (greys are white at lower opacity).
+   No gradients. Type: Clash Display (headlines), Satoshi (text), Geist Mono (numbers, labels),
+   Instrument Serif italic (accent words). Cards are flat card stock with a fine print grain. */
+
+@font-face {
+  font-family: "Clash Display";
+  src: url("./assets/fonts/clash-display-500.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Clash Display";
+  src: url("./assets/fonts/clash-display-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Clash Display";
+  src: url("./assets/fonts/clash-display-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Satoshi";
+  src: url("./assets/fonts/satoshi-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Satoshi";
+  src: url("./assets/fonts/satoshi-500.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Satoshi";
+  src: url("./assets/fonts/satoshi-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
 
 :root {
   --black: #000000;
@@ -8,18 +46,26 @@
   --lime: #d2e39a;
 
   --text: var(--white);
-  --text-2: rgba(255, 255, 255, 0.62);
+  --text-2: rgba(255, 255, 255, 0.64);
   --text-3: rgba(255, 255, 255, 0.4);
   --line: rgba(255, 255, 255, 0.1);
-  --line-2: rgba(255, 255, 255, 0.16);
+  --line-2: rgba(255, 255, 255, 0.18);
   --glass: rgba(255, 255, 255, 0.045);
   --glass-strong: rgba(255, 255, 255, 0.07);
   --hover: rgba(255, 255, 255, 0.04);
   --up: var(--lime);
   --down: rgba(255, 255, 255, 0.55);
 
-  --wrap: 1200px;
-  --radius: 12px;
+  --f-display: "Clash Display", "Satoshi", system-ui, sans-serif;
+  --f-text: "Satoshi", system-ui, sans-serif;
+  --f-mono: "Geist Mono", ui-monospace, monospace;
+  --f-serif: "Instrument Serif", Georgia, serif;
+
+  /* fine print grain for card stock: fractal noise, not a gradient */
+  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.95' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+
+  --wrap: 1240px;
+  --radius: 14px;
   --radius-sm: 8px;
   --nav-h: 64px;
   color-scheme: dark;
@@ -47,11 +93,11 @@ body {
 }
 
 body {
-  font-family: "Archivo", system-ui, sans-serif;
+  font-family: var(--f-text);
   font-size: 16px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-  font-feature-settings: "tnum" 1;
+  overflow-x: hidden;
 }
 
 a {
@@ -77,39 +123,70 @@ img {
   display: block;
 }
 
+::selection {
+  background: var(--lime);
+  color: var(--black);
+}
+
 .wrap {
   max-width: var(--wrap);
   margin: 0 auto;
   padding: 0 32px;
 }
 
-/* type */
+/* ------------------------------------------------------------ type */
 .display {
-  font-variation-settings: "wdth" 118;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.04;
+  font-family: var(--f-display);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 0.98;
   margin: 0;
 }
 
+.serif {
+  font-family: var(--f-serif);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+.mono {
+  font-family: var(--f-mono);
+  font-feature-settings: "tnum" 1;
+}
+
+.num {
+  font-family: var(--f-mono);
+  font-feature-settings: "tnum" 1;
+  letter-spacing: -0.02em;
+}
+
+.eyebrow {
+  font-family: var(--f-mono);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
 .h1 {
-  font-size: 62px;
-  font-variation-settings: "wdth" 110;
+  font-size: 92px;
 }
 
 .h2 {
-  font-size: 48px;
+  font-size: 56px;
   text-align: center;
 }
 
 .h3 {
-  font-size: 32px;
+  font-size: 36px;
 }
 
 .lead {
-  font-size: 18px;
+  font-size: 19px;
   color: var(--text-2);
-  margin: 20px 0 0;
+  margin: 24px 0 0;
+  line-height: 1.5;
 }
 
 .center {
@@ -132,32 +209,32 @@ img {
   color: var(--down);
 }
 
-.num {
-  font-variant-numeric: tabular-nums;
-}
-
-/* sections: OKX-like breathing room */
 .section {
-  padding: 160px 0 0;
+  padding: 176px 0 0;
 }
 
-/* buttons: square-ish, never pills */
+/* ------------------------------------------------------------ controls (square corners, never pills) */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  height: 48px;
+  gap: 10px;
+  height: 52px;
   padding: 0 28px;
   border-radius: var(--radius-sm);
-  font-weight: 600;
+  font-family: var(--f-text);
+  font-weight: 700;
   font-size: 16px;
-  transition: opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
   white-space: nowrap;
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.15s, border-color 0.15s, color 0.15s;
 }
 
 .btn:hover {
-  opacity: 0.88;
+  transform: translateY(-2px);
+}
+
+.btn:active {
+  transform: translateY(0);
 }
 
 .btn-lime {
@@ -177,13 +254,17 @@ img {
 
 .btn-line:hover {
   border-color: var(--white);
-  opacity: 1;
 }
 
 .btn-sm {
-  height: 36px;
+  height: 38px;
   padding: 0 16px;
   font-size: 14px;
+}
+
+.btn[disabled] {
+  opacity: 0.4;
+  pointer-events: none;
 }
 
 .field {
@@ -205,21 +286,45 @@ img {
   color: var(--text-3);
 }
 
-/* glass panels */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  font-family: var(--f-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  background: var(--lime);
+  border-radius: 50%;
+  animation: blink 1.8s ease-in-out infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* ------------------------------------------------------------ glass */
 .glass {
   background: var(--glass);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  /* light frost: shapes behind stay crisp-edged, so nothing reads as a gradient */
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
 }
 
-.glass-strong {
-  background: var(--glass-strong);
-}
-
-/* nav */
+/* ------------------------------------------------------------ nav */
 .nav {
   position: sticky;
   top: 0;
@@ -227,36 +332,32 @@ img {
   height: var(--nav-h);
   display: flex;
   align-items: center;
-  gap: 32px;
+  gap: 36px;
   padding: 0 32px;
-  background: rgba(0, 0, 0, 0.72);
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
-  border-bottom: 1px solid transparent;
-}
-
-.nav.scrolled {
-  border-bottom-color: var(--line);
+  background: rgba(0, 0, 0, 0.78);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  border-bottom: 1px solid var(--line);
 }
 
 .nav-links {
   display: flex;
-  gap: 28px;
+  gap: 30px;
   font-size: 15px;
+  font-weight: 500;
 }
 
 .nav-links a {
-  color: var(--text);
-  opacity: 0.86;
+  color: var(--text-2);
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  transition: color 0.15s;
 }
 
 .nav-links a:hover,
 .nav-links a.active {
-  opacity: 1;
-  color: var(--lime);
+  color: var(--white);
 }
 
 .nav-right {
@@ -270,8 +371,8 @@ img {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 220px;
-  height: 36px;
+  width: 230px;
+  height: 38px;
   padding: 0 12px;
   border-radius: var(--radius-sm);
   background: var(--glass-strong);
@@ -287,7 +388,42 @@ img {
   font-size: 14px;
 }
 
-/* tables */
+.kbd {
+  font-family: var(--f-mono);
+  font-size: 11px;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+/* ------------------------------------------------------------ ticker tape */
+.tape {
+  border-bottom: 1px solid var(--line);
+  overflow: hidden;
+  height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+.tape-track {
+  display: flex;
+  gap: 40px;
+  width: max-content;
+  animation: tape 70s linear infinite;
+  padding-left: 40px;
+}
+
+.tape:hover .tape-track {
+  animation-play-state: paused;
+}
+
+@keyframes tape {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* ------------------------------------------------------------ tables */
 .table {
   width: 100%;
   border-collapse: collapse;
@@ -295,15 +431,18 @@ img {
 
 .table th {
   text-align: left;
+  font-family: var(--f-mono);
   font-weight: 400;
-  font-size: 13px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--text-3);
   padding: 0 16px 14px;
   white-space: nowrap;
 }
 
 .table td {
-  padding: 18px 16px;
+  padding: 16px 16px;
   font-size: 15px;
   white-space: nowrap;
 }
@@ -329,7 +468,7 @@ img {
   text-align: right;
 }
 
-/* underline tabs (no pills) */
+/* ------------------------------------------------------------ tabs (underline) */
 .tabs {
   display: flex;
   gap: 28px;
@@ -340,12 +479,12 @@ img {
   position: relative;
   padding: 0 0 14px;
   font-size: 16px;
+  font-weight: 500;
   color: var(--text-2);
 }
 
 .tabs button.on {
   color: var(--text);
-  font-weight: 600;
 }
 
 .tabs button.on::after {
@@ -360,8 +499,9 @@ img {
 
 .filters {
   display: flex;
-  gap: 24px;
-  font-size: 14px;
+  gap: 22px;
+  font-family: var(--f-mono);
+  font-size: 13px;
 }
 
 .filters button {
@@ -378,6 +518,7 @@ img {
   gap: 6px;
   color: var(--text-2);
   font-size: 15px;
+  transition: color 0.15s;
 }
 
 .link-row:hover {
@@ -391,7 +532,109 @@ img {
   margin: 0;
 }
 
-/* footer */
+/* ------------------------------------------------------------ stock certificates */
+.cert {
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  isolation: isolate;
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.45s;
+  box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.9);
+}
+
+.cert::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--grain);
+  opacity: 0.14;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.cert-frame {
+  position: absolute;
+  border: 1px solid currentColor;
+  opacity: 0.32;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.cert-frame::before,
+.cert-frame::after {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border: 1px solid currentColor;
+  background: inherit;
+}
+
+.cert-frame::before {
+  left: -4px;
+  top: -4px;
+}
+
+.cert-frame::after {
+  right: -4px;
+  bottom: -4px;
+}
+
+.outline-text {
+  color: transparent;
+  -webkit-text-stroke: 1.2px currentColor;
+}
+
+/* ------------------------------------------------------------ reveal on scroll */
+.reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition: opacity 0.9s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.reveal.in {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    opacity: 1;
+    transform: none;
+  }
+  .tape-track,
+  .deck-track {
+    animation: none !important;
+  }
+}
+
+/* ------------------------------------------------------------ deck marquee */
+.deck {
+  overflow: hidden;
+}
+
+.deck-track {
+  display: flex;
+  gap: 20px;
+  width: max-content;
+  padding: 24px 0;
+  animation: tape 90s linear infinite;
+}
+
+.deck-track.rev {
+  animation-direction: reverse;
+}
+
+.deck:hover .deck-track {
+  animation-play-state: paused;
+}
+
+.deck .cert:hover {
+  transform: translateY(-10px) rotate(-1.5deg);
+}
+
+/* ------------------------------------------------------------ footer */
 .footer {
   margin-top: 200px;
   padding: 72px 0 48px;
@@ -401,8 +644,12 @@ img {
 
 .footer h4 {
   margin: 0 0 18px;
-  font-size: 16px;
-  font-weight: 600;
+  font-family: var(--f-mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-3);
 }
 
 .footer ul {
@@ -415,22 +662,30 @@ img {
 
 .footer li a {
   color: var(--text-2);
+  transition: color 0.15s;
 }
 
 .footer li a:hover {
   color: var(--text);
 }
 
-/* responsive: desktop first */
+/* ------------------------------------------------------------ responsive: desktop first */
+.show-md {
+  display: none;
+}
+
 @media (max-width: 1100px) {
   .nav-links {
     display: none;
   }
   .h1 {
-    font-size: 54px;
+    font-size: 72px;
   }
   .hide-md {
     display: none !important;
+  }
+  .show-md {
+    display: flex;
   }
 }
 
@@ -446,16 +701,16 @@ img {
     display: none;
   }
   .h1 {
-    font-size: 42px;
+    font-size: 52px;
   }
   .h2 {
-    font-size: 34px;
+    font-size: 38px;
   }
   .h3 {
-    font-size: 26px;
+    font-size: 28px;
   }
   .section {
-    padding-top: 110px;
+    padding-top: 112px;
   }
   .hide-sm {
     display: none !important;

@@ -230,3 +230,37 @@ export const usd = (v: number, digits = 2) =>
 export const pct = (v: number, digits = 2) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(digits)}%`;
 
 export const shares = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 4 });
+
+// ------------------------------------------------------------------ token vs what's inside
+/** A basket token trades on its own. Its market price should track its NAV (the value of the stocks
+ *  inside, per share). DEMO: the market series is simulated around the NAV until the token trades. */
+export function tracking(b: Basket) {
+  const r = seeded(b.id + ":market");
+  let prem = 0;
+  const nav = b.history;
+  const market = nav.map((v) => {
+    prem = prem * 0.55 + (r() - 0.5) * 0.007;
+    return v * (1 + prem);
+  });
+  const diffs = market.map((m, i) => m / nav[i] - 1);
+  const premiumNow = diffs[diffs.length - 1] * 100;
+  const meanAbs = (diffs.reduce((s, d) => s + Math.abs(d), 0) / diffs.length) * 100;
+  const maxAbs = Math.max(...diffs.map(Math.abs)) * 100;
+  return { nav, market, premiumNow, meanAbs, maxAbs, score: Math.max(0, 100 - meanAbs * 10) };
+}
+
+/** DEMO: 30 days of prices for a stock token, ending at today's real Chainlink price. */
+export function stockHistory(t: string): number[] {
+  const s = STOCKS[t];
+  const r = seeded(t + ":hist");
+  const out: number[] = [];
+  let p = 1;
+  for (let i = 0; i < 30; i++) {
+    p *= 1 + (r() - 0.48) * 0.04;
+    out.push(p);
+  }
+  const k = s.price / out[out.length - 1];
+  return out.map((v) => v * k);
+}
+
+export const basketsWith = (t: string) => BASKETS.filter((b) => b.parts.some((p) => p.t === t));
