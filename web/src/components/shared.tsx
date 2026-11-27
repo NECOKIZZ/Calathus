@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ChevronDown, Search, ArrowUpRight, Sun, Moon } from "lucide-react";
+import { ArrowUpRight, Sun, Moon } from "lucide-react";
 import { STOCKS, logoOf, usd, type Basket } from "../data";
 
 // ------------------------------------------------------------------ routing (hash, so a static file works)
@@ -68,12 +68,12 @@ export function Logo() {
 }
 
 // ------------------------------------------------------------------ nav + ticker tape
+// Few links, like a standard product site: creating a basket lives on the hero and on every card.
 const LINKS = [
   { href: "#/markets", label: "Markets", key: "markets" },
   { href: "#/stocks", label: "Stocks", key: "stocks" },
   { href: "#/league", label: "League", key: "league" },
-  { href: "#/create", label: "Create", key: "create" },
-  { href: "#/learn", label: "Learn", key: "learn", menu: true },
+  { href: "#/learn", label: "Docs", key: "learn" },
 ];
 
 /** Light or dark: follows the device until the visitor picks one (remembered on this browser). */
@@ -108,34 +108,31 @@ export function Nav({ route }: { route: string[] }) {
   const [theme, toggle] = useTheme();
   return (
     <header className="nav">
-      <Logo />
-      <nav className="nav-links" aria-label="Main">
-        {LINKS.map((l) => (
-          <a key={l.key} href={l.href} className={route[0] === l.key || (l.key === "stocks" && route[0] === "stock") || (l.key === "markets" && route[0] === "basket") ? "active" : undefined}>
-            {l.label}
-            {l.menu && <ChevronDown size={14} />}
-          </a>
-        ))}
-      </nav>
-      <div className="nav-right">
-        <label className="search">
-          <Search size={15} />
-          <input placeholder="Search" aria-label="Search" />
-          <span className="kbd">/</span>
-        </label>
-        <button className="icon-btn" onClick={toggle} aria-label={theme === "dark" ? "Light mode" : "Dark mode"} title={theme === "dark" ? "Light mode" : "Dark mode"}>
-          {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
-        </button>
-        {route.length === 0 ? (
-          // the landing page sells the product; the wallet belongs to the app
-          <a href="#/markets" className="btn btn-white btn-sm">
-            Launch app
-          </a>
-        ) : (
-          <a href="#/markets" className="btn btn-line btn-sm">
-            Connect wallet
-          </a>
-        )}
+      {/* the bar lines up with the page content, not the edges of the screen */}
+      <div className="nav-in">
+        <Logo />
+        <nav className="nav-links" aria-label="Main">
+          {LINKS.map((l) => (
+            <a key={l.key} href={l.href} className={route[0] === l.key || (l.key === "stocks" && route[0] === "stock") || (l.key === "markets" && route[0] === "basket") ? "active" : undefined}>
+              {l.label}
+            </a>
+          ))}
+        </nav>
+        <div className="nav-right">
+          <button className="icon-btn" onClick={toggle} aria-label={theme === "dark" ? "Light mode" : "Dark mode"} title={theme === "dark" ? "Light mode" : "Dark mode"}>
+            {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+          </button>
+          {route.length === 0 ? (
+            // the landing page sells the product; the wallet belongs to the app
+            <a href="#/markets" className="btn btn-white btn-sm">
+              Launch app
+            </a>
+          ) : (
+            <a href="#/markets" className="btn btn-line btn-sm">
+              Connect wallet
+            </a>
+          )}
+        </div>
       </div>
     </header>
   );
