@@ -22,7 +22,10 @@ interface IBasketFactoryView {
 /// Mints wait while any token is delisted, paused or refuses the transfer.
 ///
 /// Holdings are tracked here (`held`), not read from balances, so tokens sent straight to the vault
-/// change nothing.
+/// change nothing. The other way round is handled too: some issuers can take tokens out of any address
+/// (Robinhood Stock Tokens have `adminBurn`). If the vault ever holds less than it thinks, `held` is cut
+/// to what's really there before any mint or redemption, so every holder shares the loss pro rata
+/// and redemptions keep working.
 contract BasketVault is ERC20, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
@@ -53,6 +56,7 @@ contract BasketVault is ERC20, ReentrancyGuard {
     event Redeemed(address indexed by, address indexed receiver, uint256 shares, uint256[] amounts);
     event SetAside(address indexed receiver, address indexed token, uint256 amount);
     event OwedClaimed(address indexed receiver, address indexed token, address to, uint256 amount);
+    event Shortfall(address indexed token, uint256 recorded, uint256 actual);
 
     error NotFactory();
     error AlreadySeeded();
@@ -129,6 +133,7 @@ contract BasketVault is ERC20, ReentrancyGuard {
         if (shares == 0) revert ZeroShares();
         uint256 n = _tokens.length;
         if (maxAmounts.length != n) revert LengthMismatch();
+        _syncAll();
         amounts = previewMint(shares);
         for (uint256 i; i < n; ++i) {
             address t = _tokens[i];
@@ -157,6 +162,7 @@ contract BasketVault is ERC20, ReentrancyGuard {
         if (shares == 0) revert ZeroShares();
         uint256 n = _tokens.length;
         if (minAmounts.length != n) revert LengthMismatch();
+        _syncAll();
         amounts = previewRedeem(shares);
         for (uint256 i; i < n; ++i) {
             if (amounts[i] < minAmounts[i]) revert TooLittle(i, amounts[i], minAmounts[i]);
@@ -184,6 +190,26 @@ contract BasketVault is ERC20, ReentrancyGuard {
         owedTotal[token] -= amount;
         IERC20(token).safeTransfer(to, amount);
         emit OwedClaimed(msg.sender, token, to, amount);
+    }
+
+    /// @notice Anyone can record a shortfall (tokens taken out of the vault by the issuer).
+    function sync() external nonReentrant {
+        _syncAll();
+    }
+
+    /// Cuts `held` down to what the vault really has (never up: donations are ignored).
+    function _syncAll() private {
+        uint256 n = _tokens.length;
+        for (uint256 i; i < n; ++i) {
+            address t = _tokens[i];
+            uint256 bal = IERC20(t).balanceOf(address(this));
+            uint256 reserved = owedTotal[t];
+            uint256 room = bal > reserved ? bal - reserved : 0;
+            if (room < held[t]) {
+                emit Shortfall(t, held[t], room);
+                held[t] = room;
+            }
+        }
     }
 
     // ------------------------------------------------------------------ views

@@ -8,8 +8,13 @@ export default defineConfig({
   paths: { tests: { solidity: "test" } },
   test: {
     solidity: {
-      // fork tests (test/fork/) only run with BSC_FORK=true
-      forking: { rpcEndpoints: { bsc: "https://bsc-dataseed.bnbchain.org" } },
+      // fork tests (test/fork/) only run with FORK=true
+      forking: {
+        rpcEndpoints: {
+          bsc: "https://bsc-dataseed.bnbchain.org",
+          robinhood: "https://rpc.mainnet.chain.robinhood.com",
+        },
+      },
     },
   },
 });

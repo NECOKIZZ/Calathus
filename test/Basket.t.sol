@@ -475,6 +475,38 @@ contract BasketTest is Test {
         for (uint256 i; i < 4; ++i) assertEq(before[i], afterDonation[i]);
     }
 
+    function test_issuer_burn_from_the_vault_is_shared_by_all_holders() public {
+        BasketVault v = create(aiKings(100e18));
+        approveAll(v, tolu);
+        uint256 supply = v.totalSupply();
+        vm.prank(tolu);
+        v.mint(supply, tolu, maxes(4)); // Tolu now holds about half
+        uint256 iN = indexOf(v, address(nvda));
+        uint256 before = v.held(address(nvda));
+        nvda.adminBurn(address(v), before / 10); // the issuer takes 10% of the vault's NVDA
+        uint256 kShares = v.balanceOf(kemi);
+        uint256[] memory kemiOut = v.previewRedeem(kShares);
+        vm.prank(kemi);
+        uint256[] memory got = v.redeem(kShares, kemi, zeros(4));
+        assertLt(got[iN], kemiOut[iN], "the loss is shared");
+        assertApproxEqRel(got[iN], kemiOut[iN] * 9 / 10, 1e14, "Kemi loses 10% of her NVDA, not more");
+        uint256 tShares = v.balanceOf(tolu);
+        vm.prank(tolu);
+        uint256[] memory tGot = v.redeem(tShares, tolu, zeros(4));
+        assertGt(tGot[iN], 0, "Tolu can still redeem");
+        assertEq(v.owed(tolu, address(nvda)), 0, "nothing stuck");
+        assertGe(nvda.balanceOf(address(v)), v.held(address(nvda)), "solvent again");
+    }
+
+    function test_sync_never_counts_donations() public {
+        BasketVault v = create(aiKings(100e18));
+        uint256 h = v.held(address(nvda));
+        vm.prank(ada);
+        nvda.transfer(address(v), 5e18);
+        v.sync();
+        assertEq(v.held(address(nvda)), h);
+    }
+
     function test_only_factory_seeds_once() public {
         BasketVault v = create(aiKings(100e18));
         vm.expectRevert(BasketVault.NotFactory.selector);

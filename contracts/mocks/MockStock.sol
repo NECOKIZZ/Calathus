@@ -22,6 +22,11 @@ contract MockStock is ERC20 {
         _mint(to, amount);
     }
 
+    /// like Robinhood Stock Tokens' adminBurn: the issuer takes tokens out of any address
+    function adminBurn(address from, uint256 amount) external {
+        _burn(from, amount);
+    }
+
     function setPaused(bool p) external {
         paused = p;
     }

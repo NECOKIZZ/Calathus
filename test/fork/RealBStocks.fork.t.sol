@@ -39,7 +39,7 @@ interface ICompliance is IRoles {
 }
 
 /// The basket on REAL bStocks, on a fork of BNB Chain mainnet. Run with:
-///   BSC_FORK=true npx hardhat test solidity test/fork
+///   FORK=true npx hardhat test solidity test/fork
 contract RealBStocksForkTest is Test {
     address constant NVDAB = 0x02Fca66C1D1aFB4E2A7884261eB00F63598a7436;
     address constant MSFTB = 0x80106cb3EAD06659A5ad19DF39D9b4733863B9b0;
@@ -56,7 +56,7 @@ contract RealBStocksForkTest is Test {
     address[] toks;
 
     function setUp() public {
-        if (!vm.envOr("BSC_FORK", false)) return;
+        if (!vm.envOr("FORK", false)) return;
         vm.createSelectFork("bsc");
         forked = true;
         prices = new MockPriceAdapter();

@@ -16,7 +16,7 @@
 | **Leverage pools** | Hearth (hedged) + Ember (bold) | **Hearth only.** Ember moves to the roadmap (§7) with its guardrails |
 | **Hearth's money per $1 of 2x** | $2: the hedge plus the same again in locked cash | **$1: the hedge only**, all in basket shares (§5.3) |
 | **The game** | None | **The Funding League**: stakers pay a small daily funding fee; each week it goes to the people who held the best baskets (§4) |
-| **Chain** | Elysium / HyperEVM | **BNB Chain** (§2.1) |
+| **Chain** | Elysium / HyperEVM | **Robinhood Chain, Base and Elysium** (§2.1) |
 
 **Build order:** baskets (§3) → the League (§4) → leverage (§5). Each layer only launches once the one below it is proven. Leverage needs an on-chain price we haven't verified yet (§9), so it comes last.
 
@@ -44,23 +44,19 @@
 
 ## 2. Foundations
 
-### 2.1 Chain and stock tokens
+### 2.1 Chains and stock tokens
 
-**BNB Chain**, using the work already tested in `NECOKIZZ/ETF` (Median Markets):
-- **bStocks** (~46–60 tokens):
-  - simple ERC-20 tokens that trade 24/7 and have no share ratio;
-  - they move into and out of a brand-new contract with no allowlist (tested on a mainnet fork).
-- **Ondo** tokens:
-  - they have market sessions;
-  - token price = share price × `tokenToShareRatio`, and the ratio grows with reinvested dividends, so dividends are built in.
-- **xStocks:** when they appear in the API (they don't yet).
-- **Swaps:** quotes and swaps through the Binance Web3 trading API, with a referral fee for creators (checked on a real $5 buy: the 1% fee came off exactly). Liquidity mostly sits in BNB pools on PancakeSwap. Price impact at $5–10 was 0.003%; larger sizes are unmeasured (§9).
-- **Gas:** fractions of a cent.
+**Three target chains: Robinhood Chain, Base and Elysium.** The contracts are the same on all three; only the token allowlist, the price feeds and the dollar token change. Full details and live lists are in [`CHAINS.md`](CHAINS.md) and `markets/*.json` (`node scripts/markets.mjs all`).
 
-**Why not the Base / B20 / Chainlink version** (from the Gemini draft):
-- We haven't verified B20 tokens or Chainlink total-return feeds on Base.
-- BNB Chain is where we've actually moved real stock tokens through contracts.
-- Base or Robinhood Chain can come later if their feeds and liquidity check out.
+| | Robinhood Chain | Base | Elysium |
+|---|---|---|---|
+| Stock tokens | 205 Robinhood Stock Tokens | 435 Coinbase B20 tokens | Hyperliquid spot (wrapped xStocks, EQX, SpaceX) |
+| Usable in a basket today (fresh on-chain price) | **35** (Chainlink) | **13** (Chainlink) | 0: waits for Hyperliquid's precompiles |
+| Our contracts tested there | Mainnet fork, real tokens and feeds | Read-only mainnet probe (B20 tokens are precompiles a fork can't run) | Not yet |
+
+**Launch order:** Robinhood first (most stocks with prices, plus funds like SPY and QQQ), then Base, then Elysium once its precompiles are live and the backing of Hyperliquid's stock tokens is confirmed.
+
+BNB Chain (bStocks) was the first test bed and stays in the tests (`test/fork/RealBStocks.fork.t.sol`), but it isn't a target.
 
 ### 2.2 Which tokens a basket may hold
 
@@ -441,7 +437,7 @@ Steady protects in crashes and costs Alice on dip-and-recover. Offer both, and l
 
 ## 9. Must check before building (open questions)
 
-1. **An on-chain price for bStocks and Ondo tokens on BNB Chain:** Chainlink, the issuer's own oracle, or a DEX average? This blocks the Rebalancer, League v2 and leverage, but not Rider baskets or League v1.
+1. **An on-chain price:** ✅ answered for Robinhood (35 tokens) and Base (13 tokens): Chainlink tokenized-equity feeds, total return, 24/5. `ChainlinkPriceAdapter` reads them and is tested on both chains' real feeds. **Still open for Elysium:** a price from Hyperliquid's precompile that isn't just the spot order book.
 2. **bStock dividends:** ✅ mostly answered (§3.5): through `uiMultiplier`, with raw balances fixed. Still to confirm with the issuer: that the multiplier is the *reinvested* dividend, and how splits are scheduled.
 3. **Issuer controls:** ✅ answered for bStocks by reading the deployed contracts and testing on a fork.
    - **Upgradeable:** bStocks are beacon proxies, so the issuer can change their code.
@@ -466,7 +462,7 @@ Steady protects in crashes and costs Alice on dip-and-recover. Offer both, and l
 
 | Step | What | Done when |
 |---|---|---|
-| 1 | `BasketFactory` + `BasketVault` (Rider) + in-kind mint/redeem | Fuzz-tested; a real 3-stock basket made from bStocks on a BNB Chain fork |
+| 1 | `BasketFactory` + `BasketVault` (Rider) + in-kind mint/redeem + `ChainlinkPriceAdapter` | ✅ Fuzz-tested; real baskets on Robinhood (fork), Base (mainnet probe) and BNB Chain (fork) |
 | 2 | `ZapRouter` | A real $10 zap in and out on mainnet with a creator fee |
 | 3 | `FundingLeague` + engine (keeper settlement) | A live round with ≥ 4 baskets settles, verifies and pays |
 | 4 | Price check (§9.1), then Rebalancer | Rebalance on a fork within the 0.5% check |
