@@ -172,7 +172,6 @@ export function StockCert({ t, size = "md", weight, style, onClick }: { t: strin
         <div className="scard-top">
           <span className="scard-kind" style={{ fontSize: size === "lg" ? 9.5 : 8 }}>
             <Mark size={size === "lg" ? 18 : size === "md" ? 14 : 12} />
-            {size !== "sm" && (s.kind === "etf" ? "FUND" : "STOCK")}
             {weight !== undefined && size !== "sm" && <span className="scard-w">{weight}%</span>}
           </span>
           <span className="scard-badge" style={{ width: d.badge, height: d.badge }}>

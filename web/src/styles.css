@@ -579,11 +579,13 @@ img {
   object-fit: cover;
 }
 
+/* Archivo Black is a static font: each letter is one clean shape, so the outline copy
+   traces only the letter's edge (a variable font's overlapping parts show through). */
 .scard-tk {
-  font-family: var(--f-text);
-  font-weight: 900;
+  font-family: "Archivo Black", var(--f-text);
+  font-weight: 400;
   line-height: 0.86;
-  letter-spacing: -0.05em;
+  letter-spacing: -0.04em;
   white-space: nowrap;
 }
 
