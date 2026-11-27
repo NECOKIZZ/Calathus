@@ -232,6 +232,9 @@ const HL_ISSUERS = {
   "0xf036a5261406a394bd63eb4df49c464634a66155": "Unit (xStock bridged by Unit)",
   "0x9a93d976277bfda0b69b1625358cb257f4908106": "plain tickers: junk, never list",
 };
+// Basket buys lift asks, redemptions hit bids. Buys need the deeper side; $5k of bids carries small baskets.
+const MIN_ASK_DEPTH = 10_000;
+const MIN_BID_DEPTH = 5_000;
 // Companies that are still private: tokens on them have no reliable price. Never listed.
 const PRE_IPO = new Set(["ANT", "ANTH", "ANTHROPIC"]);
 /** The stock a Hyperliquid token stands for: NVDAX, EQNVDA, USPYX -> NVDA, NVDA, SPY; EQGOOG -> GOOGL. */
@@ -248,8 +251,10 @@ async function hyperliquid() {
   const post = (body) => getJson(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const [meta, ctxs] = await post({ type: "spotMetaAndAssetCtxs" });
   const tokens = new Map(meta.tokens.map((t) => [t.index, t]));
+  // the stats array is not in universe order: match each pair to its stats by name
+  const ctxOf = new Map(ctxs.map((c) => [c.coin, c]));
   const pairs = meta.universe
-    .map((u, i) => ({ u, c: ctxs[i], base: tokens.get(u.tokens[0]), quote: tokens.get(u.tokens[1]) }))
+    .map((u) => ({ u, c: ctxOf.get(u.name) ?? {}, base: tokens.get(u.tokens[0]), quote: tokens.get(u.tokens[1]) }))
     .filter(({ base }) => {
       const bare = base.name.toUpperCase().replace(/^(EQ|U)/, "").replace(/X$/, "");
       // by full name ("Wrapped NVIDIA xStock", "EQX Tokenized NVDA") as well as by ticker
@@ -293,25 +298,35 @@ async function hyperliquid() {
       depthWithin2PctUsd: { bid: depthBid2, ask: depthAsk2 },
       // solid enough to hold in a basket: a tight market with real depth on both sides
       solid:
-        spreadPct !== null && spreadPct < 1 && depthBid2 >= 10_000 && depthAsk2 >= 10_000 &&
+        spreadPct !== null && spreadPct < 1 && depthAsk2 >= MIN_ASK_DEPTH && depthBid2 >= MIN_BID_DEPTH &&
         !PRE_IPO.has(underlyingOf(base.name, base.fullName)) &&
         (details.deployer ?? "").toLowerCase() !== "0x9a93d976277bfda0b69b1625358cb257f4908106",
     };
   });
   // liquidity on a book: the thinner side of the depth within 2% of the mid
   const depth = (r) => Math.min(r.depthWithin2PctUsd.bid, r.depthWithin2PctUsd.ask);
-  const listed = listTop(rows, depth, (r) => r.solid);
+  // one token per stock: where a stock has several solid tokens, only the deepest is used
+  const best = new Map();
+  for (const r of rows.filter((r) => r.solid)) {
+    const b = best.get(r.underlying);
+    if (!b || depth(r) > depth(b)) best.set(r.underlying, r);
+  }
+  for (const r of rows) {
+    r.primary = r.solid && best.get(r.underlying) === r;
+    if (r.solid && !r.primary) r.supersededBy = best.get(r.underlying).token;
+  }
+  const listed = listTop(rows, depth, (r) => r.primary);
   rows.sort((a, b) => depth(b) - depth(a));
   const ok = rows.filter((r) => r.solid);
   save("hyperliquid-spot", {
     chain: "Hyperliquid spot (stock liquidity for Elysium)",
     generatedAt: new Date().toISOString(),
-    rule: "solid = spread < 1% and at least $10,000 of bids and of asks within 2% of the mid; never pre-IPO companies or the junk plain-ticker issuer",
-    liquidity: `listed = the top ${MAX_LISTED} solid pairs by the thinner side of the 2% depth`,
-    counts: { stockLikePairs: rows.length, solid: ok.length, listed: listed.length },
+    rule: `solid = spread < 1%, at least $${MIN_ASK_DEPTH} of asks (to buy into) and $${MIN_BID_DEPTH} of bids (to sell into) within 2% of the mid; never pre-IPO companies or the junk plain-ticker issuer. primary = the deepest solid token of each stock`,
+    liquidity: `listed = the top ${MAX_LISTED} primary pairs by the thinner side of the 2% depth`,
+    counts: { stockLikePairs: rows.length, solid: ok.length, stocks: best.size, listed: listed.length },
     pairs: rows,
   });
-  console.log(`Hyperliquid spot: ${rows.length} stock-like pairs, ${ok.length} solid${ok.length ? ": " + ok.map((r) => r.token).join(", ") : ""}`);
+  console.log(`Hyperliquid spot: ${rows.length} stock-like pairs, ${ok.length} solid, ${listed.length} listed: ${listed.map((r) => `${r.token}(${r.underlying})`).join(", ")}`);
 }
 
 
@@ -336,7 +351,7 @@ const strOf = (hex) => {
 
 async function elysium() {
   const hl = JSON.parse(readFileSync(new URL("hyperliquid-spot.json", OUT), "utf8"));
-  const solid = hl.pairs.filter((p) => p.solid && p.hyperEvm);
+  const solid = hl.pairs.filter((p) => p.listed && p.hyperEvm);
   const rows = await pool(solid, 3, async (p) => {
     const t = p.hyperEvm;
     const [rep, gateway, sym, dec, evmSupply] = await Promise.all([
@@ -353,7 +368,11 @@ async function elysium() {
     const units = (x) => (x === null || dec === null ? null : Number(x) / 10 ** dec);
     return {
       token: p.token,
+      underlying: p.underlying,
+      issuerName: p.issuer,
       issuer: p.deployer,
+      spotIndex: p.spotIndex,
+      szDecimals: p.szDecimals,
       hyperEvm: t,
       hyperEvmSymbol: sym,
       decimals: dec,
@@ -375,10 +394,10 @@ async function elysium() {
     priceSource: "none yet: the HyperCore market-data precompile ships in an ArbOS upgrade about four weeks after mainnet (Nov 9)",
     dollar: { symbol: "USDC", token: "0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65", decimals: 6 },
     routers: { hyperEvm: HYPEREVM_ROUTER, elysium: "0x61EbbC3A29f1970aF2Ce862bA9c5364832E14d17" },
-    counts: { solidOnHyperliquid: rows.length, bridgedToElysium: live.length },
+    counts: { listedOnHyperliquid: rows.length, bridgedToElysium: live.length },
     tokens: rows,
   });
-  console.log(`Elysium: ${rows.length} solid Hyperliquid stocks mapped, ${live.length} already bridged${live.length ? ": " + live.map((r) => r.token).join(", ") : ""}`);
+  console.log(`Elysium: ${rows.length} listed Hyperliquid stocks mapped, ${live.length} already bridged${live.length ? ": " + live.map((r) => r.token).join(", ") : ""}`);
 }
 
 const which = process.argv[2] ?? "all";

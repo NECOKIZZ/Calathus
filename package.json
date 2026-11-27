@@ -9,10 +9,14 @@
     "test:fork": "FORK=true hardhat test solidity test/fork/RobinhoodStocks.fork.t.sol test/fork/RealBStocks.fork.t.sol",
     "probe:base": "hardhat build && node scripts/base-probe.mjs",
     "markets": "node scripts/markets.mjs all",
-    "probe:hyperevm": "hardhat build && node scripts/hyperevm-probe.mjs"
+    "probe:hyperevm": "hardhat build && node scripts/hyperevm-probe.mjs",
+    "elysium:rehearse": "hardhat build && node scripts/deploy-elysium.mjs --rehearse && node scripts/elysium-keeper.mjs --rehearse --once && node scripts/rehearse-elysium-basket.mjs",
+    "elysium:deploy": "hardhat build && node scripts/deploy-elysium.mjs",
+    "elysium:keeper": "node scripts/elysium-keeper.mjs"
   },
   "devDependencies": {
     "@openzeppelin/contracts": "^5.6.1",
-    "hardhat": "^3.22.0"
+    "hardhat": "^3.22.0",
+    "viem": "^2.58.8"
   }
 }

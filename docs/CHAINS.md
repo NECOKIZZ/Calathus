@@ -79,18 +79,30 @@ An ArbOS network upgrade adds the two pieces that matter to us. Kinetiq has **no
 
 HyperCore spot token → its linked HyperEVM ERC-20 → the canonical bridge's 1:1 representation on Elysium. Bridging is permissionless, and the Elysium address is deterministic (`calculateL2TokenAddress` on the HyperEVM router `0x5D24…68c0`). Withdrawing back to HyperEVM takes the ~24-hour challenge period.
 
-`node scripts/markets.mjs elysium` maps every solid Hyperliquid stock to its Elysium address and checks Elysium for it (`markets/elysium.json`). On 27 Nov, **12 of the 13 are already bridged** (SPCXD isn't):
+### Which stocks: the Elysium list (27 Nov)
 
-| Token | Issuer | On Elysium | Locked on HyperEVM |
-|---|---|---|---|
-| wNVDAx | xStocks | 265.69 | 275.29 |
-| EQNVDA | EQX | 197.37 | 222.37 |
-| EQSPCX | EQX | 152.93 | 152.93 |
-| wQQQx | xStocks | 37.41 | 37.54 |
-| wSPYx | xStocks | 33.66 | 34.78 |
-| EQANT, EQMU, wMUx, wSKHYx, EQGOOG, EQMETA | | small | |
+A Hyperliquid stock is **solid** if its spot book has a spread under 1%, at least **$10,000 of asks** (what basket buys lift) and **$5,000 of bids** (what redemptions sell into) within 2% of the mid. Pre-IPO companies and the junk issuer are never listed. Where a stock has several solid tokens, only the deepest is used (**one token per stock**). `node scripts/markets.mjs hyperliquid` writes `markets/hyperliquid-spot.json`; `node scripts/markets.mjs elysium` maps the listed tokens to Elysium (`markets/elysium.json`).
 
-More is locked than exists on Elysium where withdrawals are waiting out the challenge period; the bridge never lets Elysium hold more than is locked.
+17 tokens are solid; one per stock leaves **12 stocks**, 11 already bridged to Elysium:
+
+| # | Token | Stock | Issuer | Spot index | On Elysium |
+|---|---|---|---|---|---|
+| 1 | SPCXD | SpaceX | unverified | 465 | not bridged yet |
+| 2 | wMUx | Micron | xStocks | 706 | yes |
+| 3 | wQQQx | QQQ (fund) | xStocks | 704 | yes |
+| 4 | wSPYx | SPY (fund) | xStocks | 703 | yes |
+| 5 | wNVDAx | NVIDIA | xStocks | 702 | yes |
+| 6 | wSKHYx | SK hynix | xStocks | 705 | yes |
+| 7 | EQMETA | Meta | EQX | 1159 | yes |
+| 8 | EQGOOG | Alphabet | EQX | 1158 | yes |
+| 9 | EQTSLA | Tesla | EQX | 1156 | yes |
+| 10 | EQAAPL | Apple | EQX | 1157 | yes |
+| 11 | EQAMZN | Amazon | EQX | 1161 | yes |
+| 12 | EQMSFT | Microsoft | EQX | 1160 | yes |
+
+Solid but superseded by a deeper token of the same stock: EQMU, EQNVDA, EQSPCX, EQSPY, EQQQQ. The EQX large caps carry about $28k of asks and $9.5–10k of bids (one market maker quoting a fixed size), which is why the bid bar is $5k. Empty books, not listed: xStocks' TSLAx, AAPLx, CRCLx, SNDKx, SPCXx and Unit's USPYx. Bridged xStocks keep 18 decimals on Elysium; EQ tokens keep 8.
+
+The bridge never lets Elysium hold more than is locked on HyperEVM; more is locked where withdrawals are waiting out the challenge period.
 
 ### Who backs them
 
@@ -103,18 +115,34 @@ More is locked than exists on Elysium where withdrawals are waiting out the chal
 The factory needs a price only to check a new basket's $10 seed. The adapter reads HyperCore through `IHyperCoreReader`, an interface of our own, so moving from HyperEVM's precompiles to Elysium's is one `setReader` call. A price is usable only if:
 
 1. every read is fresh (HyperCore time within `maxAge`);
-2. the book is tight and two-sided (spread within `maxSpreadBps`, capped at 5%);
+2. the book is tight and two-sided (spread within `maxSpreadBps`, capped at 5%), and the price sits at the book (within `maxSpreadBps` of the mid);
 3. where the stock has an independent reference (the oracle price of its stock perp, e.g. `xyz:NVDA`), spot is within `maxDeviationBps` of it (capped at 10%).
 
 `HyperEvmL1Reader` implements the interface on HyperEVM's L1Read precompiles, live today. HyperEVM's `oraclePx` doesn't serve builder-deployed perps, so check 3 waits for Elysium's precompile. Stock perps exist for NVDA, MU, GOOGL, META, SPCX, SKHY and ANT (on `xyz`, and some on Kinetiq's own `km` and `mkts` dexes); SPY and QQQ have none, so they rely on checks 1 and 2.
 
 **Tested:** `test/HyperCorePriceAdapter.t.sol` (10 tests, including a basket created on HyperCore prices). `npm run probe:hyperevm` runs our real reader, adapter and factory on HyperEVM mainnet in one read-only call, hosted at the Elysium gateway that holds real bridged xStocks. It prices wNVDAx, wSPYx and wQQQx live (spreads 0.02–0.05%) and creates, mints and redeems a real basket. **PASS** (27 Nov).
 
+### Before the precompile: `PushedHyperCoreReader`
+
+Elysium has no HyperCore market data until Kinetiq's upgrade, so nobody could create a basket. Until then a keeper (`scripts/elysium-keeper.mjs`) reads each listed market's price and best bid/ask from Hyperliquid's API every minute and posts them to `PushedHyperCoreReader`; the adapter applies its usual checks to them (`maxAge` 300 s, spread 1%, no perp reference). At the upgrade the adapter's owner calls `setReader` with the precompile reader and the keeper stops.
+
+Trusting the keeper is bounded: prices are read **only when a basket is created**, to check the $10 seed and its weights. Minting and redeeming never read prices, so a bad or missing snapshot can let a mis-weighted basket be created or block creation, but it can never move or trap anyone's tokens.
+
+### Launch
+
+1. Rehearse on a local fork of Elysium mainnet: `npx hardhat node --fork https://rpc.elysium.kinetiq.xyz`, then `npm run elysium:rehearse`. It deploys, runs one keeper push, gives itself real bridged tokens (by impersonating the bridge gateway), creates a four-stock basket (NVDA 30, SPY 30, QQQ 20, TSLA 20) with a $100 seed at live prices, then mints and redeems. **PASS** (27 Nov).
+2. Mainnet: `DEPLOYER_KEY=0x… KEEPER=0x… OWNER=0x… npm run elysium:deploy` (about 25 transactions, HYPE for gas). It writes `deployments/elysium.json`; re-running only reconfigures markets (e.g. once SPCXD is bridged).
+3. Run the keeper: `KEEPER_KEY=0x… npm run elysium:keeper`, a small HYPE balance for gas.
+4. Seed the house baskets in-kind with bridged tokens.
+
 ### Still to do for Elysium
 
-- **The Elysium reader:** a few lines, once Kinetiq publishes the precompile's ABI.
-- **Buying with USDC (the Elysium zap):** through ElysiumCoreWriter. It can't be atomic, so it needs an escrow-and-callback design: hold the USDC, emit the orders, mint the basket when the fills come back, refund on failure.
-- **Deploy:** factory, adapter and the 13 markets on Elysium mainnet. It needs a funded deployer key, which is the owner's call.
+- **The Elysium reader:** a few lines, once Kinetiq publishes the precompile's ABI; then `setReader` and turn on the perp reference for stocks that have one.
+- **Buying with USDC through ElysiumCoreWriter: the open problem (documented, not built).** Kinetiq's docs say orders execute "on the user's **own HyperCore account**", through an agent that "can place and cancel orders but can never withdraw or transfer funds". So a CoreWriter buy leaves the stocks in the **user's** Hyperliquid account, not in a basket. To become basket shares they still have to move HyperCore → HyperEVM → Elysium, and only the user's own key can send them out of HyperCore. Getting out is slower: redeeming gives Elysium tokens, and selling them on Hyperliquid means bridging back through the ~24-hour challenge period. The options to weigh:
+  1. **Guided buy:** CoreWriter buys the weights on the user's account, the app has the user sign the transfer to Elysium, and the basket mints in-kind when the tokens land. Non-custodial, a few minutes, two signatures.
+  2. **Basket as a portfolio on HyperCore:** no token. The app keeps the user's own account at the basket's weights with CoreWriter orders. Instant, but nothing to transfer, compose or put in the League.
+  3. **Ask Kinetiq** whether a contract-bound account can send spot tokens to Elysium, which would make a one-transaction zap possible.
+- **Exit liquidity on Elysium:** an Elysium DEX pool for the listed tokens would let holders sell without waiting a day to bridge back.
 
 ---
 
@@ -125,7 +153,7 @@ The factory needs a price only to check a new basket's $10 seed. The adapter rea
 - **At most 20 stocks per chain: the 20 most liquid.** `scripts/markets.mjs` ranks the basketable stocks and marks the top 20 `listed: true`; only those get a price feed set at deploy, so only those can go in a basket.
   - Robinhood Chain and Base: total DEX pool liquidity in USD, from DexScreener. A stock with no pool liquidity isn't listed.
   - Elysium (Hyperliquid spot): the thinner side of the order book within 2% of the mid, among solid pairs.
-  - At the last scan Robinhood Chain had 35 basketable and listed 20 (Apple ranked 24th, so it's out); Base and Hyperliquid have 13 each, so all of theirs are listed.
+  - At the last scan Robinhood Chain had 35 basketable and listed 20 (Apple ranked 24th, so it's out); Base has 13, so all are listed; Hyperliquid has 12 stocks after one token per stock.
 - **Never list:**
   - leveraged or inverse funds;
   - pre-IPO tokens without a reliable price;

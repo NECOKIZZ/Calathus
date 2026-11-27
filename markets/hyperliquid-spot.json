@@ -1,12 +1,13 @@
 {
  "chain": "Hyperliquid spot (stock liquidity for Elysium)",
- "generatedAt": "2026-11-27T18:51:33.982Z",
- "rule": "solid = spread < 1% and at least $10,000 of bids and of asks within 2% of the mid; never pre-IPO companies or the junk plain-ticker issuer",
- "liquidity": "listed = the top 20 solid pairs by the thinner side of the 2% depth",
+ "generatedAt": "2026-11-27T20:44:50.568Z",
+ "rule": "solid = spread < 1%, at least $10000 of asks (to buy into) and $5000 of bids (to sell into) within 2% of the mid; never pre-IPO companies or the junk plain-ticker issuer. primary = the deepest solid token of each stock",
+ "liquidity": "listed = the top 20 primary pairs by the thinner side of the 2% depth",
  "counts": {
   "stockLikePairs": 41,
-  "solid": 10,
-  "listed": 10
+  "solid": 17,
+  "stocks": 12,
+  "listed": 12
  },
  "pairs": [
   {
@@ -22,15 +23,16 @@
    "preIpo": false,
    "spotIndex": 465,
    "szDecimals": 2,
-   "dayVolumeUsd": 2110,
-   "bestBid": 132.37,
-   "bestAsk": 132.5,
-   "spreadPct": 0.1,
+   "dayVolumeUsd": 55979,
+   "bestBid": 132.51,
+   "bestAsk": 132.68,
+   "spreadPct": 0.13,
    "depthWithin2PctUsd": {
-    "bid": 531228,
-    "ask": 531751
+    "bid": 531226,
+    "ask": 281354
    },
    "solid": true,
+   "primary": true,
    "liquidityRank": 1,
    "listed": true
   },
@@ -47,15 +49,16 @@
    "preIpo": false,
    "spotIndex": 706,
    "szDecimals": 2,
-   "dayVolumeUsd": 0,
-   "bestBid": 644.45,
-   "bestAsk": 644.81,
-   "spreadPct": 0.06,
+   "dayVolumeUsd": 33079,
+   "bestBid": 645.13,
+   "bestAsk": 645.48,
+   "spreadPct": 0.05,
    "depthWithin2PctUsd": {
-    "bid": 141528,
-    "ask": 143004
+    "bid": 161667,
+    "ask": 163290
    },
    "solid": true,
+   "primary": true,
    "liquidityRank": 2,
    "listed": true
   },
@@ -72,15 +75,16 @@
    "preIpo": false,
    "spotIndex": 704,
    "szDecimals": 2,
-   "dayVolumeUsd": 0,
-   "bestBid": 651.94,
-   "bestAsk": 652.11,
+   "dayVolumeUsd": 15540,
+   "bestBid": 653.19,
+   "bestAsk": 653.36,
    "spreadPct": 0.03,
    "depthWithin2PctUsd": {
-    "bid": 259508,
-    "ask": 139924
+    "bid": 259812,
+    "ask": 139945
    },
    "solid": true,
+   "primary": true,
    "liquidityRank": 3,
    "listed": true
   },
@@ -97,15 +101,16 @@
    "preIpo": false,
    "spotIndex": 703,
    "szDecimals": 2,
-   "dayVolumeUsd": 0,
-   "bestBid": 733.61,
-   "bestAsk": 733.8,
-   "spreadPct": 0.03,
+   "dayVolumeUsd": 74890,
+   "bestBid": 735.89,
+   "bestAsk": 736.51,
+   "spreadPct": 0.08,
    "depthWithin2PctUsd": {
-    "bid": 204196,
-    "ask": 131252
+    "bid": 194454,
+    "ask": 131235
    },
    "solid": true,
+   "primary": true,
    "liquidityRank": 4,
    "listed": true
   },
@@ -122,16 +127,43 @@
    "preIpo": false,
    "spotIndex": 702,
    "szDecimals": 2,
-   "dayVolumeUsd": 0,
-   "bestBid": 150.08,
-   "bestAsk": 150.16,
-   "spreadPct": 0.05,
+   "dayVolumeUsd": 571537,
+   "bestBid": 150.39,
+   "bestAsk": 150.48,
+   "spreadPct": 0.06,
    "depthWithin2PctUsd": {
-    "bid": 183489,
-    "ask": 130650
+    "bid": 183601,
+    "ask": 130644
    },
    "solid": true,
+   "primary": true,
    "liquidityRank": 5,
+   "listed": true
+  },
+  {
+   "pair": "@705",
+   "token": "SKHYX",
+   "quote": "USDC",
+   "fullName": "Wrapped SK hynix xStock",
+   "deployer": "0xe2810af447c12c787ce02e60587c248529344b8a",
+   "circulatingSupply": "92233720368.2972869873",
+   "hyperEvm": "0x6215a58ed045d71f2561aaabe54f4c885c522998",
+   "underlying": "SKHY",
+   "issuer": "xStocks (Payward), wrapped",
+   "preIpo": false,
+   "spotIndex": 705,
+   "szDecimals": 2,
+   "dayVolumeUsd": 35335,
+   "bestBid": 118.32,
+   "bestAsk": 118.59,
+   "spreadPct": 0.23,
+   "depthWithin2PctUsd": {
+    "bid": 90798,
+    "ask": 90813
+   },
+   "solid": true,
+   "primary": true,
+   "liquidityRank": 6,
    "listed": true
   },
   {
@@ -147,41 +179,17 @@
    "preIpo": true,
    "spotIndex": 1192,
    "szDecimals": 2,
-   "dayVolumeUsd": 6065,
-   "bestBid": 91.077,
-   "bestAsk": 91.247,
-   "spreadPct": 0.19,
+   "dayVolumeUsd": 3511,
+   "bestBid": 91.576,
+   "bestAsk": 91.745,
+   "spreadPct": 0.18,
    "depthWithin2PctUsd": {
-    "bid": 110808,
-    "ask": 91314
+    "bid": 90794,
+    "ask": 91290
    },
    "solid": false,
+   "primary": false,
    "listed": false
-  },
-  {
-   "pair": "@705",
-   "token": "SKHYX",
-   "quote": "USDC",
-   "fullName": "Wrapped SK hynix xStock",
-   "deployer": "0xe2810af447c12c787ce02e60587c248529344b8a",
-   "circulatingSupply": "92233720368.2972869873",
-   "hyperEvm": "0x6215a58ed045d71f2561aaabe54f4c885c522998",
-   "underlying": "SKHY",
-   "issuer": "xStocks (Payward), wrapped",
-   "preIpo": false,
-   "spotIndex": 705,
-   "szDecimals": 2,
-   "dayVolumeUsd": 0,
-   "bestBid": 118.07,
-   "bestAsk": 118.35,
-   "spreadPct": 0.24,
-   "depthWithin2PctUsd": {
-    "bid": 110798,
-    "ask": 90813
-   },
-   "solid": true,
-   "liquidityRank": 6,
-   "listed": true
   },
   {
    "pair": "@1190",
@@ -196,15 +204,16 @@
    "preIpo": true,
    "spotIndex": 1190,
    "szDecimals": 2,
-   "dayVolumeUsd": 3350,
-   "bestBid": 91.064,
-   "bestAsk": 91.236,
-   "spreadPct": 0.19,
+   "dayVolumeUsd": 30157,
+   "bestBid": 91.607,
+   "bestAsk": 91.74,
+   "spreadPct": 0.15,
    "depthWithin2PctUsd": {
-    "bid": 46367,
-    "ask": 218242
+    "bid": 46593,
+    "ask": 219858
    },
    "solid": false,
+   "primary": false,
    "listed": false
   },
   {
@@ -220,17 +229,18 @@
    "preIpo": false,
    "spotIndex": 1162,
    "szDecimals": 2,
-   "dayVolumeUsd": 0,
-   "bestBid": 643.25,
-   "bestAsk": 644.3,
-   "spreadPct": 0.16,
+   "dayVolumeUsd": 7050,
+   "bestBid": 644.16,
+   "bestAsk": 645.11,
+   "spreadPct": 0.15,
    "depthWithin2PctUsd": {
-    "bid": 18103,
-    "ask": 51511
+    "bid": 18129,
+    "ask": 51529
    },
    "solid": true,
-   "liquidityRank": 7,
-   "listed": true
+   "primary": false,
+   "supersededBy": "MUX",
+   "listed": false
   },
   {
    "pair": "@1155",
@@ -245,17 +255,18 @@
    "preIpo": false,
    "spotIndex": 1155,
    "szDecimals": 2,
-   "dayVolumeUsd": 14926,
-   "bestBid": 149.74,
-   "bestAsk": 149.88,
-   "spreadPct": 0.09,
+   "dayVolumeUsd": 21536,
+   "bestBid": 150.05,
+   "bestAsk": 150.22,
+   "spreadPct": 0.11,
    "depthWithin2PctUsd": {
-    "bid": 17014,
-    "ask": 76470
+    "bid": 17053,
+    "ask": 76425
    },
    "solid": true,
-   "liquidityRank": 8,
-   "listed": true
+   "primary": false,
+   "supersededBy": "NVDAX",
+   "listed": false
   },
   {
    "pair": "@1163",
@@ -270,17 +281,18 @@
    "preIpo": false,
    "spotIndex": 1163,
    "szDecimals": 2,
-   "dayVolumeUsd": 0,
-   "bestBid": 132.35,
-   "bestAsk": 132.54,
-   "spreadPct": 0.14,
+   "dayVolumeUsd": 18302,
+   "bestBid": 132.4,
+   "bestAsk": 132.66,
+   "spreadPct": 0.2,
    "depthWithin2PctUsd": {
-    "bid": 16776,
-    "ask": 61147
+    "bid": 16688,
+    "ask": 61220
    },
    "solid": true,
-   "liquidityRank": 9,
-   "listed": true
+   "primary": false,
+   "supersededBy": "SPCXD",
+   "listed": false
   },
   {
    "pair": "@1159",
@@ -295,16 +307,17 @@
    "preIpo": false,
    "spotIndex": 1159,
    "szDecimals": 2,
-   "dayVolumeUsd": 0,
-   "bestBid": 628.07,
-   "bestAsk": 629.69,
+   "dayVolumeUsd": 338,
+   "bestBid": 628.58,
+   "bestAsk": 630.23,
    "spreadPct": 0.26,
    "depthWithin2PctUsd": {
-    "bid": 10016,
-    "ask": 29652
+    "bid": 10037,
+    "ask": 29650
    },
    "solid": true,
-   "liquidityRank": 10,
+   "primary": true,
+   "liquidityRank": 7,
    "listed": true
   },
   {
@@ -320,16 +333,18 @@
    "preIpo": false,
    "spotIndex": 1158,
    "szDecimals": 2,
-   "dayVolumeUsd": 0,
-   "bestBid": 274.61,
-   "bestAsk": 274.96,
-   "spreadPct": 0.13,
+   "dayVolumeUsd": 30597,
+   "bestBid": 276.03,
+   "bestAsk": 276.64,
+   "spreadPct": 0.22,
    "depthWithin2PctUsd": {
-    "bid": 9882,
-    "ask": 27219
+    "bid": 9912,
+    "ask": 27367
    },
-   "solid": false,
-   "listed": false
+   "solid": true,
+   "primary": true,
+   "liquidityRank": 8,
+   "listed": true
   },
   {
    "pair": "@1156",
@@ -344,16 +359,18 @@
    "preIpo": false,
    "spotIndex": 1156,
    "szDecimals": 2,
-   "dayVolumeUsd": 0,
-   "bestBid": 397.29,
-   "bestAsk": 398.47,
-   "spreadPct": 0.3,
+   "dayVolumeUsd": 223,
+   "bestBid": 398.31,
+   "bestAsk": 399.22,
+   "spreadPct": 0.23,
    "depthWithin2PctUsd": {
-    "bid": 9853,
-    "ask": 28928
+    "bid": 9882,
+    "ask": 29000
    },
-   "solid": false,
-   "listed": false
+   "solid": true,
+   "primary": true,
+   "liquidityRank": 9,
+   "listed": true
   },
   {
    "pair": "@1120",
@@ -368,15 +385,17 @@
    "preIpo": false,
    "spotIndex": 1120,
    "szDecimals": 2,
-   "dayVolumeUsd": 14090,
-   "bestBid": 726.91,
-   "bestAsk": 728.22,
-   "spreadPct": 0.18,
+   "dayVolumeUsd": 298,
+   "bestBid": 728.87,
+   "bestAsk": 730.58,
+   "spreadPct": 0.23,
    "depthWithin2PctUsd": {
-    "bid": 9688,
-    "ask": 27886
+    "bid": 9712,
+    "ask": 27955
    },
-   "solid": false,
+   "solid": true,
+   "primary": false,
+   "supersededBy": "SPYX",
    "listed": false
   },
   {
@@ -392,15 +411,17 @@
    "preIpo": false,
    "spotIndex": 1119,
    "szDecimals": 2,
-   "dayVolumeUsd": 5264459,
-   "bestBid": 648.39,
-   "bestAsk": 649.74,
-   "spreadPct": 0.21,
+   "dayVolumeUsd": 316,
+   "bestBid": 649.84,
+   "bestAsk": 651.03,
+   "spreadPct": 0.18,
    "depthWithin2PctUsd": {
-    "bid": 9687,
-    "ask": 28303
+    "bid": 9709,
+    "ask": 28371
    },
-   "solid": false,
+   "solid": true,
+   "primary": false,
+   "supersededBy": "QQQX",
    "listed": false
   },
   {
@@ -416,16 +437,18 @@
    "preIpo": false,
    "spotIndex": 1157,
    "szDecimals": 2,
-   "dayVolumeUsd": 0,
-   "bestBid": 358.08,
-   "bestAsk": 358.95,
-   "spreadPct": 0.24,
+   "dayVolumeUsd": 336,
+   "bestBid": 358.36,
+   "bestAsk": 359.34,
+   "spreadPct": 0.27,
    "depthWithin2PctUsd": {
-    "bid": 9616,
-    "ask": 28055
+    "bid": 9628,
+    "ask": 28073
    },
-   "solid": false,
-   "listed": false
+   "solid": true,
+   "primary": true,
+   "liquidityRank": 10,
+   "listed": true
   },
   {
    "pair": "@1161",
@@ -440,16 +463,18 @@
    "preIpo": false,
    "spotIndex": 1161,
    "szDecimals": 2,
-   "dayVolumeUsd": 0,
-   "bestBid": 253.91,
-   "bestAsk": 254.58,
-   "spreadPct": 0.26,
+   "dayVolumeUsd": 284,
+   "bestBid": 254.59,
+   "bestAsk": 255.15,
+   "spreadPct": 0.22,
    "depthWithin2PctUsd": {
-    "bid": 9590,
-    "ask": 27991
+    "bid": 9625,
+    "ask": 28052
    },
-   "solid": false,
-   "listed": false
+   "solid": true,
+   "primary": true,
+   "liquidityRank": 11,
+   "listed": true
   },
   {
    "pair": "@1160",
@@ -464,16 +489,18 @@
    "preIpo": false,
    "spotIndex": 1160,
    "szDecimals": 2,
-   "dayVolumeUsd": 0,
-   "bestBid": 493.16,
-   "bestAsk": 494.41,
-   "spreadPct": 0.25,
+   "dayVolumeUsd": 188,
+   "bestBid": 494.51,
+   "bestAsk": 495.72,
+   "spreadPct": 0.24,
    "depthWithin2PctUsd": {
-    "bid": 9422,
-    "ask": 27677
+    "bid": 9449,
+    "ask": 27740
    },
-   "solid": false,
-   "listed": false
+   "solid": true,
+   "primary": true,
+   "liquidityRank": 12,
+   "listed": true
   },
   {
    "pair": "@279",
@@ -497,6 +524,7 @@
     "ask": 11
    },
    "solid": false,
+   "primary": false,
    "listed": false
   },
   {
@@ -521,6 +549,7 @@
     "ask": 0
    },
    "solid": false,
+   "primary": false,
    "listed": false
   },
   {
@@ -545,6 +574,7 @@
     "ask": 0
    },
    "solid": false,
+   "primary": false,
    "listed": false
   },
   {
@@ -569,6 +599,7 @@
     "ask": 0
    },
    "solid": false,
+   "primary": false,
    "listed": false
   },
   {
@@ -593,6 +624,7 @@
     "ask": 0
    },
    "solid": false,
+   "primary": false,
    "listed": false
   },
   {
@@ -617,6 +649,7 @@
     "ask": 0
    },
    "solid": false,
+   "primary": false,
    "listed": false
   },
   {
@@ -641,6 +674,7 @@
     "ask": 0
    },
    "solid": false,
+   "primary": false,
    "listed": false
   },
   {
@@ -656,7 +690,7 @@
    "preIpo": false,
    "spotIndex": 271,
    "szDecimals": 4,
-   "dayVolumeUsd": 8282,
+   "dayVolumeUsd": 0,
    "bestBid": 32,
    "bestAsk": 105.26,
    "spreadPct": 106.75,
@@ -665,6 +699,7 @@
     "ask": 0
    },
    "solid": false,
+   "primary": false,
    "listed": false
   },
   {
@@ -689,6 +724,7 @@
     "ask": 0
    },
    "solid": false,
+   "primary": false,
    "listed": false
   },
   {
@@ -713,6 +749,7 @@
     "ask": 0
    },
    "solid": false,
+   "primary": false,
    "listed": false
   },
   {
@@ -737,6 +774,7 @@
     "ask": 0
    },
    "solid": false,
+   "primary": false,
    "listed": false
   },
   {
@@ -752,7 +790,7 @@
    "preIpo": false,
    "spotIndex": 288,
    "szDecimals": 4,
-   "dayVolumeUsd": 5579556,
+   "dayVolumeUsd": 0,
    "bestBid": 100,
    "bestAsk": 1200,
    "spreadPct": 169.23,
@@ -761,6 +799,7 @@
     "ask": 0
    },
    "solid": false,
+   "primary": false,
    "listed": false
   },
   {
@@ -785,6 +824,7 @@
     "ask": 0
    },
    "solid": false,
+   "primary": false,
    "listed": false
   },
   {
@@ -809,6 +849,7 @@
     "ask": 0
    },
    "solid": false,
+   "primary": false,
    "listed": false
   },
   {
@@ -833,6 +874,7 @@
     "ask": 0
    },
    "solid": false,
+   "primary": false,
    "listed": false
   },
   {
@@ -848,7 +890,7 @@
    "preIpo": false,
    "spotIndex": 333,
    "szDecimals": 4,
-   "dayVolumeUsd": 3592,
+   "dayVolumeUsd": 0,
    "bestBid": 210,
    "bestAsk": 897.5,
    "spreadPct": 124.15,
@@ -857,6 +899,7 @@
     "ask": 0
    },
    "solid": false,
+   "primary": false,
    "listed": false
   },
   {
@@ -872,7 +915,7 @@
    "preIpo": false,
    "spotIndex": 590,
    "szDecimals": 4,
-   "dayVolumeUsd": 35001,
+   "dayVolumeUsd": 0,
    "bestBid": 105,
    "bestAsk": 376,
    "spreadPct": 112.68,
@@ -881,6 +924,7 @@
     "ask": 0
    },
    "solid": false,
+   "primary": false,
    "listed": false
   },
   {
@@ -905,6 +949,7 @@
     "ask": 0
    },
    "solid": false,
+   "primary": false,
    "listed": false
   },
   {
@@ -929,6 +974,7 @@
     "ask": 0
    },
    "solid": false,
+   "primary": false,
    "listed": false
   },
   {
@@ -953,6 +999,7 @@
     "ask": 0
    },
    "solid": false,
+   "primary": false,
    "listed": false
   },
   {
@@ -977,6 +1024,7 @@
     "ask": 0
    },
    "solid": false,
+   "primary": false,
    "listed": false
   },
   {
@@ -1001,6 +1049,7 @@
     "ask": 0
    },
    "solid": false,
+   "primary": false,
    "listed": false
   }
  ]

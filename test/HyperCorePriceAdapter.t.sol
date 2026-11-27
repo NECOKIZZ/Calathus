@@ -75,6 +75,13 @@ contract HyperCorePriceAdapterTest is Test {
         r.setSpot(NVDAX, 150_000_000, 151_000_000, 150_000_000, uint64(block.timestamp));
         (, ok) = a.priceOf(nvdax);
         assertFalse(ok, "crossed book");
+        // a tight book, but a price nowhere near it (seen live: a mislabelled $0.0001 next to a $150 book)
+        r.setSpot(NVDAX, 10_000, 150_900_000, 151_000_000, uint64(block.timestamp));
+        (, ok) = a.priceOf(nvdax);
+        assertFalse(ok, "price away from the book");
+        r.setSpot(NVDAX, 152_700_000, 150_900_000, 151_000_000, uint64(block.timestamp));
+        (, ok) = a.priceOf(nvdax);
+        assertFalse(ok, "1.1% above the mid");
     }
 
     function test_spot_must_agree_with_the_reference() public {

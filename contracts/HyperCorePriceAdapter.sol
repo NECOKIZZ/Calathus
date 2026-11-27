@@ -10,7 +10,8 @@ import {IHyperCoreReader} from "./interfaces/IHyperCoreReader.sol";
 /// one whole token is one HyperCore unit, so its price is the HyperCore spot price. A spot book alone is
 /// easy to push around, so a price counts as usable only if ALL of these hold:
 ///   1. fresh: the HyperCore time of every read is within maxAge;
-///   2. a tight book: best ask over best bid is within maxSpreadBps (a thin or one-sided book fails);
+///   2. a tight book: best ask over best bid is within maxSpreadBps (a thin or one-sided book fails),
+///      and the price is within maxSpreadBps of the book's mid;
 ///   3. where the stock has an independent reference (the oracle price of its stock perp), the spot
 ///      price is within maxDeviationBps of it.
 /// The factory reads prices only when a basket is created (to check the $10 seed); minting and
@@ -92,6 +93,10 @@ contract HyperCorePriceAdapter is IPriceAdapter, Ownable {
         try reader.spotBbo(m.spotIndex) returns (uint64 bid, uint64 ask, uint64 time) {
             if (bid == 0 || ask < bid || !_fresh(time, m.maxAge)) return (usdWad, false);
             if (uint256(ask - bid) * 20_000 > uint256(m.maxSpreadBps) * (uint256(ask) + bid)) return (usdWad, false);
+            // the price itself must sit at the book: within maxSpreadBps of the mid
+            uint256 mid2 = uint256(ask) + bid; // twice the mid
+            uint256 off = uint256(px) * 2 > mid2 ? uint256(px) * 2 - mid2 : mid2 - uint256(px) * 2;
+            if (off * 10_000 > uint256(m.maxSpreadBps) * mid2) return (usdWad, false);
         } catch {
             return (usdWad, false);
         }
