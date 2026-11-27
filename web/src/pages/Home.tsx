@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
 import { Plus, Minus, X, ArrowRight } from "lucide-react";
-import { BASKETS, STOCKS, basketById, usd } from "../data";
+import { BASKETS, STOCKS, basketById, tracking, usd } from "../data";
 import { round, standings } from "../league";
 import { BasketTable } from "../components/BasketTable";
 import { BasketCert, StockCert } from "../components/Cert";
@@ -18,6 +18,7 @@ function Fan() {
   const ry = useSpring(useTransform(mx, [-0.5, 0.5], [-10, 10]), { stiffness: 120, damping: 18 });
   const [open, setOpen] = useState(false);
   const b = basketById("ai-kings");
+  const tracked = tracking(b);
 
   return (
     <div
@@ -34,8 +35,10 @@ function Fan() {
         mx.set(0);
         my.set(0);
       }}
-      style={{ position: "relative", width: 560, height: 560, perspective: 1400, flex: "none", marginRight: -72 }}
+      style={{ position: "relative", width: 560, height: 560, perspective: 1400, flex: "none", marginRight: -8 }}
     >
+      <span className="glow glow-a" style={{ width: 460, height: 460, left: 80, top: 40 }} />
+      <span className="glow glow-c" style={{ width: 300, height: 300, right: -40, top: -20 }} />
       <motion.div style={{ position: "absolute", inset: 0, rotateX: rx, rotateY: ry, transformStyle: "preserve-3d" }}>
         {FAN.map((t, i) => {
           const k = i - (FAN.length - 1) / 2;
@@ -58,6 +61,32 @@ function Fan() {
           style={{ position: "absolute", left: 196, top: 70, transform: "translateZ(40px)" }}
         >
           <BasketCert b={b} size="lg" onClick={() => go(`/basket/${b.id}`)} style={{ boxShadow: "0 40px 80px -24px rgba(0,0,0,0.95)" }} />
+        </motion.div>
+        {/* glass over the cards: the token tracking what's inside */}
+        <motion.div
+          className="glass"
+          initial={{ opacity: 0, y: 30 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.8, delay: 1.2, ease: [0.2, 0.8, 0.2, 1] }}
+          style={{ position: "absolute", left: 18, bottom: 34, width: 250, padding: "16px 18px", transform: "translateZ(90px)" }}
+        >
+          <div className="eyebrow" style={{ fontSize: 10.5 }}>
+            ${b.symbol} · tracking
+          </div>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 8 }}>
+            <span className="display" style={{ fontSize: 34, color: "var(--accent)" }}>
+              {tracked.score.toFixed(1)}
+            </span>
+            <span className="mono dim" style={{ fontSize: 12 }}>
+              / 100
+            </span>
+          </div>
+          <div className="mono" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4, fontSize: 12, marginTop: 10 }}>
+            <span className="dim">Token</span>
+            <span style={{ textAlign: "right" }}>{usd(tracked.market[tracked.market.length - 1])}</span>
+            <span className="dim">NAV</span>
+            <span style={{ textAlign: "right" }}>{usd(tracked.nav[tracked.nav.length - 1])}</span>
+          </div>
         </motion.div>
       </motion.div>
     </div>
@@ -85,18 +114,18 @@ function Hero() {
   return (
     <section className="wrap" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 24, minHeight: "calc(100vh - 108px)", padding: "48px 32px 32px" }}>
       <div style={{ maxWidth: 640 }}>
-        <motion.span className="tag" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
-          <span className="dot" /> Live on Robinhood Chain
-        </motion.span>
-        <motion.h1 className="display h1" style={{ marginTop: 28 }} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.1, ease: [0.2, 0.8, 0.2, 1] }}>
+        <motion.h1 className="display h1" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.1, ease: [0.2, 0.8, 0.2, 1] }}>
           The market,
           <br />
-          <span className="serif" style={{ color: "var(--lime)", fontSize: "1.1em", letterSpacing: "-0.03em" }}>
+          <span className="serif" style={{ color: "var(--accent)", fontSize: "1.1em", letterSpacing: "-0.03em" }}>
             by the basket.
           </span>
         </motion.h1>
-        <motion.p className="lead" style={{ maxWidth: 470 }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.35 }}>
-          Real tokenized stocks, bundled into one token. Build it, hold it, redeem it.
+        <motion.p className="lead" style={{ fontSize: 24, color: "var(--text)", marginTop: 28 }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.35 }}>
+          Tokenized stock baskets.
+        </motion.p>
+        <motion.p className="muted" style={{ fontSize: 17, margin: "8px 0 0" }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.45 }}>
+          Build one, hold one, redeem it any time.
         </motion.p>
         <motion.div className="hero-form" style={{ display: "flex", gap: 14, marginTop: 40, flexWrap: "wrap" }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.5 }}>
           <a href="#/create" className="btn btn-lime">
@@ -114,13 +143,13 @@ function Hero() {
           transition={{ duration: 0.8, delay: 0.7 }}
         >
           <span>
-            <b style={{ color: "var(--white)", fontWeight: 600 }}>{Object.keys(STOCKS).length}</b> STOCKS
+            <b style={{ color: "var(--text)", fontWeight: 600 }}>{Object.keys(STOCKS).length}</b> STOCKS
           </span>
           <span>
-            <b style={{ color: "var(--white)", fontWeight: 600 }}>3</b> CHAINS
+            <b style={{ color: "var(--text)", fontWeight: 600 }}>3</b> CHAINS
           </span>
           <span>
-            <b style={{ color: "var(--white)", fontWeight: 600 }}>0%</b> TO REDEEM
+            <b style={{ color: "var(--text)", fontWeight: 600 }}>0%</b> TO REDEEM
           </span>
         </motion.div>
         <MiniFan />
@@ -142,7 +171,7 @@ function Deck() {
           eyebrow={`${all.length} stock tokens · Robinhood Chain`}
           title={
             <>
-              Every stock is a <span className="serif">certificate.</span>
+              Every stock, <span className="serif">one token.</span>
             </>
           }
           link={{ href: "#/stocks", label: "All stocks" }}
@@ -189,11 +218,11 @@ function Statement() {
     <section className="wrap section">
       <div ref={ref} className="display" style={{ fontSize: 76, lineHeight: 1.02, maxWidth: 1080, fontWeight: 500 }}>
         {STATEMENT.map((w, i) => (
-          <span key={i} style={{ color: i < lit ? "var(--white)" : "rgba(255,255,255,0.14)", transition: "color 0.35s ease" }}>
+          <span key={i} style={{ color: i < lit ? "var(--text)" : "var(--faint)", transition: "color 0.35s ease" }}>
             {w}{" "}
           </span>
         ))}
-        <span className="serif" style={{ color: lit > STATEMENT.length ? "var(--lime)" : "rgba(210,227,154,0.18)", transition: "color 0.35s ease", fontSize: "1.08em" }}>
+        <span className="serif" style={{ color: lit > STATEMENT.length ? "var(--accent)" : "var(--faint)", transition: "color 0.35s ease", fontSize: "1.08em" }}>
           yours.
         </span>
       </div>
@@ -212,7 +241,8 @@ export function Builder() {
   const ok = chosen.length >= 3;
   return (
     <div style={{ position: "relative", marginTop: 64 }}>
-      <div style={{ position: "absolute", left: 64, right: 64, top: -28, bottom: -28, background: "var(--forest)", borderRadius: 14 }} className="hide-sm" />
+      <span className="glow glow-a" style={{ width: 520, height: 360, left: -60, top: -80 }} />
+      <span className="glow glow-b" style={{ width: 420, height: 320, right: -40, bottom: -90 }} />
       <div className="glass stack-sm" style={{ position: "relative", display: "grid", gridTemplateColumns: "1.35fr 1fr" }}>
         <div style={{ padding: 32, borderRight: "1px solid var(--line)" }}>
           <div className="eyebrow" style={{ marginBottom: 20 }}>
@@ -223,7 +253,7 @@ export function Builder() {
               const on = chosen.includes(t);
               return (
                 <button key={t} onClick={() => toggle(t)} aria-pressed={on} style={{ position: "relative", justifySelf: "center", transition: "transform 0.25s", transform: on ? "translateY(-4px)" : undefined }}>
-                  <StockCert t={t} size="sm" style={{ outline: on ? "2px solid var(--lime)" : "none", outlineOffset: 3 }} />
+                  <StockCert t={t} size="sm" style={{ outline: on ? "2px solid var(--accent)" : "none", outlineOffset: 3 }} />
                 </button>
               );
             })}
@@ -240,7 +270,7 @@ export function Builder() {
                   {t}
                 </span>
                 <span style={{ height: 4, background: "var(--line)", borderRadius: 2 }}>
-                  <span style={{ display: "block", height: 4, width: `${weightOf(i)}%`, background: "var(--lime)", borderRadius: 2, transition: "width 0.4s" }} />
+                  <span style={{ display: "block", height: 4, width: `${weightOf(i)}%`, background: "var(--accent)", borderRadius: 2, transition: "width 0.4s" }} />
                 </span>
                 <span className="num muted" style={{ textAlign: "right" }}>
                   {weightOf(i)}%
@@ -304,11 +334,12 @@ function LeagueTeaser() {
           </a>
         </Reveal>
         <Reveal delay={120} style={{ position: "relative" }}>
-          <div style={{ position: "absolute", right: -28, bottom: -28, width: "62%", height: "70%", background: "var(--forest)", borderRadius: 14 }} className="hide-sm" />
+          <span className="glow glow-a" style={{ width: 420, height: 320, right: -60, bottom: -80 }} />
+          <span className="glow glow-c" style={{ width: 260, height: 220, left: -40, top: -60 }} />
           <div className="glass" style={{ position: "relative", padding: 12 }}>
             {table.map((x) => (
               <div key={x.b.id} onClick={() => go(`/basket/${x.b.id}`)} style={{ display: "grid", gridTemplateColumns: "28px 40px 1fr auto auto", gap: 14, alignItems: "center", padding: "14px 12px", cursor: "pointer", borderRadius: 8 }}>
-                <span className="num" style={{ color: x.rank === 1 ? "var(--lime)" : "var(--text-3)", fontWeight: 600 }}>
+                <span className="num" style={{ color: x.rank === 1 ? "var(--accent)" : "var(--text-3)", fontWeight: 600 }}>
                   {String(x.rank).padStart(2, "0")}
                 </span>
                 <BasketMark basket={x.b} size={36} />

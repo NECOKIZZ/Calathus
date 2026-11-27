@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { STOCKS, basketsWith, stockHistory, usd, PRICES_AT } from "../data";
-import { BasketCert, StockCert, serialOf } from "../components/Cert";
+import { BasketCert, StockCert } from "../components/Cert";
 import { Change, Line, Reveal, Stat, go } from "../components/shared";
 
 export function Stocks() {
@@ -61,7 +61,7 @@ export function StockPage({ t }: { t: string }) {
         </Reveal>
         <div>
           <div className="eyebrow">
-            № {String(serialOf(s.ticker)).padStart(3, "0")} · {s.kind === "etf" ? "Fund" : "Stock"} token · Robinhood Chain
+            {s.ticker} · {s.kind === "etf" ? "Fund" : "Stock"} token · Robinhood Chain
           </div>
           <h1 className="display" style={{ fontSize: 72, marginTop: 14 }}>
             {s.name}

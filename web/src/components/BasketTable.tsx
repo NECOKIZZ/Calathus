@@ -53,7 +53,7 @@ export function BasketTable({ rows = BASKETS, compact = false }: { rows?: Basket
                     Details
                   </a>
                   <span className="dim hide-sm">|</span>
-                  <a href={`#/basket/${b.id}`} style={{ color: "var(--lime)", fontWeight: 600 }} onClick={(e) => e.stopPropagation()}>
+                  <a href={`#/basket/${b.id}`} style={{ color: "var(--accent)", fontWeight: 600 }} onClick={(e) => e.stopPropagation()}>
                     Buy
                   </a>
                 </span>

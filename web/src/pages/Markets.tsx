@@ -54,7 +54,9 @@ export function Markets() {
         Markets
       </h1>
 
-      <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 16, marginTop: 32 }}>
+      <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 16, marginTop: 32, position: "relative" }}>
+        <span className="glow glow-a" style={{ width: 640, height: 260, left: "10%", top: 0 }} />
+        <span className="glow glow-c" style={{ width: 300, height: 220, right: 0, top: 20 }} />
         <Panel title="Top this month">{mini(top, (b) => month(b.history))}</Panel>
         <Panel title="Moving today">{mini(movers, (b) => b.change24h)}</Panel>
         <Panel title="League" href="#/league">
@@ -65,7 +67,7 @@ export function Markets() {
             {usd(r.pot)}
           </div>
           <div style={{ height: 4, background: "var(--line)", borderRadius: 2 }}>
-            <div style={{ height: 4, width: `${r.elapsed * 100}%`, background: "var(--lime)", borderRadius: 2 }} />
+            <div style={{ height: 4, width: `${r.elapsed * 100}%`, background: "var(--accent)", borderRadius: 2 }} />
           </div>
           <div className="dim" style={{ fontSize: 13, marginTop: 8 }}>
             Ends in {r.endsIn}
@@ -142,7 +144,7 @@ export function Markets() {
                     </td>
                     <td className="r num hide-sm">{n || "—"}</td>
                     <td className="r">
-                      <a href="#/create" style={{ color: "var(--lime)", fontWeight: 600, fontSize: 14 }}>
+                      <a href="#/create" style={{ color: "var(--accent)", fontWeight: 600, fontSize: 14 }}>
                         Add to basket
                       </a>
                     </td>

@@ -1,177 +1,135 @@
-// Stock certificates: every stock (and every basket) is a card, set like an old share certificate:
-// an inset frame with corner ticks, a mono serial number, the ticker huge, the company in serif italic,
-// a price line at the foot. Flat card stock in the four brand colours with a fine print grain.
-import type { CSSProperties, ReactNode } from "react";
+// Cards, built the way IndX builds its ETF cards: a diagonal three-stop gradient from one of five
+// themes, a hairline white border, a deep shadow, the mark in a small dark square top-right, the name
+// at the top, real logos and the number at the bottom. Stocks use the same card with their own logo.
+import type { CSSProperties } from "react";
 import { BASKETS, STOCKS, logoOf, usd, type Basket } from "../data";
+import { Mark } from "./shared";
 
-export type Theme = "forest" | "lime" | "paper" | "ink";
+/** IndX's card themes: gradient stops and the ink that reads on them. */
+export const CARD_THEMES = [
+  { stops: ["#C5DAC5", "#5E8C78", "#293234"], ink: "#0B0C0E" },
+  { stops: ["#C9A6E0", "#6E5A9E", "#241F33"], ink: "#F6F8F5" },
+  { stops: ["#E3B98F", "#A0643F", "#3A2418"], ink: "#0B0C0E" },
+  { stops: ["#8FB3D9", "#3F6390", "#17243A"], ink: "#F6F8F5" },
+  { stops: ["#9FD3C7", "#3E8A7B", "#142A26"], ink: "#0B0C0E" },
+] as const;
 
-const THEMES: Record<Theme, { bg: string; ink: string; text: string; sub: string; rule: string; up: string; down: string; border?: string }> = {
-  forest: { bg: "#123e2b", ink: "#d2e39a", text: "#ffffff", sub: "rgba(255,255,255,0.62)", rule: "rgba(210,227,154,0.35)", up: "#d2e39a", down: "rgba(255,255,255,0.6)" },
-  lime: { bg: "#d2e39a", ink: "#000000", text: "#000000", sub: "rgba(0,0,0,0.6)", rule: "rgba(0,0,0,0.3)", up: "#123e2b", down: "rgba(0,0,0,0.5)" },
-  paper: { bg: "#ffffff", ink: "#000000", text: "#000000", sub: "rgba(0,0,0,0.55)", rule: "rgba(18,62,43,0.35)", up: "#123e2b", down: "rgba(0,0,0,0.5)" },
-  ink: { bg: "#000000", ink: "#ffffff", text: "#ffffff", sub: "rgba(255,255,255,0.55)", rule: "rgba(255,255,255,0.25)", up: "#d2e39a", down: "rgba(255,255,255,0.55)", border: "rgba(255,255,255,0.18)" },
-};
-
-const ORDER: Theme[] = ["forest", "paper", "lime", "ink"];
 const TICKERS = Object.keys(STOCKS).sort();
-export const serialOf = (t: string) => TICKERS.indexOf(t) + 1;
-export const themeOf = (t: string): Theme => ORDER[(serialOf(t) * 7) % ORDER.length];
+export const themeIndexOf = (t: string) => (TICKERS.indexOf(t) * 3) % CARD_THEMES.length;
+export const basketThemeIndex = (b: Basket) => BASKETS.indexOf(b) % CARD_THEMES.length;
 
 type Size = "lg" | "md" | "sm";
-const DIM: Record<Size, { w: number; h: number; r: number; inset: number; pad: number }> = {
-  lg: { w: 252, h: 352, r: 18, inset: 12, pad: 16 },
-  md: { w: 180, h: 252, r: 14, inset: 9, pad: 12 },
-  sm: { w: 96, h: 128, r: 10, inset: 6, pad: 8 },
+// IndX's card is 132 × 172; these keep its proportions at web sizes
+const DIM: Record<Size, { w: number; h: number; r: number; pad: number; name: number; num: number; logo: number; badge: number }> = {
+  lg: { w: 236, h: 308, r: 26, pad: 20, name: 19, num: 38, logo: 34, badge: 30 },
+  md: { w: 176, h: 230, r: 22, pad: 16, name: 15, num: 28, logo: 26, badge: 24 },
+  sm: { w: 120, h: 156, r: 18, pad: 12, name: 12.5, num: 18, logo: 20, badge: 20 },
 };
 
-/** Ticker size that fills the card's inner width: wide letters (M, W) count for more. */
-function tickerSize(t: string, size: Size) {
-  const d = DIM[size];
-  const inner = d.w - 2 * (d.inset + d.pad) - 2;
-  const units = [...t].reduce((s, c) => s + (/[MW]/.test(c) ? 0.92 : /[I1]/.test(c) ? 0.36 : 0.72), 0);
-  const cap = size === "lg" ? 92 : size === "md" ? 64 : 26;
-  return Math.min(cap, Math.floor(inner / units));
-}
-
-function Badge({ t, px }: { t: string; px: number }) {
-  const src = logoOf(t);
+function Badge({ px, r }: { px: number; r: number }) {
   return (
-    <span style={{ width: px, height: px, borderRadius: "50%", background: "#fff", overflow: "hidden", display: "inline-grid", placeItems: "center", boxShadow: "0 0 0 2px rgba(0,0,0,0.08)", flex: "none" }}>
-      {src && <img src={src} alt="" width={px} height={px} />}
+    <span style={{ position: "absolute", right: r, top: r, width: px, height: px, borderRadius: px * 0.32, background: "rgba(11,12,14,0.82)", color: "#C5DAC5", display: "grid", placeItems: "center", zIndex: 2 }}>
+      <Mark size={px * 0.62} />
     </span>
   );
 }
 
-function Shell({ theme, size, children, style, onClick }: { theme: Theme; size: Size; children: ReactNode; style?: CSSProperties; onClick?: () => void }) {
-  const th = THEMES[theme];
+function Logo({ t, px, ring }: { t: string; px: number; ring: string }) {
+  const src = logoOf(t);
+  return (
+    <span style={{ width: px + 4, height: px + 4, borderRadius: "50%", border: `2px solid ${ring}`, background: "#EEF2ED", overflow: "hidden", display: "inline-grid", placeItems: "center", flex: "none" }}>
+      {src ? <img src={src} alt={t} width={px} height={px} style={{ borderRadius: "50%" }} /> : <span style={{ fontSize: px * 0.3, fontWeight: 700, color: "#0B0C0E" }}>{t.slice(0, 4)}</span>}
+    </span>
+  );
+}
+
+function Card({
+  theme,
+  size,
+  name,
+  logos,
+  big,
+  sub,
+  style,
+  onClick,
+}: {
+  theme: number;
+  size: Size;
+  name: string;
+  logos: string[];
+  big: string;
+  sub?: string;
+  style?: CSSProperties;
+  onClick?: () => void;
+}) {
+  const t = CARD_THEMES[theme % CARD_THEMES.length];
   const d = DIM[size];
   return (
     <div
-      className="cert"
+      className="icard"
       onClick={onClick}
-      style={{ width: d.w, height: d.h, borderRadius: d.r, background: th.bg, color: th.text, border: th.border ? `1px solid ${th.border}` : undefined, cursor: onClick ? "pointer" : undefined, ...style }}
+      style={{
+        width: d.w,
+        height: d.h,
+        borderRadius: d.r,
+        background: `linear-gradient(152deg, ${t.stops[0]} 0%, ${t.stops[1]} 55%, ${t.stops[2]} 100%)`,
+        border: "1px solid rgba(255,255,255,0.18)",
+        boxShadow: "0 18px 40px rgba(0,0,0,0.55)",
+        color: t.ink,
+        cursor: onClick ? "pointer" : undefined,
+        ...style,
+      }}
     >
-      <span className="cert-frame" style={{ inset: d.inset, color: th.ink, borderRadius: Math.max(3, d.r - d.inset) }} />
-      {children}
+      <Badge px={d.badge} r={d.pad - 3} />
+      <div style={{ position: "absolute", inset: d.pad, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+        <div style={{ fontWeight: 700, fontSize: d.name, lineHeight: 1.2, marginRight: d.badge + 6, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{name}</div>
+        <div>
+          <div style={{ display: "flex" }}>
+            {logos.slice(0, 4).map((l, i) => (
+              <span key={l} style={{ marginLeft: i ? -d.logo / 3 : 0, position: "relative", zIndex: 4 - i }}>
+                <Logo t={l} px={d.logo} ring="rgba(0,0,0,0.25)" />
+              </span>
+            ))}
+            {logos.length > 4 && (
+              <span style={{ marginLeft: -d.logo / 3, width: d.logo + 4, height: d.logo + 4, borderRadius: "50%", border: "2px solid rgba(0,0,0,0.25)", background: "#EEF2ED", color: "#0B0C0E", display: "inline-grid", placeItems: "center", fontSize: d.logo * 0.38, fontWeight: 700 }}>
+                +{logos.length - 4}
+              </span>
+            )}
+          </div>
+          <div style={{ fontFamily: "var(--f-display)", fontWeight: 500, fontSize: d.num, lineHeight: 1.15, marginTop: d.pad * 0.45, letterSpacing: "-0.02em" }}>{big}</div>
+          {sub && (
+            <div className="mono" style={{ fontSize: Math.max(10, d.name * 0.72), opacity: 0.72, marginTop: 2 }}>
+              {sub}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
 
-export function StockCert({ t, size = "md", weight, theme, style, onClick }: { t: string; size?: Size; weight?: number; theme?: Theme; style?: CSSProperties; onClick?: () => void }) {
+const pct = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}%`;
+
+/** A stock token as a card: its name, its logo, its price and 24h change. */
+export function StockCert({ t, size = "md", weight, style, onClick }: { t: string; size?: Size; weight?: number; style?: CSSProperties; onClick?: () => void }) {
   const s = STOCKS[t];
   if (!s) return null;
-  const th = THEMES[theme ?? themeOf(t)];
-  const d = DIM[size];
-  const up = s.change24h >= 0;
-  const p = d.inset + d.pad;
-
-  if (size === "sm") {
-    return (
-      <Shell theme={theme ?? themeOf(t)} size="sm" style={style} onClick={onClick}>
-        <div style={{ position: "absolute", inset: p - 2, display: "flex", flexDirection: "column", justifyContent: "space-between", alignItems: "flex-start", zIndex: 4 }}>
-          <Badge t={t} px={22} />
-          <div>
-            <div className="display" style={{ fontSize: tickerSize(t, "sm"), fontWeight: 700, color: th.ink, letterSpacing: "-0.03em", lineHeight: 0.9 }}>
-              {t}
-            </div>
-            {weight !== undefined && (
-              <div className="mono" style={{ fontSize: 10, color: th.sub, marginTop: 4 }}>
-                {weight}%
-              </div>
-            )}
-          </div>
-        </div>
-      </Shell>
-    );
-  }
-
-  const logo = logoOf(t);
   return (
-    <Shell theme={theme ?? themeOf(t)} size={size} style={style} onClick={onClick}>
-      {logo && (
-        <img
-          src={logo}
-          alt=""
-          aria-hidden
-          style={{ position: "absolute", width: d.w * 0.78, height: d.w * 0.78, right: -d.w * 0.2, top: d.h * 0.16, opacity: 0.07, filter: "grayscale(1) contrast(1.2)", borderRadius: "50%", zIndex: 1, mixBlendMode: theme === "paper" || themeOf(t) === "paper" || themeOf(t) === "lime" ? "multiply" : "screen" }}
-        />
-      )}
-      <div style={{ position: "absolute", inset: p, display: "flex", flexDirection: "column", zIndex: 4 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <span className="mono" style={{ fontSize: size === "lg" ? 11 : 9.5, letterSpacing: "0.12em", color: th.sub }}>
-            № {String(serialOf(t)).padStart(3, "0")}
-          </span>
-          <Badge t={t} px={size === "lg" ? 34 : 26} />
-        </div>
-        <div style={{ marginTop: "auto" }}>
-          <div className="mono" style={{ fontSize: size === "lg" ? 10.5 : 9, letterSpacing: "0.16em", color: th.sub, textTransform: "uppercase" }}>
-            {s.kind === "etf" ? "Fund" : "Stock"} · token
-            {weight !== undefined && <span style={{ color: th.ink }}> · {weight}%</span>}
-          </div>
-          <div className="display" style={{ fontSize: tickerSize(t, size), fontWeight: 700, color: th.ink, letterSpacing: "-0.04em", lineHeight: 0.86, marginTop: 6 }}>
-            {t}
-          </div>
-          <div className="serif" style={{ fontSize: size === "lg" ? 21 : 16, color: th.text, marginTop: 6, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-            {s.name}
-          </div>
-        </div>
-        <div style={{ borderTop: `1px solid ${th.rule}`, marginTop: size === "lg" ? 16 : 10, paddingTop: size === "lg" ? 12 : 8, display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-          <span className="num" style={{ fontSize: size === "lg" ? 17 : 13, fontWeight: 600 }}>
-            {usd(s.price)}
-          </span>
-          <span className="num" style={{ fontSize: size === "lg" ? 12 : 10.5, color: up ? th.up : th.down, fontWeight: 600 }}>
-            {up ? "▲" : "▼"} {Math.abs(s.change24h).toFixed(2)}%
-          </span>
-        </div>
-      </div>
-    </Shell>
+    <Card
+      theme={themeIndexOf(t)}
+      size={size}
+      name={size === "sm" ? t : s.name}
+      logos={[t]}
+      big={size === "sm" ? (weight !== undefined ? `${weight}%` : t) : usd(s.price)}
+      sub={size === "sm" ? undefined : `${t} · ${pct(s.change24h)}${weight !== undefined ? ` · ${weight}%` : ""}`}
+      style={style}
+      onClick={onClick}
+    />
   );
 }
 
-const BASKET_THEME: Record<string, Theme> = { "ai-kings": "forest", "core-four": "paper", "big-tech": "ink", "chip-stack": "lime", frontier: "forest", steady: "paper" };
-export const basketTheme = (b: Basket): Theme => BASKET_THEME[b.id] ?? "forest";
-
-export function BasketCert({ b, size = "md", theme, style, onClick }: { b: Basket; size?: Exclude<Size, "sm">; theme?: Theme; style?: CSSProperties; onClick?: () => void }) {
-  const tk = theme ?? basketTheme(b);
-  const th = THEMES[tk];
-  const d = DIM[size];
-  const p = d.inset + d.pad;
-  const up = b.change24h >= 0;
-  const idx = BASKETS.indexOf(b) + 1;
-  return (
-    <Shell theme={tk} size={size} style={style} onClick={onClick}>
-      <div style={{ position: "absolute", inset: p, display: "flex", flexDirection: "column", zIndex: 4 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <span className="mono" style={{ fontSize: size === "lg" ? 11 : 9.5, letterSpacing: "0.12em", color: th.sub }}>
-            BASKET № {String(idx).padStart(2, "0")}
-          </span>
-          <span className="mono" style={{ fontSize: size === "lg" ? 11 : 9.5, letterSpacing: "0.12em", color: th.ink }}>
-            ${b.symbol}
-          </span>
-        </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: size === "lg" ? 26 : 16 }}>
-          {b.parts.map((x) => (
-            <Badge key={x.t} t={x.t} px={size === "lg" ? 30 : 22} />
-          ))}
-        </div>
-        <div style={{ marginTop: "auto" }}>
-          <div className="display" style={{ fontSize: size === "lg" ? 44 : 31, fontWeight: 700, color: th.ink, letterSpacing: "-0.035em", lineHeight: 0.92 }}>
-            {b.name}
-          </div>
-          <div className="serif" style={{ fontSize: size === "lg" ? 20 : 15, color: th.sub, marginTop: 6 }}>
-            by {b.creator}
-          </div>
-        </div>
-        <div style={{ borderTop: `1px solid ${th.rule}`, marginTop: size === "lg" ? 16 : 10, paddingTop: size === "lg" ? 12 : 8, display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-          <span className="num" style={{ fontSize: size === "lg" ? 17 : 13, fontWeight: 600 }}>
-            {usd(b.price)}
-          </span>
-          <span className="num" style={{ fontSize: size === "lg" ? 12 : 10.5, color: up ? th.up : th.down, fontWeight: 600 }}>
-            {up ? "▲" : "▼"} {Math.abs(b.change24h).toFixed(2)}%
-          </span>
-        </div>
-      </div>
-    </Shell>
-  );
+/** A basket as a card: its name, the real logos inside, its 30-day return. */
+export function BasketCert({ b, size = "md", style, onClick }: { b: Basket; size?: Exclude<Size, "sm">; style?: CSSProperties; onClick?: () => void }) {
+  const month = (b.history[b.history.length - 1] / b.history[0] - 1) * 100;
+  return <Card theme={basketThemeIndex(b)} size={size} name={b.name} logos={b.parts.map((p) => p.t)} big={pct(month)} sub={`${usd(b.price)} · 30d`} style={style} onClick={onClick} />;
 }

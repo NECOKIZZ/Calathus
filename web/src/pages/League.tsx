@@ -15,6 +15,8 @@ export function League() {
       </h1>
 
       <div style={{ position: "relative", marginTop: 40 }}>
+        <span className="glow glow-a" style={{ width: 620, height: 260, left: "15%", top: -40 }} />
+        <span className="glow glow-b" style={{ width: 300, height: 200, right: 0, top: -20 }} />
         <div className="glass stack-sm" style={{ position: "relative", display: "grid", gridTemplateColumns: "repeat(4, 1fr)" }}>
           {[
             ["Pot so far", usd(r.pot)],
@@ -49,7 +51,7 @@ export function League() {
           <tbody>
             {table.map((x) => (
               <tr key={x.b.id} onClick={() => go(`/basket/${x.b.id}`)}>
-                <td className="num" style={{ color: x.rank === 1 ? "var(--lime)" : "var(--text-3)", fontWeight: 600 }}>
+                <td className="num" style={{ color: x.rank === 1 ? "var(--accent)" : "var(--text-3)", fontWeight: 600 }}>
                   {x.rank}
                 </td>
                 <td>
@@ -65,7 +67,7 @@ export function League() {
                   <Logos basket={x.b} size={22} />
                 </td>
                 <td className="r num hide-sm">{usd(x.b.staked, 0)}</td>
-                <td className="r num" style={{ color: x.wins ? "var(--white)" : "var(--text-3)" }}>
+                <td className="r num" style={{ color: x.wins ? "var(--text)" : "var(--text-3)" }}>
                   {x.wins ? usd(x.prize) : "—"}
                 </td>
               </tr>
@@ -82,7 +84,7 @@ export function League() {
             ["03", "Win", "The top half split it. First takes most."],
           ].map(([n, t, d]) => (
             <div key={n} style={{ borderTop: "1px solid var(--line)", paddingTop: 24 }}>
-              <div style={{ color: "var(--lime)", fontVariationSettings: '"wdth" 125', fontWeight: 600, fontSize: 14 }}>{n}</div>
+              <div style={{ color: "var(--accent)", fontVariationSettings: '"wdth" 125', fontWeight: 600, fontSize: 14 }}>{n}</div>
               <div style={{ fontSize: 22, fontWeight: 600, marginTop: 16 }}>{t}</div>
               <div className="muted" style={{ marginTop: 8 }}>
                 {d}

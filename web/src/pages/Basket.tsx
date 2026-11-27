@@ -20,9 +20,9 @@ function DualChart({ market, nav, h = 300 }: { market: number[]; nav: number[]; 
       {[0, 1, 2, 3, 4].map((i) => (
         <line key={i} x1="0" x2={w} y1={(i * (h - 1)) / 4 + 0.5} y2={(i * (h - 1)) / 4 + 0.5} stroke="var(--line)" vectorEffect="non-scaling-stroke" />
       ))}
-      <polyline points={pts(nav)} fill="none" stroke="var(--lime)" strokeWidth="2" strokeDasharray="5 5" vectorEffect="non-scaling-stroke" />
-      <polyline points={pts(market)} fill="none" stroke="var(--white)" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-      <circle cx={last(market)[0] - 3} cy={last(market)[1]} r="4" fill="var(--white)" />
+      <polyline points={pts(nav)} fill="none" stroke="var(--accent)" strokeWidth="2" strokeDasharray="5 5" vectorEffect="non-scaling-stroke" />
+      <polyline points={pts(market)} fill="none" stroke="var(--text)" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+      <circle cx={last(market)[0] - 3} cy={last(market)[1]} r="4" fill="var(--text)" />
     </svg>
   );
 }
@@ -34,14 +34,14 @@ function Score({ v }: { v: number }) {
         Tracking score
       </div>
       <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 6 }}>
-        <span className="display" style={{ fontSize: 54, fontWeight: 600, color: "var(--lime)" }}>
+        <span className="display" style={{ fontSize: 54, fontWeight: 600, color: "var(--accent)" }}>
           {v.toFixed(1)}
         </span>
         <span className="mono dim">/ 100</span>
       </div>
       <div style={{ display: "flex", gap: 3, marginTop: 10 }}>
         {Array.from({ length: 20 }, (_, i) => (
-          <span key={i} style={{ flex: 1, height: 6, borderRadius: 1, background: i < Math.round(v / 5) ? "var(--lime)" : "var(--line)" }} />
+          <span key={i} style={{ flex: 1, height: 6, borderRadius: 1, background: i < Math.round(v / 5) ? "var(--accent)" : "var(--line)" }} />
         ))}
       </div>
     </div>
@@ -104,17 +104,19 @@ export function BasketPage({ id }: { id: string }) {
       </div>
 
       {/* token vs what's inside, and trade */}
-      <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: 24, marginTop: 64 }}>
+      <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: 24, marginTop: 64, position: "relative" }}>
+        <span className="glow glow-a" style={{ width: 560, height: 420, left: "18%", top: -40 }} />
+        <span className="glow glow-b" style={{ width: 360, height: 320, right: -60, top: 80 }} />
         <div className="glass" style={{ padding: 28 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 16 }}>
             <div>
               <div style={{ fontFamily: "var(--f-display)", fontSize: 22, fontWeight: 600 }}>Token vs what's inside</div>
               <div style={{ display: "flex", gap: 20, marginTop: 10, fontSize: 13 }} className="mono">
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                  <span style={{ width: 16, height: 2, background: "var(--white)" }} /> ${b.symbol} price
+                  <span style={{ width: 16, height: 2, background: "var(--text)" }} /> ${b.symbol} price
                 </span>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "var(--lime)" }}>
-                  <span style={{ width: 16, height: 0, borderTop: "2px dashed var(--lime)" }} /> NAV (the stocks inside)
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "var(--accent)" }}>
+                  <span style={{ width: 16, height: 0, borderTop: "2px dashed var(--accent)" }} /> NAV (the stocks inside)
                 </span>
               </div>
             </div>
@@ -207,7 +209,7 @@ export function BasketPage({ id }: { id: string }) {
             <Reveal key={p.t} delay={i * 80}>
               <StockCert t={p.t} size="md" weight={p.w} onClick={() => go(`/stock/${p.t}`)} />
               <div style={{ marginTop: 14, height: 3, background: "var(--line)", borderRadius: 2 }}>
-                <div style={{ height: 3, width: `${p.w * 2}%`, maxWidth: "100%", background: "var(--lime)", borderRadius: 2 }} />
+                <div style={{ height: 3, width: `${p.w * 2}%`, maxWidth: "100%", background: "var(--accent)", borderRadius: 2 }} />
               </div>
               <div className="mono" style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginTop: 8 }}>
                 <span className="muted">{p.w}% weight</span>
@@ -226,7 +228,7 @@ export function BasketPage({ id }: { id: string }) {
             ["03", "Priced live", `Chainlink feeds for ${b.parts.map((p) => p.t).join(", ")}.`],
           ].map(([n, k, t]) => (
             <div key={k} className="glass" style={{ padding: 28 }}>
-              <div className="mono" style={{ color: "var(--lime)", fontSize: 12 }}>
+              <div className="mono" style={{ color: "var(--accent)", fontSize: 12 }}>
                 {n}
               </div>
               <div style={{ fontFamily: "var(--f-display)", fontSize: 22, fontWeight: 600, marginTop: 18 }}>{k}</div>

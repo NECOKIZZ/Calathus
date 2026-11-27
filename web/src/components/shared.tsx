@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ChevronDown, Globe, Search, ArrowUpRight } from "lucide-react";
+import { ChevronDown, Globe, Search, ArrowUpRight, Sun, Moon } from "lucide-react";
 import { STOCKS, logoOf, usd, type Basket } from "../data";
 
 // ------------------------------------------------------------------ routing (hash, so a static file works)
@@ -60,7 +60,7 @@ export function Mark({ size = 28 }: { size?: number }) {
 
 export function Logo() {
   return (
-    <a href="#/" style={{ display: "inline-flex", alignItems: "center", gap: 10, color: "var(--white)" }} aria-label="Calathus home">
+    <a href="#/" style={{ display: "inline-flex", alignItems: "center", gap: 10, color: "var(--text)" }} aria-label="Calathus home">
       <Mark size={28} />
       <span style={{ fontFamily: "var(--f-display)", fontWeight: 600, fontSize: 20, letterSpacing: "-0.01em" }}>Calathus</span>
     </a>
@@ -76,7 +76,36 @@ const LINKS = [
   { href: "#/learn", label: "Learn", key: "learn", menu: true },
 ];
 
+/** Light or dark: follows the device until the visitor picks one (remembered on this browser). */
+function useTheme(): ["light" | "dark", () => void] {
+  const sys = () => (window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark");
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+    try {
+      const saved = localStorage.getItem("calathus-theme");
+      if (saved === "light" || saved === "dark") {
+        document.documentElement.dataset.theme = saved;
+        return saved;
+      }
+    } catch {
+      /* storage blocked */
+    }
+    return sys();
+  });
+  const toggle = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem("calathus-theme", next);
+    } catch {
+      /* storage blocked */
+    }
+    setTheme(next);
+  };
+  return [theme, toggle];
+}
+
 export function Nav({ route }: { route: string[] }) {
+  const [theme, toggle] = useTheme();
   return (
     <header className="nav">
       <Logo />
@@ -94,6 +123,9 @@ export function Nav({ route }: { route: string[] }) {
           <input placeholder="Search" aria-label="Search" />
           <span className="kbd">/</span>
         </label>
+        <button className="icon-btn" onClick={toggle} aria-label={theme === "dark" ? "Light mode" : "Dark mode"} title={theme === "dark" ? "Light mode" : "Dark mode"}>
+          {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+        </button>
         <a href="#/markets" className="hide-sm" style={{ fontSize: 15, fontWeight: 500 }}>
           Log in
         </a>
@@ -182,7 +214,7 @@ export function Footer() {
 export function StockLogo({ t, size = 28 }: { t: string; size?: number }) {
   const src = logoOf(t);
   return (
-    <span style={{ width: size, height: size, borderRadius: "50%", overflow: "hidden", background: "var(--white)", flex: "none", boxShadow: "0 0 0 2px var(--black)", display: "inline-block" }}>
+    <span style={{ width: size, height: size, borderRadius: "50%", overflow: "hidden", background: "#fff", flex: "none", boxShadow: "0 0 0 2px var(--bg)", display: "inline-block" }}>
       {src && <img src={src} alt={t} width={size} height={size} />}
     </span>
   );
@@ -205,25 +237,15 @@ export function Logos({ basket, size = 26, max = 4 }: { basket: Basket; size?: n
   );
 }
 
-/** A basket's mark: its symbol set in a forest square. */
+/** A basket's mark: the real logos of what's inside, in a 2 × 2 tile. */
 export function BasketMark({ basket, size = 36 }: { basket: Basket; size?: number }) {
+  const cell = (size - 2) / 2;
   return (
-    <span
-      style={{
-        width: size,
-        height: size,
-        borderRadius: 8,
-        background: "var(--forest)",
-        color: "var(--lime)",
-        display: "inline-grid",
-        placeItems: "center",
-        fontFamily: "var(--f-mono)",
-        fontSize: size * 0.28,
-        fontWeight: 600,
-        flex: "none",
-      }}
-    >
-      {basket.symbol.slice(0, 3)}
+    <span style={{ width: size, height: size, borderRadius: size * 0.28, overflow: "hidden", display: "inline-grid", gridTemplateColumns: "1fr 1fr", gap: 2, background: "var(--line)", flex: "none" }}>
+      {basket.parts.slice(0, 4).map((p) => {
+        const src = logoOf(p.t);
+        return src ? <img key={p.t} src={src} alt={p.t} width={cell} height={cell} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span key={p.t} />;
+      })}
     </span>
   );
 }
@@ -239,7 +261,7 @@ export function Line({ data, w = 120, h = 36, color, stroke = 1.6, dash }: { dat
   const up = data[data.length - 1] >= data[0];
   return (
     <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ display: "block" }} aria-hidden>
-      <polyline points={pts.join(" ")} fill="none" stroke={color ?? (up ? "var(--lime)" : "var(--down)")} strokeWidth={stroke} strokeDasharray={dash} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      <polyline points={pts.join(" ")} fill="none" stroke={color ?? (up ? "var(--accent)" : "var(--down)")} strokeWidth={stroke} strokeDasharray={dash} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
