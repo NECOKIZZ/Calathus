@@ -57,6 +57,7 @@ contract FundingLeague is Ownable, ReentrancyGuard {
     address public keeper;
     address public feeTo;
     address public season;
+    uint256 public minStake = 1e18; // one share (a new basket's share starts at $10): dust can't fill the League
 
     struct Position {
         address owner;
@@ -99,6 +100,7 @@ contract FundingLeague is Ownable, ReentrancyGuard {
     event Settled(uint32 indexed round, uint256 potUsd, uint256 take, bytes32 inputsHash);
     event Voided(uint32 indexed round, address by);
     event KeeperSet(address keeper);
+    event Pruned(address indexed basket);
     event TakeTo(address feeTo, address season);
 
     error NotBasket();
@@ -140,6 +142,10 @@ contract FundingLeague is Ownable, ReentrancyGuard {
         emit KeeperSet(k);
     }
 
+    function setMinStake(uint256 m) external onlyOwner {
+        minStake = m;
+    }
+
     function setTakeTo(address feeTo_, address season_) external onlyOwner {
         (feeTo, season) = (feeTo_, season_);
         emit TakeTo(feeTo_, season_);
@@ -163,7 +169,7 @@ contract FundingLeague is Ownable, ReentrancyGuard {
     // ------------------------------------------------------------------ stake
     function stake(address basket, uint256 shares) external nonReentrant returns (uint256 id) {
         if (!IFactoryBaskets(factory).isBasket(basket)) revert NotBasket();
-        if (shares == 0 || shares > type(uint128).max) revert ZeroAmount();
+        if (shares < minStake || shares > type(uint128).max) revert ZeroAmount();
         if (!inLeague[basket]) {
             if (leagueBaskets.length >= MAX_BASKETS) revert TooManyBaskets();
             inLeague[basket] = true;
@@ -381,6 +387,29 @@ contract FundingLeague is Ownable, ReentrancyGuard {
         status[r] = Status.VOID;
         finalizedThrough = r;
         emit Voided(r, msg.sender);
+    }
+
+    /// @notice Anyone can take a basket out of the League's list once nothing of it is left to settle:
+    /// no counted or joining stake, and nothing in the pots of rounds not yet finalized. It frees a slot
+    /// (MAX_BASKETS) and keeps settlement cheap. Staking again puts it back.
+    function prune(address b) external nonReentrant {
+        if (!inLeague[b]) revert NotBasket();
+        _roll(b);
+        uint32 now_ = currentRound();
+        if (active[b] != 0 || joining[b][now_ + 1] != 0) revert BadPrizes();
+        for (uint32 r = finalizedThrough + 1; r <= now_; ++r) {
+            if (eligible[b][r] != 0 || (leftover[b][r] != 0 && !sold[b][r])) revert BadPrizes();
+        }
+        inLeague[b] = false;
+        uint256 n = leagueBaskets.length;
+        for (uint256 i; i < n; ++i) {
+            if (leagueBaskets[i] == b) {
+                leagueBaskets[i] = leagueBaskets[n - 1];
+                leagueBaskets.pop();
+                break;
+            }
+        }
+        emit Pruned(b);
     }
 
     function leagueBasketCount() external view returns (uint256) {

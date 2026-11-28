@@ -242,4 +242,21 @@ contract FundingLeagueTest is ZapFixture {
         assertLt(v2.balanceOf(address(league)), 1e12);
         assertLt(usdg.balanceOf(address(league)), 10, "prizes all paid out");
     }
+
+    function test_dust_cant_stake_and_empty_baskets_can_be_pruned() public {
+        toRound(1);
+        vm.prank(kemi);
+        vm.expectRevert(FundingLeague.ZeroAmount.selector);
+        league.stake(address(v), 0.5e18); // under the 1-share minimum
+        uint256 id = stakeAs(ada, v2, 2e18);
+        // still staked: can't prune
+        vm.expectRevert(FundingLeague.BadPrizes.selector);
+        league.prune(address(v2));
+        vm.prank(ada);
+        league.unstake(id); // left before it counted: nothing owed anywhere
+        league.prune(address(v2));
+        assertEq(league.leagueBasketCount(), 0);
+        stakeAs(ada, v2, 2e18); // staking again puts it back
+        assertEq(league.leagueBasketCount(), 1);
+    }
 }

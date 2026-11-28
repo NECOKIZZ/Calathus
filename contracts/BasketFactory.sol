@@ -227,14 +227,22 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     /// weights from every live one. A basket whose creator has redeemed everything (only the dead
     /// shares are left) is no longer live: it frees its slot and its weights.
     /// @return live how many live baskets already hold exactly these stocks
-    function _checkNotClone(bytes32 composition, uint16[] calldata weights_) internal view returns (uint256 live) {
+    /// Emptied baskets are dropped from the list as it's checked, so creating and emptying baskets can't
+    /// grow it without bound (they still exist and redeem; they just stop counting).
+    function _checkNotClone(bytes32 composition, uint16[] calldata weights_) internal returns (uint256 live) {
         address[] storage same = _byComposition[composition];
-        for (uint256 i; i < same.length; ++i) {
+        uint256 i;
+        while (i < same.length) {
             BasketVault b = BasketVault(same[i]);
-            if (b.totalSupply() <= b.DEAD_SHARES()) continue;
+            if (b.totalSupply() <= b.DEAD_SHARES()) {
+                same[i] = same[same.length - 1];
+                same.pop();
+                continue;
+            }
             uint256 gap = weightGap(weights_, b.weights());
             if (gap < MIN_GAP_BPS) revert BasketTooSimilar(same[i], gap);
             ++live;
+            ++i;
         }
         if (live >= MAX_VARIANTS) revert TooManyVariants();
     }
