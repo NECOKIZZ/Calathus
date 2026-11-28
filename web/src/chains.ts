@@ -56,7 +56,7 @@ export const CHAINS: Record<ChainKey, ChainInfo> = {
   },
 };
 
-export const CHAIN_ORDER: ChainKey[] = ["elysium", "robinhood", "base"];
+export const CHAIN_ORDER: ChainKey[] = ["robinhood", "base", "elysium"];
 
 export const LOCAL_FORK = import.meta.env.VITE_LOCAL_FORK === "1";
 export const LOCAL = { id: 31337, rpc: "http://127.0.0.1:8545" };
@@ -79,7 +79,7 @@ function readChain(): ChainKey {
   } catch {
     /* storage blocked */
   }
-  return "elysium";
+  return "robinhood"; // where the liquidity is
 }
 
 /** The chain this page load is showing. */
