@@ -1,7 +1,7 @@
 // Deploys Calathus on a chain priced by Chainlink tokenized-equity feeds: Robinhood Chain or Base.
 // One ChainlinkPriceAdapter and one BasketFactory; every listed stock gets its feed and is allowlisted.
 //
-//   Mainnet:   DEPLOYER_KEY=0x… [OWNER=0x…] node scripts/deploy-chainlink.mjs robinhood|base
+//   Mainnet:   DEPLOYER_KEY=0x… [OWNER=0x…] [FEE_TO=0x…] node scripts/deploy-chainlink.mjs robinhood|base
 //   Rehearsal: npx hardhat node --fork <chain rpc>      (in another terminal)
 //              node scripts/deploy-chainlink.mjs robinhood|base --rehearse
 //
@@ -9,6 +9,9 @@
 // basketable and among the chain's 20 most liquid. Re-running with an existing deployments/<chain>.json
 // only reconfigures feeds and the allowlist. Robinhood Stock Tokens carry an oraclePaused() flag (raised
 // during corporate actions), which the adapter checks; B20 tokens on Base have no on-chain flag.
+// On Robinhood it also deploys the ZapRouter (buy and sell baskets with USDG) and gives it each stock's
+// pool from markets/robinhood-pools.json (`node scripts/markets.mjs robinhoodPools`). Zap fees go to
+// FEE_TO (default: OWNER, else the deployer).
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { getAddress, encodeFunctionData, parseAbi } from "viem";
 import { ROOT, artifact, connect } from "./lib/deployer.mjs";
@@ -26,6 +29,7 @@ if (!REHEARSE && !process.env.DEPLOYER_KEY) {
 const OUT = new URL(`deployments/${chainKey}${REHEARSE ? ".rehearsal" : ""}.json`, ROOT);
 const Adapter = artifact("ChainlinkPriceAdapter.sol", "ChainlinkPriceAdapter");
 const Factory = artifact("BasketFactory.sol", "BasketFactory");
+const Zap = artifact("ZapRouter.sol", "ZapRouter");
 const { c, id, pub, account, send, deploy } = await connect(chainKey, { rehearse: REHEARSE, key: process.env.DEPLOYER_KEY });
 const finalOwner = process.env.OWNER ? getAddress(process.env.OWNER) : null;
 const MAX_AGE = 4 * 24 * 3600; // the feeds run 24/5 and hold over weekends and holidays
@@ -64,10 +68,35 @@ writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
 const priced = Object.values(d.markets).filter((x) => x.priced).length;
 console.log(`\n${priced} of ${listed.length} priced right now (a stale or paused feed only blocks new baskets)`);
 
+// ---------------------------------------------------------------- the zap (Robinhood: USDG pools)
+if (chainKey === "robinhood") {
+  const pools = JSON.parse(readFileSync(new URL("markets/robinhood-pools.json", ROOT), "utf8"));
+  const feeTo = getAddress(process.env.FEE_TO ?? finalOwner ?? account.address);
+  if (!d.zap) {
+    console.log("\nzap router (USDG)");
+    d.zap = await deploy("ZapRouter            ", Zap, [account.address, getAddress(pools.dollar.token), d.factory, feeTo]);
+    d.dollar = { symbol: pools.dollar.symbol, token: getAddress(pools.dollar.token), decimals: pools.dollar.decimals };
+    d.feeTo = feeTo;
+    writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
+  }
+  console.log("\nzap pools");
+  for (const r of pools.stocks) {
+    if (!d.markets[r.symbol]) continue;
+    if (!r.zapPool) {
+      console.log(`  ${r.symbol.padEnd(6)} no v3-style USDG pool: in-kind only`);
+      continue;
+    }
+    await send(`${r.symbol.padEnd(6)} setPool ${r.zapPool.dex}`, { address: d.zap, abi: Zap.abi, functionName: "setPool", args: [getAddress(r.token), getAddress(r.zapPool.pool)] });
+    d.markets[r.symbol].pool = getAddress(r.zapPool.pool);
+  }
+  writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
+}
+
 if (finalOwner && finalOwner !== account.address) {
   console.log(`\nhanding ownership to ${finalOwner}`);
   await send("adapter transferOwnership", { address: d.adapter, abi: Adapter.abi, functionName: "transferOwnership", args: [finalOwner] });
   await send("factory transferOwnership", { address: d.factory, abi: Factory.abi, functionName: "transferOwnership", args: [finalOwner] });
+  if (d.zap) await send("zap     transferOwnership", { address: d.zap, abi: Zap.abi, functionName: "transferOwnership", args: [finalOwner] });
   d.owner = finalOwner;
   writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
 }

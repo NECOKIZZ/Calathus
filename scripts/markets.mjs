@@ -402,8 +402,56 @@ async function elysium() {
   console.log(`Elysium: ${rows.length} listed Hyperliquid stocks mapped, ${live.length} already bridged${live.length ? ": " + live.map((r) => r.token).join(", ") : ""}`);
 }
 
+// ---------------------------------------------------------------- Robinhood dollar pools (for the zap)
+// For each listed Robinhood stock, the deepest USDG pool the ZapRouter can swap in directly: a Uniswap
+// v3-style pool (Uniswap v3, Aerodrome Slipstream and other forks share its swap and callback). Uniswap
+// v4 pools sit behind one PoolManager and need a different path, so they're recorded but not used yet.
+async function robinhoodPools() {
+  const RPC = process.env.RH_RPC_URL ?? "https://rpc.mainnet.chain.robinhood.com";
+  const rh = JSON.parse(readFileSync(new URL("robinhood.json", OUT), "utf8"));
+  const USDG = rh.dollar.token.toLowerCase();
+  const listed = rh.tokens.filter((t) => t.listed);
+  const rows = [];
+  for (const t of listed) {
+    const pairs = await getJson(`https://api.dexscreener.com/token-pairs/v1/robinhood/${t.token}`).catch(() => []);
+    const cands = [];
+    for (const p of Array.isArray(pairs) ? pairs : []) {
+      const a = p.baseToken.address.toLowerCase(), b = p.quoteToken.address.toLowerCase();
+      if (!((a === USDG && b === t.token.toLowerCase()) || (b === USDG && a === t.token.toLowerCase()))) continue;
+      const c = { pool: p.pairAddress, dex: `${p.dexId}${(p.labels ?? []).length ? " " + p.labels.join("/") : ""}`, liquidityUsd: Math.round(p.liquidity?.usd ?? 0), volume24hUsd: Math.round(p.volume?.h24 ?? 0), kind: "other" };
+      if (c.pool.length !== 42) c.kind = "v4";
+      else {
+        try {
+          const t0 = addrOf(await call(RPC, c.pool, "0x0dfe1681")); //    token0()
+          const t1 = addrOf(await call(RPC, c.pool, "0xd21220a7")); //    token1()
+          await call(RPC, c.pool, "0x3850c7bd"); //                        slot0()
+          c.factory = addrOf(await call(RPC, c.pool, "0xc45a0155")); //    factory()
+          const pair = [t0, t1].map((x) => x.toLowerCase()).sort().join();
+          if (pair === [USDG, t.token.toLowerCase()].sort().join()) c.kind = "v3";
+        } catch {
+          /* not a v3-style pool */
+        }
+      }
+      cands.push(c);
+    }
+    cands.sort((x, y) => y.liquidityUsd - x.liquidityUsd);
+    const v3 = cands.find((c) => c.kind === "v3") ?? null;
+    rows.push({ symbol: t.symbol, token: t.token, zapPool: v3, deepest: cands[0] ?? null, candidates: cands.slice(0, 6) });
+  }
+  save("robinhood-pools", {
+    chain: "Robinhood Chain",
+    chainId: 4663,
+    generatedAt: new Date().toISOString(),
+    dollar: rh.dollar,
+    rule: "zapPool = the deepest (DexScreener liquidity) Uniswap v3-style pool of exactly (stock, USDG); Uniswap v4 pools are not used yet",
+    counts: { listed: rows.length, zappable: rows.filter((r) => r.zapPool).length },
+    stocks: rows,
+  });
+  console.log(`Robinhood pools: ${rows.filter((r) => r.zapPool).length} of ${rows.length} listed stocks have a v3-style USDG pool; none: ${rows.filter((r) => !r.zapPool).map((r) => r.symbol).join(", ") || "-"}`);
+}
+
 const which = process.argv[2] ?? "all";
-const jobs = { base, robinhood, hyperliquid, elysium };
+const jobs = { base, robinhood, robinhoodPools, hyperliquid, elysium };
 for (const [name, fn] of Object.entries(jobs)) {
   if (which === "all" || which === name) await fn();
 }
