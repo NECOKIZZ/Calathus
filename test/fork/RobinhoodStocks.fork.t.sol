@@ -72,6 +72,8 @@ contract RobinhoodStocksForkTest is Test {
         BasketFactory.NewBasket memory p;
         p.name = "Core Four";
         p.symbol = "CORE4";
+
+        p.thesis = "A test thesis: these stocks belong together for reasons this test does not need to argue.";
         p.tokens = toks;
         p.weightsBps = new uint16[](4);
         (p.weightsBps[0], p.weightsBps[1], p.weightsBps[2], p.weightsBps[3]) = (4000, 2000, 2000, 2000);

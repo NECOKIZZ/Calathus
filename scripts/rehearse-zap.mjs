@@ -94,7 +94,7 @@ for (const usd of sizes) {
 // create a basket with USDG: $25 at 40/30/30 of three of the first basket's stocks
 {
   const toks = [...tokens].slice(0, 3).sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1));
-  const p = { name: "Made With Dollars", symbol: "MWD", tokens: toks, weightsBps: [4000, 3000, 3000], seedAmounts: [0n, 0n, 0n], creatorFeeBps: 0, mode: 0 };
+  const p = { name: "Made With Dollars", symbol: "MWD", tokens: toks, weightsBps: [4000, 3000, 3000], seedAmounts: [0n, 0n, 0n], creatorFeeBps: 0, mode: 0, thesis: "Rehearsal basket: the most liquid stock tokens on the chain, to prove create, mint and redeem." };
   const sim = await pub.simulateContract({ account: me, address: d.zap, abi: Zap.abi, functionName: "zapCreate", args: [p, 25_000_000n, [10_000, 10_000, 10_000], 1n] });
   await wait(await wallet.writeContract(sim.request));
   const sh = await pub.readContract({ address: sim.result, abi: erc20, functionName: "balanceOf", args: [me.address] });

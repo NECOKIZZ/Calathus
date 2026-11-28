@@ -81,6 +81,8 @@ contract RealBStocksForkTest is Test {
         BasketFactory.NewBasket memory p;
         p.name = "AI Kings";
         p.symbol = "AIK";
+
+        p.thesis = "A test thesis: these stocks belong together for reasons this test does not need to argue.";
         p.tokens = toks;
         p.weightsBps = new uint16[](4);
         (p.weightsBps[0], p.weightsBps[1], p.weightsBps[2], p.weightsBps[3]) = (3000, 2000, 2500, 2500);

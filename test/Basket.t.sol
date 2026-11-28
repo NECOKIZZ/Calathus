@@ -69,6 +69,8 @@ contract BasketTest is Test {
         }
         p.name = "AI Kings";
         p.symbol = "AIK";
+
+        p.thesis = "A test thesis: these stocks belong together for reasons this test does not need to argue.";
         p.tokens = new address[](n);
         p.weightsBps = ws;
         p.seedAmounts = new uint256[](n);

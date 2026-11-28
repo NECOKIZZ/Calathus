@@ -8,7 +8,7 @@ import { useSyncExternalStore } from "react";
 import { parseAbi, type Address } from "viem";
 import rh from "../../markets/robinhood.json";
 import bs from "../../markets/base.json";
-import { CURRENT } from "./chains";
+import { CURRENT, LOCAL_FORK } from "./chains";
 import { STOCKS } from "./data";
 import { client } from "./onchain";
 import { revalueBaskets } from "./baskets";
@@ -32,7 +32,7 @@ const FEEDS: Record<string, Address> = Object.fromEntries(
 );
 
 type Status = { loading: boolean; live: boolean; version: number; at: number | null };
-let status: Status = { loading: Object.keys(FEEDS).length > 0, live: false, version: 0, at: null };
+let status: Status = { loading: Object.keys(FEEDS).length > 0 && !LOCAL_FORK, live: false, version: 0, at: null };
 const subs = new Set<() => void>();
 const set = (p: Partial<Status>) => {
   status = { ...status, ...p };
@@ -112,4 +112,5 @@ async function load() {
   }
 }
 
-if (Object.keys(FEEDS).length) void load();
+// not on a local fork: a fork fetches each historical round from mainnet one by one, which stalls it
+if (Object.keys(FEEDS).length && !LOCAL_FORK) void load();

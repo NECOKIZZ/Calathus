@@ -17,9 +17,13 @@ export const client = createPublicClient({ chain, transport: http(TARGET.rpc) })
 
 export const factoryAbi = parseAbi([
   "function basketCount() view returns (uint256)",
+  "function variantsOf(address[] tokens) view returns (uint256 live, uint256 nextMinSeedUsd)",
+  "function MAX_VARIANTS() view returns (uint256)",
+  "error TooManyVariants()",
+  "error BadThesis(uint256 length)",
   "function baskets(uint256) view returns (address)",
   "function mintable(address) view returns (bool)",
-  "function createBasket((string name, string symbol, address[] tokens, uint16[] weightsBps, uint256[] seedAmounts, uint16 creatorFeeBps, uint8 mode) p) returns (address)",
+  "function createBasket((string name, string symbol, address[] tokens, uint16[] weightsBps, uint256[] seedAmounts, uint16 creatorFeeBps, uint8 mode, string thesis) p) returns (address)",
   "error ModeNotLive()",
   "error BadName()",
   "error BadTokenCount(uint256 n)",
@@ -47,6 +51,8 @@ export const vaultAbi = parseAbi([
   "function weights() view returns (uint16[])",
   "function holdings() view returns (uint256[])",
   "function creatorFeeBps() view returns (uint16)",
+  "function creator() view returns (address)",
+  "function thesis() view returns (string)",
   "function previewMint(uint256 shares) view returns (uint256[])",
   "function previewRedeem(uint256 shares) view returns (uint256[])",
   "function mint(uint256 shares, address receiver, uint256[] maxAmounts) returns (uint256[])",
@@ -66,7 +72,7 @@ export const erc20Abi = parseAbi([
 export const zapAbi = parseAbi([
   "function zapIn(address basket, uint256 usdIn, uint256[] split, uint16[] firstBps, uint256 minShares, address receiver) returns (uint256 shares)",
   "function zapOut(address basket, uint256 shares, uint16[] firstBps, uint256 minUsdOut, address receiver) returns (uint256 usdOut)",
-  "function zapCreate((string name, string symbol, address[] tokens, uint16[] weightsBps, uint256[] seedAmounts, uint16 creatorFeeBps, uint8 mode) p, uint256 usdIn, uint16[] firstBps, uint256 minShares) returns (address basket)",
+  "function zapCreate((string name, string symbol, address[] tokens, uint16[] weightsBps, uint256[] seedAmounts, uint16 creatorFeeBps, uint8 mode, string thesis) p, uint256 usdIn, uint16[] firstBps, uint256 minShares) returns (address basket)",
   "error BadRoute(address token)",
   "error NotZapper()",
   "error BasketTooSimilar(address existing, uint256 gapBps)",
@@ -98,11 +104,13 @@ export interface LiveBasket {
   weightsBps: number[];
   holdings: bigint[];
   creatorFeeBps: number;
+  creator: Address;
+  thesis: string;
 }
 
 export async function readBasket(address: Address): Promise<LiveBasket> {
   const c = { address, abi: vaultAbi } as const;
-  const [name, symbol, supply, tokens, weights, holdings, creatorFeeBps] = await Promise.all([
+  const [name, symbol, supply, tokens, weights, holdings, creatorFeeBps, creator, thesis] = await Promise.all([
     client.readContract({ ...c, functionName: "name" }),
     client.readContract({ ...c, functionName: "symbol" }),
     client.readContract({ ...c, functionName: "totalSupply" }),
@@ -110,8 +118,10 @@ export async function readBasket(address: Address): Promise<LiveBasket> {
     client.readContract({ ...c, functionName: "weights" }),
     client.readContract({ ...c, functionName: "holdings" }),
     client.readContract({ ...c, functionName: "creatorFeeBps" }),
+    client.readContract({ ...c, functionName: "creator" }),
+    client.readContract({ ...c, functionName: "thesis" }).catch(() => ""),
   ]);
-  return { address, name, symbol, supply, tokens: [...tokens], weightsBps: weights.map(Number), holdings: [...holdings], creatorFeeBps: Number(creatorFeeBps) };
+  return { address, name, symbol, supply, tokens: [...tokens], weightsBps: weights.map(Number), holdings: [...holdings], creatorFeeBps: Number(creatorFeeBps), creator, thesis };
 }
 
 export async function readAllBaskets(): Promise<LiveBasket[]> {
@@ -195,14 +205,14 @@ export async function seedAmounts(legs: Leg[], seedUsd: number) {
   return legs.map((l, i) => ((usdWad * BigInt(l.weightBps)) / 10_000n) * 10n ** BigInt(decs[i]) / prices[i].px + 1n);
 }
 
-export async function createBasket(p: { name: string; symbol: string; legs: Leg[]; seedUsd: number; owner: Address }, onStep: OnStep): Promise<Address> {
+export async function createBasket(p: { name: string; symbol: string; thesis: string; legs: Leg[]; seedUsd: number; owner: Address }, onStep: OnStep): Promise<Address> {
   if (!DEPLOYMENT) throw new Error("not deployed");
   const legs = [...p.legs].sort((a, b) => (BigInt(a.token) < BigInt(b.token) ? -1 : 1)); // the factory wants them sorted
   const amounts = await seedAmounts(legs, p.seedUsd);
   const bals = await Promise.all(legs.map((l) => balanceOf(l.token, p.owner)));
   const short = legs.filter((_, i) => bals[i] < amounts[i]).map((l) => l.symbol);
   if (short.length) throw new Error(`Not enough ${short.join(", ")} in your wallet for the seed.`);
-  const args = { name: p.name, symbol: p.symbol, tokens: legs.map((l) => l.token), weightsBps: legs.map((l) => l.weightBps), seedAmounts: amounts, creatorFeeBps: 0, mode: 0 } as const;
+  const args = { name: p.name, symbol: p.symbol, tokens: legs.map((l) => l.token), weightsBps: legs.map((l) => l.weightBps), seedAmounts: amounts, creatorFeeBps: 0, mode: 0, thesis: p.thesis } as const;
   let basket: Address | null = null;
   await run(
     [
@@ -360,10 +370,10 @@ export async function quoteZap(b: LiveBasket, side: "buy" | "sell", amount: bigi
 }
 
 /** Create a basket with dollars: the router buys the seed at the weights and creates it for you. */
-export async function zapCreate(p: { name: string; symbol: string; legs: Leg[]; usdIn: bigint; owner: Address }, slippage: number, onStep: OnStep): Promise<Address> {
+export async function zapCreate(p: { name: string; symbol: string; thesis: string; legs: Leg[]; usdIn: bigint; owner: Address }, slippage: number, onStep: OnStep): Promise<Address> {
   if (!ZAP) throw new Error("No zap on this chain.");
   const legs = [...p.legs].sort((a, b) => (BigInt(a.token) < BigInt(b.token) ? -1 : 1));
-  const args = { name: p.name, symbol: p.symbol, tokens: legs.map((l) => l.token), weightsBps: legs.map((l) => l.weightBps), seedAmounts: legs.map(() => 0n), creatorFeeBps: 0, mode: 0 } as const;
+  const args = { name: p.name, symbol: p.symbol, tokens: legs.map((l) => l.token), weightsBps: legs.map((l) => l.weightBps), seedAmounts: legs.map(() => 0n), creatorFeeBps: 0, mode: 0, thesis: p.thesis } as const;
   let basket: Address | null = null;
   await run(
     [
@@ -383,4 +393,15 @@ export async function zapCreate(p: { name: string; symbol: string; legs: Leg[]; 
     onStep,
   );
   return basket!;
+}
+
+/** How many live baskets already hold exactly these stocks, and the seed (USD) the next one needs. */
+export async function variantsOf(tokens: Address[]): Promise<{ live: number; max: number; nextSeedUsd: number | null }> {
+  if (!DEPLOYMENT) return { live: 0, max: 5, nextSeedUsd: 10 };
+  const sorted = [...tokens].sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1));
+  const [[live, next], max] = await Promise.all([
+    client.readContract({ address: DEPLOYMENT.factory, abi: factoryAbi, functionName: "variantsOf", args: [sorted] }),
+    client.readContract({ address: DEPLOYMENT.factory, abi: factoryAbi, functionName: "MAX_VARIANTS" }),
+  ]);
+  return { live: Number(live), max: Number(max), nextSeedUsd: next > 10n ** 40n ? null : Number(next) / 1e18 };
 }

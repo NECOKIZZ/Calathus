@@ -49,6 +49,12 @@ All three pass as of 27 Nov. Base's basket path runs live through `npm run probe
 | 3.6 | **SPCXD issuer** | Its deployer (`0xc96f…`) isn't a known issuer | Verify who backs it before seeding baskets with it. It's the deepest SpaceX book on Hyperliquid. |
 | 3.7 | **Exit liquidity on Elysium** | Redeeming gives Elysium tokens; selling them on Hyperliquid means bridging back through a ~24-hour challenge | An Elysium DEX pool per listed stock would let holders sell at once. |
 
+## 3b. New rules not yet in SPEC.md (added 28 Nov, at your request)
+
+- **A thesis per basket.** Every basket carries its creator's thesis (40–1,000 bytes), written into the basket's contract at creation and never editable. It replaces the short description. Basket pages show it as a pull quote.
+- **A fair cap on variations.** At most **5 live baskets per set of stocks**, each at least 10% apart in weights. Each extra one needs **double the seed**: $10, $20, $40, $80, $160, which makes squatting a popular set expensive. A basket emptied by its creator stops counting, so its slot and weights free up. The builder shows how many variations exist and the seed the next one needs.
+- SPEC §3.1 still says "no near-clones" without these numbers. I left the spec alone (your rule); say if you want it updated.
+
 ## 4. In the app
 
 | # | What | State |

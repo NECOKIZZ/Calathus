@@ -59,6 +59,8 @@ contract ZapRouterTest is Test {
         BasketFactory.NewBasket memory p;
         p.name = "Core Three";
         p.symbol = "CORE3";
+
+        p.thesis = "A test thesis: these stocks belong together for reasons this test does not need to argue.";
         p.tokens = new address[](3);
         p.weightsBps = new uint16[](3);
         p.seedAmounts = new uint256[](3);
@@ -223,6 +225,8 @@ contract ZapRouterTest is Test {
         BasketFactory.NewBasket memory p;
         p.name = "Dollar Made";
         p.symbol = "DLR";
+
+        p.thesis = "A test thesis: these stocks belong together for reasons this test does not need to argue.";
         p.tokens = v.tokens();
         p.weightsBps = new uint16[](3);
         (p.weightsBps[0], p.weightsBps[1], p.weightsBps[2]) = (5000, 2500, 2500); // far from 34/33/33: no clone
@@ -241,6 +245,8 @@ contract ZapRouterTest is Test {
         BasketFactory.NewBasket memory p;
         p.name = "Too Small";
         p.symbol = "TINY";
+
+        p.thesis = "A test thesis: these stocks belong together for reasons this test does not need to argue.";
         p.tokens = v.tokens();
         p.weightsBps = new uint16[](3);
         (p.weightsBps[0], p.weightsBps[1], p.weightsBps[2]) = (5000, 2500, 2500);

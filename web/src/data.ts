@@ -119,7 +119,7 @@ export interface Basket {
   symbol: string;
   creator: string;
   mode: "Rider" | "Rebalancer";
-  blurb: string;
+  thesis: string; //                   the creator's case for the basket (on chain for live baskets)
   parts: { t: string; w: number }[]; // weights in %
   price: number; //                     per share, USD
   change24h: number;
@@ -152,7 +152,8 @@ const DEMO_BASKETS: Basket[] = [
       symbol: "AIK",
       creator: "kemi",
       mode: "Rider",
-      blurb: "The companies selling the picks and shovels of AI.",
+      thesis:
+        "Whoever wins the AI race, they all buy from the same shops. NVIDIA and AMD sell the chips, TSMC makes them, and Microsoft rents them out by the hour. I'd rather own the shovel sellers than guess which miner strikes gold.",
       parts: [
         { t: "NVDA", w: 30 },
         { t: "MSFT", w: 25 },
@@ -171,7 +172,8 @@ const DEMO_BASKETS: Basket[] = [
       symbol: "CORE4",
       creator: "tolu",
       mode: "Rider",
-      blurb: "The S&P 500, the Nasdaq, and two giants on top.",
+      thesis:
+        "Most people should own the market and stop there. This is the market, the S&P 500 and the Nasdaq at 60%, with two names I believe in on top. If Tesla and NVIDIA disappoint, the index still carries you.",
       parts: [
         { t: "SPY", w: 40 },
         { t: "QQQ", w: 20 },
@@ -190,7 +192,8 @@ const DEMO_BASKETS: Basket[] = [
       symbol: "BIGT",
       creator: "ada",
       mode: "Rider",
-      blurb: "Four platforms, equal weights.",
+      thesis:
+        "Four companies own how the world searches, shops, works and scrolls. Each is a toll booth with a moat. Equal weights, because I can't tell you which toll booth grows fastest, only that all four keep collecting.",
       parts: [
         { t: "MSFT", w: 25 },
         { t: "GOOGL", w: 25 },
@@ -209,7 +212,8 @@ const DEMO_BASKETS: Basket[] = [
       symbol: "CHIPS",
       creator: "femi",
       mode: "Rider",
-      blurb: "From the fab to the memory: the whole chip stack.",
+      thesis:
+        "Every AI model runs on the same stack: a GPU designed by NVIDIA or AMD, fabbed by TSMC, fed by Micron's memory, with Intel fighting to be the second fab. Own the whole stack and you own the bottleneck, wherever it moves.",
       parts: [
         { t: "NVDA", w: 25 },
         { t: "TSM", w: 25 },
@@ -229,7 +233,8 @@ const DEMO_BASKETS: Basket[] = [
       symbol: "FRNT",
       creator: "zainab",
       mode: "Rider",
-      blurb: "Rockets, AI software and crypto rails. Bold, and it moves.",
+      thesis:
+        "Four bets on the next decade's infrastructure: rockets and satellites, software that runs governments, the exchange crypto trades on, and the dollar it settles in. Volatile on purpose. Size it like a bet.",
       parts: [
         { t: "SPCX", w: 40 },
         { t: "PLTR", w: 25 },
@@ -248,7 +253,8 @@ const DEMO_BASKETS: Basket[] = [
       symbol: "STDY",
       creator: "bayo",
       mode: "Rider",
-      blurb: "Two index funds and a little oil. Sleeps well.",
+      thesis:
+        "Half the S&P 500, a third the Nasdaq, and a slice of oil as a hedge for when inflation bites. Nothing clever. It's the basket you hold while you're busy living.",
       parts: [
         { t: "SPY", w: 50 },
         { t: "QQQ", w: 30 },
@@ -266,7 +272,8 @@ const DEMO_BASKETS: Basket[] = [
       symbol: "MEM",
       creator: "ife",
       mode: "Rider",
-      blurb: "The chips AI remembers with: memory makers and the GPU that eats it.",
+      thesis:
+        "Every GPU is starved for memory. High-bandwidth memory is sold out years ahead, and only a few companies can make it. Own the two that do, plus the biggest buyer, and you own the bottleneck.",
       parts: [
         { t: "MU", w: 35 },
         { t: "SKHY", w: 35 },
@@ -284,7 +291,8 @@ const DEMO_BASKETS: Basket[] = [
       symbol: "BIG7",
       creator: "seyi",
       mode: "Rider",
-      blurb: "The seven giants of the US market, close to equal.",
+      thesis:
+        "Seven companies make up a third of the US market and most of its earnings growth. Instead of picking one, hold all seven at close to equal weights, so no single one decides your year.",
       parts: [
         { t: "AAPL", w: 15 },
         { t: "MSFT", w: 15 },

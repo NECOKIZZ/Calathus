@@ -164,6 +164,8 @@ contract HyperCorePriceAdapterTest is Test {
         BasketFactory.NewBasket memory p;
         p.name = "Hyper Core";
         p.symbol = "HCORE";
+
+        p.thesis = "A test thesis: these stocks belong together for reasons this test does not need to argue.";
         p.tokens = new address[](3);
         p.weightsBps = new uint16[](3);
         p.seedAmounts = new uint256[](3);

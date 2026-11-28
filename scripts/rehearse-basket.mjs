@@ -69,7 +69,7 @@ for (const [name, w] of Object.entries(pick)) {
   legs.push({ name, token, w, dec, seed });
 }
 legs.sort((a, b) => (BigInt(a.token) < BigInt(b.token) ? -1 : 1));
-const p = { name: "Rehearsal", symbol: "RHSL", tokens: legs.map((l) => l.token), weightsBps: legs.map((l) => l.w), seedAmounts: legs.map((l) => l.seed), creatorFeeBps: 0, mode: 0 };
+const p = { name: "Rehearsal", symbol: "RHSL", tokens: legs.map((l) => l.token), weightsBps: legs.map((l) => l.w), seedAmounts: legs.map((l) => l.seed), creatorFeeBps: 0, mode: 0, thesis: "Rehearsal basket: the most liquid stock tokens on the chain, to prove create, mint and redeem." };
 const sim = await pub.simulateContract({ address: d.factory, abi: Factory.abi, functionName: "createBasket", args: [p], account: me });
 await wait(await wallet.writeContract(sim.request));
 const basket = sim.result;

@@ -3,7 +3,7 @@ import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
 import { Plus, Minus, X, ArrowRight } from "lucide-react";
 import { BASKETS, PREVIEW, STOCKS, tracking, usd } from "../data";
 import { CURRENT } from "../chains";
-import { ZAP, createBasket, unzappable, zapCreate, type Step } from "../onchain";
+import { ZAP, createBasket, unzappable, variantsOf, zapCreate, type Step } from "../onchain";
 import { parseUnits } from "viem";
 import { reloadBaskets } from "../baskets";
 import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "../wallet";
@@ -270,7 +270,23 @@ export function Builder({ first }: { first?: string }) {
   const dollars = !!ZAP || (PREVIEW && CURRENT.key === "robinhood");
   const dollar = ZAP?.dollar.symbol ?? CURRENT.dollar;
   const [withUsd, setWithUsd] = useState(dollars);
-  const minSeed = withUsd ? 11 : 10; // a dollar seed loses ~1% to fees and pools; 11 always clears the 10 minimum
+  // variations of the same stocks: at most 5 live, the seed doubling for each ($10, $20, $40, $80, $160)
+  const [variants, setVariants] = useState<{ live: number; max: number; nextSeedUsd: number | null } | null>(null);
+  useEffect(() => {
+    setVariants(null);
+    if (PREVIEW || chosen.length < 3) return;
+    let on = true;
+    variantsOf(chosen.map((t) => STOCKS[t].token)).then((v) => on && setVariants(v), () => undefined);
+    return () => {
+      on = false;
+    };
+  }, [chosen.join()]);
+  const baseSeed = variants?.nextSeedUsd ?? 10;
+  const minSeed = withUsd ? Math.ceil(baseSeed * 1.1) : baseSeed; // a dollar seed loses ~1% to fees and pools
+  const full = variants !== null && variants.nextSeedUsd === null;
+  const [thesis, setThesis] = useState("");
+  const thesisLen = new TextEncoder().encode(thesis.trim()).length;
+  const thesisOk = thesisLen >= 40 && thesisLen <= 1000;
   const noRoute = ZAP ? unzappable(chosen.map((t) => STOCKS[t].token)).map((a) => Object.values(STOCKS).find((x) => x.token === a)?.ticker ?? a) : [];
   const named = name.trim().length >= 2 && /^[A-Z0-9]{2,8}$/.test(symbol);
 
@@ -282,8 +298,8 @@ export function Builder({ first }: { first?: string }) {
     try {
       const legs = chosen.map((t, i) => ({ token: STOCKS[t].token, symbol: STOCKS[t].symbol, weightBps: bps[i] }));
       const addr = withUsd && ZAP
-        ? await zapCreate({ name: name.trim(), symbol, legs, usdIn: parseUnits(seed, ZAP.dollar.decimals), owner: w.address }, 0.01, setSteps)
-        : await createBasket({ name: name.trim(), symbol, legs, seedUsd, owner: w.address }, setSteps);
+        ? await zapCreate({ name: name.trim(), symbol, thesis: thesis.trim(), legs, usdIn: parseUnits(seed, ZAP.dollar.decimals), owner: w.address }, 0.01, setSteps)
+        : await createBasket({ name: name.trim(), symbol, thesis: thesis.trim(), legs, seedUsd, owner: w.address }, setSteps);
       await reloadBaskets();
       go(`/basket/${addr.toLowerCase()}`);
     } catch (e) {
@@ -299,7 +315,11 @@ export function Builder({ first }: { first?: string }) {
       ? `Add ${3 - chosen.length} more`
       : !named
         ? "Name it first"
-        : seedUsd < minSeed
+        : !thesisOk
+          ? "Write your thesis"
+          : full
+            ? "5 variations already exist"
+            : seedUsd < minSeed
           ? `Seed at least ${usd(minSeed, 0)}`
           : !w.address
             ? "Connect wallet"
@@ -308,7 +328,7 @@ export function Builder({ first }: { first?: string }) {
               : busy
                 ? "Check your wallet…"
                 : "Create basket";
-  const disabled = PREVIEW || !ok || !named || seedUsd < minSeed || busy || (withUsd && noRoute.length > 0);
+  const disabled = PREVIEW || !ok || !named || !thesisOk || full || seedUsd < minSeed || busy || (withUsd && noRoute.length > 0);
 
   return (
     <div style={{ position: "relative", marginTop: 64 }}>
@@ -357,6 +377,28 @@ export function Builder({ first }: { first?: string }) {
             ))}
             {!chosen.length && <span className="dim">Pick at least 3.</span>}
           </div>
+          <label className="eyebrow" htmlFor="thesis" style={{ display: "flex", justifyContent: "space-between", margin: "24px 0 10px" }}>
+            <span>Your thesis</span>
+            <span className="mono" style={{ color: thesisLen > 1000 ? "var(--down)" : undefined }}>
+              {thesisLen}/1000
+            </span>
+          </label>
+          <textarea
+            id="thesis"
+            className="field"
+            value={thesis}
+            onChange={(e) => setThesis(e.target.value)}
+            placeholder="Why these stocks, at these weights? Make the case: it's stored in the basket for good."
+            rows={4}
+            style={{ width: "100%", resize: "vertical", fontSize: 14, lineHeight: 1.5, padding: "12px 14px", height: "auto", fontFamily: "var(--f-text)" }}
+          />
+          {variants && variants.live > 0 && (
+            <div className="dim" style={{ fontSize: 12, marginTop: 10, lineHeight: 1.5 }}>
+              {full
+                ? `These stocks already have ${variants.max} live baskets, the most allowed. Buy into one, or change a stock.`
+                : `${variants.live} of ${variants.max} variations of these stocks exist. The next needs a ${usd(baseSeed, 0)} seed and weights at least 10% apart from each.`}
+            </div>
+          )}
           <hr className="divider" style={{ margin: "24px 0" }} />
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 14, marginBottom: 8 }}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>
@@ -381,7 +423,7 @@ export function Builder({ first }: { first?: string }) {
             {withUsd
               ? noRoute.length
                 ? `${noRoute.join(", ")} can't be bought with ${dollar} yet: use Stocks.`
-                : `Paid in ${dollar}: we buy the stocks at your weights (0.20% fee plus pool costs, about 1% in all). At least $11, so the seed clears the $10 minimum.`
+                : `Paid in ${dollar}: we buy the stocks at your weights (0.20% fee plus pool costs, about 1% in all). At least ${usd(minSeed, 0)}, so the seed clears the ${usd(baseSeed, 0)} minimum.`
               : ok && seedUsd >= 10
                 ? chosen.map((t, i) => `${((seedUsd * bps[i]) / 10_000 / STOCKS[t].price).toFixed(4)} ${STOCKS[t].symbol}`).join(" · ")
                 : "At least $10, paid from your wallet at the weights above."}

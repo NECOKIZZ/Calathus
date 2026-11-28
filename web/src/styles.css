@@ -1482,3 +1482,19 @@ img {
     transform: rotate(360deg);
   }
 }
+
+/* a basket's thesis: the creator's case, set like a pull quote on a hairline */
+.thesis {
+  margin-top: 64px;
+  padding-top: 28px;
+  border-top: 1px solid var(--line-2);
+  max-width: 860px;
+}
+.thesis blockquote {
+  margin: 18px 0 0;
+  font-family: var(--f-display);
+  font-size: 30px;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}

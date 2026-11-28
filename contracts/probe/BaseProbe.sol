@@ -32,6 +32,8 @@ contract BaseProbe {
         BasketFactory.NewBasket memory p;
         p.name = "Base Big Four";
         p.symbol = "BB4";
+
+        p.thesis = "A test thesis: these stocks belong together for reasons this test does not need to argue.";
         p.tokens = new address[](4);
         p.weightsBps = new uint16[](4);
         p.seedAmounts = new uint256[](4);

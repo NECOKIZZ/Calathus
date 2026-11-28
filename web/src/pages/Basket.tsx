@@ -91,7 +91,7 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
             {b.name} <span className="dim" style={{ fontFamily: "var(--f-text)", fontSize: 22, letterSpacing: 0 }}>{b.symbol}</span>
           </h1>
           <div className="muted" style={{ fontSize: 15, marginTop: 8 }}>
-            {[b.blurb, b.creator && `by ${b.creator}`, CHAIN.name].filter(Boolean).join(" · ")}
+            {[b.creator && `by ${b.creator}`, CHAIN.name].filter(Boolean).join(" · ")}
           </div>
         </div>
       </div>
@@ -122,6 +122,15 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
           </>
         )}
       </div>
+
+      {/* the creator's case */}
+      {b.thesis && (
+        <section className="thesis">
+          <div className="eyebrow">The thesis{b.creator ? ` · ${b.creator}` : ""}</div>
+          <blockquote>{b.thesis}</blockquote>
+          {b.address && <div className="mono dim" style={{ fontSize: 11, marginTop: 16 }}>WRITTEN INTO THE BASKET AT CREATION · CAN'T BE EDITED</div>}
+        </section>
+      )}
 
       {/* token vs what's inside, and trade */}
       <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: 24, marginTop: 64, position: "relative" }}>

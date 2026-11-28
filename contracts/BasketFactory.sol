@@ -38,6 +38,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         uint256[] seedAmounts; //  raw token units the creator puts in
         uint16 creatorFeeBps; //   0–100, charged on zaps in
         BasketVault.Mode mode;
+        string thesis; //          why this basket: 40–1,000 bytes, stored in the basket for good
     }
 
     uint256 public constant MIN_TOKENS = 3;
@@ -51,7 +52,9 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     uint16 public constant MAX_CREATOR_FEE_BPS = 100; //   1%
     uint256 public constant MIN_SEED_USD = 10e18; //       $10
     uint256 public constant INITIAL_SHARE_USD = 10e18; //  a new basket's share starts at $10
-    uint256 public constant MAX_VARIANTS = 64; //          baskets with the same token set
+    uint256 public constant MAX_VARIANTS = 5; //           live baskets with the same token set
+    uint256 public constant MIN_THESIS_BYTES = 40;
+    uint256 public constant MAX_THESIS_BYTES = 1000;
     uint256 public constant MAX_NAME_BYTES = 32;
     uint256 public constant MAX_SYMBOL_BYTES = 12;
 
@@ -94,6 +97,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     error CreatorFeeTooHigh(uint16 feeBps);
     error BasketTooSimilar(address existing, uint256 gapBps);
     error TooManyVariants();
+    error BadThesis(uint256 length);
     error NoPrice(address token);
     error SeedTooSmall(uint256 usd);
     error SeedOffWeights(uint256 index, uint256 actualBps, uint16 declaredBps);
@@ -169,11 +173,11 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         if (p.mode == BasketVault.Mode.REBALANCER && !rebalancerLive) revert ModeNotLive();
         _checkRules(p);
         bytes32 composition = compositionOf(p.tokens);
-        _checkNotClone(composition, p.weightsBps);
-        uint256 seedUsd = _checkSeed(p.tokens, p.weightsBps, p.seedAmounts);
+        uint256 live = _checkNotClone(composition, p.weightsBps);
+        uint256 seedUsd = _checkSeed(p.tokens, p.weightsBps, p.seedAmounts, minSeedFor(live));
 
         BasketVault vault =
-            new BasketVault(p.name, p.symbol, p.tokens, p.weightsBps, creator, p.creatorFeeBps, p.mode);
+            new BasketVault(p.name, p.symbol, p.tokens, p.weightsBps, creator, p.creatorFeeBps, p.mode, p.thesis);
         basket = address(vault);
         for (uint256 i; i < p.tokens.length; ++i) {
             IERC20 t = IERC20(p.tokens[i]);
@@ -194,6 +198,8 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         uint256 nameLen = bytes(p.name).length;
         uint256 symLen = bytes(p.symbol).length;
         if (nameLen == 0 || nameLen > MAX_NAME_BYTES || symLen == 0 || symLen > MAX_SYMBOL_BYTES) revert BadName();
+        uint256 thesisLen = bytes(p.thesis).length;
+        if (thesisLen < MIN_THESIS_BYTES || thesisLen > MAX_THESIS_BYTES) revert BadThesis(thesisLen);
         uint256 n = p.tokens.length;
         if (n < MIN_TOKENS || n > MAX_TOKENS) revert BadTokenCount(n);
         if (p.weightsBps.length != n || p.seedAmounts.length != n) revert LengthMismatch();
@@ -217,17 +223,41 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         if (cryptoBps > MAX_CRYPTO_BPS) revert TooMuchCrypto(cryptoBps);
     }
 
-    function _checkNotClone(bytes32 composition, uint16[] calldata weights_) internal view {
+    /// Variations of the same stocks: at most MAX_VARIANTS live ones, each at least MIN_GAP_BPS apart in
+    /// weights from every live one. A basket whose creator has redeemed everything (only the dead
+    /// shares are left) is no longer live: it frees its slot and its weights.
+    /// @return live how many live baskets already hold exactly these stocks
+    function _checkNotClone(bytes32 composition, uint16[] calldata weights_) internal view returns (uint256 live) {
         address[] storage same = _byComposition[composition];
-        if (same.length >= MAX_VARIANTS) revert TooManyVariants();
         for (uint256 i; i < same.length; ++i) {
-            uint256 gap = weightGap(weights_, BasketVault(same[i]).weights());
+            BasketVault b = BasketVault(same[i]);
+            if (b.totalSupply() <= b.DEAD_SHARES()) continue;
+            uint256 gap = weightGap(weights_, b.weights());
             if (gap < MIN_GAP_BPS) revert BasketTooSimilar(same[i], gap);
+            ++live;
         }
+        if (live >= MAX_VARIANTS) revert TooManyVariants();
+    }
+
+    /// @notice The seed a new basket needs when `live` baskets already hold the same stocks: $10 for the
+    /// first, doubling for each variation after it ($20, $40, $80, $160). Variations stay possible,
+    /// but filling a stock set with junk to block others gets expensive fast.
+    function minSeedFor(uint256 live) public pure returns (uint256) {
+        return MIN_SEED_USD << live;
+    }
+
+    /// @notice How many live baskets hold exactly these stocks, and the seed the next one needs.
+    function variantsOf(address[] memory tokens) external view returns (uint256 live, uint256 nextMinSeedUsd) {
+        address[] storage same = _byComposition[compositionOf(tokens)];
+        for (uint256 i; i < same.length; ++i) {
+            BasketVault b = BasketVault(same[i]);
+            if (b.totalSupply() > b.DEAD_SHARES()) ++live;
+        }
+        nextMinSeedUsd = live >= MAX_VARIANTS ? type(uint256).max : minSeedFor(live);
     }
 
     /// @return total the seed's value in USD (18 decimals)
-    function _checkSeed(address[] calldata tokens_, uint16[] calldata weights_, uint256[] calldata amounts)
+    function _checkSeed(address[] calldata tokens_, uint16[] calldata weights_, uint256[] calldata amounts, uint256 minSeed)
         internal
         view
         returns (uint256 total)
@@ -240,7 +270,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
             values[i] = Math.mulDiv(amounts[i], px, 10 ** IERC20Metadata(tokens_[i]).decimals());
             total += values[i];
         }
-        if (total < MIN_SEED_USD) revert SeedTooSmall(total);
+        if (total < minSeed) revert SeedTooSmall(total);
         for (uint256 i; i < n; ++i) {
             uint256 actual = Math.mulDiv(values[i], 10_000, total);
             uint256 d = actual > weights_[i] ? actual - weights_[i] : weights_[i] - actual;

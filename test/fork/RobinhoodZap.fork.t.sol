@@ -68,6 +68,8 @@ contract RobinhoodZapForkTest is Test {
         BasketFactory.NewBasket memory p;
         p.name = "Core Four";
         p.symbol = "CORE4";
+
+        p.thesis = "A test thesis: these stocks belong together for reasons this test does not need to argue.";
         p.tokens = new address[](4);
         p.weightsBps = new uint16[](4);
         p.seedAmounts = new uint256[](4);
@@ -140,6 +142,8 @@ contract RobinhoodZapForkTest is Test {
         BasketFactory.NewBasket memory p;
         p.name = "Made With Dollars";
         p.symbol = "MWD";
+
+        p.thesis = "A test thesis: these stocks belong together for reasons this test does not need to argue.";
         p.tokens = new address[](3);
         p.weightsBps = new uint16[](3);
         p.seedAmounts = new uint256[](3);

@@ -64,6 +64,7 @@ const p = {
   tokens: legs.map((l) => l.token),
   weightsBps: legs.map((l) => l.w),
   seedAmounts: legs.map((l) => l.seed),
+  thesis: "Rehearsal basket: the most liquid stock tokens on the chain, to prove create, mint and redeem.",
 };
 // fill any remaining NewBasket fields with defaults from the ABI
 const createAbi = Factory.abi.find((x) => x.name === "createBasket");

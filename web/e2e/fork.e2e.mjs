@@ -128,7 +128,8 @@ for (const [i, combo] of COMBOS.entries()) {
   for (const t of combo.slice(1)) await page.locator("button[aria-pressed=false]", { hasText: t }).first().click();
   await page.getByLabel("Basket name").fill(`Fork ${combo.join(" ")}`);
   await page.getByLabel("Basket ticker").fill(`FORK${i}`);
-  await page.getByLabel("Seed in dollars").fill("12");
+  await page.locator("#thesis").fill("An end-to-end test basket: liquid index funds and giants, to prove creating works in the app.");
+  await page.getByLabel("Seed in dollars").fill(i === 0 ? "12" : "60"); // a variation of existing stocks needs a bigger seed
   if (i === 0) await shot("4-builder");
   await page.getByRole("button", { name: "Create basket" }).click();
   const done = await Promise.race([
