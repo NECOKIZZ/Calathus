@@ -166,6 +166,10 @@ const REASONS: Record<string, string> = {
   TooLittle: "Redeeming now gives less than expected. Try again.",
   NotMintable: "One of this basket's stocks is paused for new mints. You can still redeem.",
   ModeNotLive: "That basket mode isn't live yet.",
+  TooFewShares: "Prices moved more than your 1% limit before the buy landed. Nothing was spent; try again.",
+  TooLittleOut: "Prices moved more than your 1% limit before the sale landed. Nothing was sold; try again.",
+  TokenUnavailable: "One of this basket's stocks is paused right now, so it can't be sold for dollars. Redeem in kind instead.",
+  NoPool: "One of this basket's stocks has no dollar pool. Use in kind.",
 };
 
 export function friendly(e: unknown): string {

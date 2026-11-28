@@ -1,6 +1,6 @@
 # What's open
 
-Status on 27 Nov 2026. **Done:** baskets (create, mint, redeem in kind) on all three chains, from the contracts through the web app, rehearsed on local forks of each chain's mainnet. **Open:** everything below. Each item says what it blocks and who has to act.
+Status on 28 Nov 2026. **Done:** baskets (create, mint, redeem in kind) on all three chains, from the contracts through the web app, rehearsed on local forks of each chain's mainnet. **Open:** everything below. Each item says what it blocks and who has to act.
 
 ## 1. Needs the owner (you)
 
@@ -8,7 +8,7 @@ Status on 27 Nov 2026. **Done:** baskets (create, mint, redeem in kind) on all t
 |---|---|---|---|
 | 1.1 | **Deploy to Elysium** | Elysium going live | `DEPLOYER_KEY=0x… KEEPER=0x… OWNER=0x… npm run elysium:deploy`. The deployer needs HYPE for about 25 transactions. |
 | 1.2 | **Run the Elysium price keeper** | Creating baskets on Elysium until Kinetiq's upgrade | `KEEPER_KEY=0x… npm run elysium:keeper`, on a machine that stays up, with a little HYPE. Prices expire after 5 minutes, so if the keeper stops, new baskets stop (existing ones keep minting and redeeming). |
-| 1.3 | **Deploy to Robinhood Chain** | Robinhood going live | `DEPLOYER_KEY=0x… OWNER=0x… npm run robinhood:deploy`. About 42 transactions, ETH for gas. |
+| 1.3 | **Deploy to Robinhood Chain** (the priority: that's where the liquidity is) | Robinhood going live | `DEPLOYER_KEY=0x… OWNER=0x… FEE_TO=0x… npm run robinhood:deploy`. About 62 transactions, ETH for gas: the factory, the price adapter, 20 stocks, the ZapRouter and its 19 USDG pools. `FEE_TO` receives the 0.20% zap fee (default: `OWNER`). Then do a **live $10 buy and sell** in the app before announcing. |
 | 1.4 | **Deploy to Base** | Base going live | `DEPLOYER_KEY=0x… OWNER=0x… npm run base:deploy`. About 26 transactions, ETH for gas. |
 | 1.5 | **Commit each `deployments/<chain>.json`** and rebuild the site | The site switching that chain from preview to live | The deploy writes the file. The web build reads it, and the chain's "preview" bar disappears. |
 | 1.6 | **Seed the house baskets** | Something to mint on day one | Create them in the app with stocks from your wallet, at least $10 each. Elysium's: NVDA/SPY/QQQ/TSLA ("Core Four"), Big Tech, Big Seven, Memory. |
@@ -40,7 +40,10 @@ All three pass as of 27 Nov. Base's basket path runs live through `npm run probe
 
 | # | What | Why it's open | Notes |
 |---|---|---|---|
-| 3.1 | **ZapRouter: buy and sell baskets with dollars** (Robinhood, Base) | Spec step 2; deprioritised earlier | USDG/USDC in → swaps to each stock → mint in kind with what was actually bought; and the reverse. Needs the swap routes (Uniswap v4 pools on Base, DEX pools on Robinhood) and a minimum-out from the user. Until then the app mints and redeems **in kind**: you need the stocks themselves. |
+| 3.1 | **Zaps on Base and Elysium** | **Built for Robinhood (USDG).** Base needs its USDC pools scanned, and if they're Uniswap v4 (likely for B20 tokens), a v4 path in the router | On Robinhood, Buy/Sell swaps through each stock's deepest Uniswap v3-style USDG pool (Uniswap v3, Aerodrome). Measured on a fork: about **0.9% all-in to buy** (0.20% fee, pool fees, impact) and **0.7% to sell**, flat from $10 to $10,000. |
+| 3.1a | **TSM on Robinhood** | Its only USDG pools are Uniswap v4 | Baskets holding TSM are in kind only, and the app says so. A v4 path in the router (Uniswap v4 PoolManager unlock and callback) would fix it, and would also reach the v4 pools that are deeper than the v3 ones for SPY, MSTR, COIN, PLTR and AMD. |
+| 3.1b | **Bigger zaps** | One pool per stock | Past about $10k per stock, splitting across two pools (e.g. Uniswap v3 + Aerodrome for SPY) cuts impact. The router takes one pool per stock today. |
+| 3.1c | **Creating a basket with USDG** | The builder seeds in kind | A creator without the stocks can't make a basket yet. Fix: let the builder buy the seed through the zap pools, then create. |
 | 3.2 | **Buying on Elysium through ElysiumCoreWriter** | Its orders execute on the user's own Hyperliquid account, and the agent can't withdraw or transfer, so bought stocks can't flow into a basket in one step | Options in `docs/CHAINS.md` → Elysium → "Still to do". My pick is a guided buy: we buy on the user's account, the user signs one transfer to Elysium, and the basket mints when the stocks arrive. **Needs your decision.** |
 | 3.3 | **Funding League contract** (`FundingLeague`) and its keeper engine | Spec step 3 | The League page, the pot and the standings are **demo data** on every chain. The funding rate, minimum stake and creator share are still open (SPEC §9.7). Legal review first (SPEC §9.6). |
 | 3.4 | **Rebalancer baskets** | Needs an on-chain price trusted for trading, not just for the seed check (SPEC §9.1) | `factory.rebalancerLive` stays false; every basket is a Rider. |
@@ -63,8 +66,10 @@ All three pass as of 27 Nov. Base's basket path runs live through `npm run probe
 
 - **Contracts:** `npm test`, 59 passing.
 - **Elysium:** `npm run elysium:rehearse` on a fork of Elysium mainnet passes: deploy, a price push, then a real four-stock basket created, minted and redeemed.
-- **Robinhood:** `npm run robinhood:rehearse` passes the same way. All 20 stocks priced.
+- **Robinhood:** `npm run robinhood:rehearse` passes the same way. All 20 stocks are priced, the ZapRouter is deployed with 19 pools, and real USDG zaps of $10, $1,000 and $10,000 go in and out through the real pools. `npm run test:fork` also runs the same zaps as a Solidity fork test.
+- **Local forks:** Robinhood Chain is an Arbitrum chain, and Aerodrome's pools call the ArbSys precompile, which a local fork can't run. The rehearsals stand in `MockArbSys` at `0x…64`; the real chain has the real one.
 - **Base:** the deploy rehearsal priced all 12 stocks; `npm run probe:base` passes live.
+- **Web, end to end on Robinhood (28 Nov):** the same test on the Robinhood fork buys with $50 USDG, sells 2 shares for USDG, mints and redeems in kind, and creates a basket. It passes.
 - **Web, end to end:** `web/e2e/fork.e2e.mjs` runs the built app against the Elysium fork with a test wallet announced over EIP-6963. It passes:
   1. Lists the basket read from the chain.
   2. Connects through the modal.

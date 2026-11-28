@@ -44,6 +44,7 @@ export const vaultAbi = parseAbi([
   "function tokens() view returns (address[])",
   "function weights() view returns (uint16[])",
   "function holdings() view returns (uint256[])",
+  "function creatorFeeBps() view returns (uint16)",
   "function previewMint(uint256 shares) view returns (uint256[])",
   "function previewRedeem(uint256 shares) view returns (uint256[])",
   "function mint(uint256 shares, address receiver, uint256[] maxAmounts) returns (uint256[])",
@@ -60,6 +61,19 @@ export const erc20Abi = parseAbi([
   "function allowance(address owner, address spender) view returns (uint256)",
   "function approve(address spender, uint256 amount) returns (bool)",
 ]);
+export const zapAbi = parseAbi([
+  "function zapIn(address basket, uint256 usdIn, uint256[] split, uint256 minShares, address receiver) returns (uint256 shares)",
+  "function zapOut(address basket, uint256 shares, uint256 minUsdOut, address receiver) returns (uint256 usdOut)",
+  "error NotBasket(address basket)",
+  "error NoPool(address token)",
+  "error BadSplit()",
+  "error TooFewShares(uint256 shares, uint256 minShares)",
+  "error TooLittleOut(uint256 usdOut, uint256 minUsdOut)",
+  "error TokenUnavailable(address token)",
+  "error ZeroAmount()",
+  "error TooMuch(uint256 index, uint256 need, uint256 max)",
+  "error NotMintable(address token)",
+]);
 export const adapterAbi = parseAbi(["function priceOf(address token) view returns (uint256 usdWad, bool ok)"]);
 
 // ------------------------------------------------------------------ reads
@@ -71,19 +85,21 @@ export interface LiveBasket {
   tokens: Address[];
   weightsBps: number[];
   holdings: bigint[];
+  creatorFeeBps: number;
 }
 
 export async function readBasket(address: Address): Promise<LiveBasket> {
   const c = { address, abi: vaultAbi } as const;
-  const [name, symbol, supply, tokens, weights, holdings] = await Promise.all([
+  const [name, symbol, supply, tokens, weights, holdings, creatorFeeBps] = await Promise.all([
     client.readContract({ ...c, functionName: "name" }),
     client.readContract({ ...c, functionName: "symbol" }),
     client.readContract({ ...c, functionName: "totalSupply" }),
     client.readContract({ ...c, functionName: "tokens" }),
     client.readContract({ ...c, functionName: "weights" }),
     client.readContract({ ...c, functionName: "holdings" }),
+    client.readContract({ ...c, functionName: "creatorFeeBps" }),
   ]);
-  return { address, name, symbol, supply, tokens: [...tokens], weightsBps: weights.map(Number), holdings: [...holdings] };
+  return { address, name, symbol, supply, tokens: [...tokens], weightsBps: weights.map(Number), holdings: [...holdings], creatorFeeBps: Number(creatorFeeBps) };
 }
 
 export async function readAllBaskets(): Promise<LiveBasket[]> {
@@ -221,4 +237,86 @@ export async function redeemShares(b: LiveBasket, shares: bigint, owner: Address
     ],
     onStep,
   );
+}
+
+// ------------------------------------------------------------------ zaps: buy and sell with the chain's dollar
+export const ZAP = DEPLOYMENT?.zap && DEPLOYMENT.dollar ? { router: DEPLOYMENT.zap, dollar: DEPLOYMENT.dollar } : null;
+export const PROTOCOL_FEE = 0.002;
+
+/** Stocks of a basket that have no dollar pool: a basket holding one can't be zapped. */
+export function unzappable(tokens: Address[]): Address[] {
+  if (!ZAP || !DEPLOYMENT) return tokens;
+  const withPool = new Set(Object.values(DEPLOYMENT.markets).filter((m) => m.pool).map((m) => m.token.toLowerCase()));
+  return tokens.filter((t) => !withPool.has(t.toLowerCase()));
+}
+
+/** How to divide the dollars: each stock's dollar value inside the basket, at the adapter's prices. */
+async function splitOf(b: LiveBasket) {
+  const prices = await pricesOf(b.tokens);
+  const decs = await Promise.all(b.tokens.map(decimalsOf));
+  return b.tokens.map((_, i) => (b.holdings[i] * prices[i].px) / 10n ** BigInt(decs[i]));
+}
+
+export const dollarBalance = (who: Address) => (ZAP ? balanceOf(ZAP.dollar.token, who) : Promise.resolve(0n));
+
+/** Buy shares with dollars. The swaps are simulated first; the zap then insists on at least
+ *  (1 − slippage) of the simulated shares, or it reverts and nothing is spent. */
+export async function zapIn(b: LiveBasket, usdIn: bigint, owner: Address, slippage: number, onStep: OnStep): Promise<bigint> {
+  if (!ZAP) throw new Error("No zap on this chain.");
+  const split = await splitOf(b);
+  let got = 0n;
+  await run(
+    [
+      approveStep(ZAP.dollar.token, ZAP.dollar.symbol, ZAP.router, usdIn, owner),
+      {
+        label: `Buy ${b.symbol}`,
+        go: async () => {
+          const sim = await client.simulateContract({ account: owner, address: ZAP.router, abi: zapAbi, functionName: "zapIn", args: [b.address, usdIn, split, 1n, owner] });
+          const min = (sim.result * BigInt(Math.round((1 - slippage) * 10_000))) / 10_000n;
+          got = sim.result;
+          return walletClient().writeContract({ chain, address: ZAP.router, abi: zapAbi, functionName: "zapIn", args: [b.address, usdIn, split, min, owner] });
+        },
+      },
+    ],
+    onStep,
+  );
+  return got;
+}
+
+/** Sell shares for dollars, with the same simulate-then-protect rule. */
+export async function zapOut(b: LiveBasket, shares: bigint, owner: Address, slippage: number, onStep: OnStep): Promise<bigint> {
+  if (!ZAP) throw new Error("No zap on this chain.");
+  let got = 0n;
+  await run(
+    [
+      approveStep(b.address, b.symbol, ZAP.router, shares, owner),
+      {
+        label: `Sell ${b.symbol}`,
+        go: async () => {
+          const sim = await client.simulateContract({ account: owner, address: ZAP.router, abi: zapAbi, functionName: "zapOut", args: [b.address, shares, 1n, owner] });
+          const min = (sim.result * BigInt(Math.round((1 - slippage) * 10_000))) / 10_000n;
+          got = sim.result;
+          return walletClient().writeContract({ chain, address: ZAP.router, abi: zapAbi, functionName: "zapOut", args: [b.address, shares, min, owner] });
+        },
+      },
+    ],
+    onStep,
+  );
+  return got;
+}
+
+/** A live quote, when the wallet already allows the router: the exact shares or dollars right now. */
+export async function quoteZap(b: LiveBasket, side: "buy" | "sell", amount: bigint, owner: Address): Promise<bigint | null> {
+  if (!ZAP) return null;
+  try {
+    if (side === "buy") {
+      const split = await splitOf(b);
+      const sim = await client.simulateContract({ account: owner, address: ZAP.router, abi: zapAbi, functionName: "zapIn", args: [b.address, amount, split, 1n, owner] });
+      return sim.result;
+    }
+    const sim = await client.simulateContract({ account: owner, address: ZAP.router, abi: zapAbi, functionName: "zapOut", args: [b.address, amount, 1n, owner] });
+    return sim.result;
+  } catch {
+    return null; // not approved yet, or not enough balance: the panel shows an estimate instead
+  }
 }

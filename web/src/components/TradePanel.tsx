@@ -1,35 +1,66 @@
 import { useEffect, useState } from "react";
 import { Check, Copy } from "lucide-react";
-import { parseUnits, type Address } from "viem";
+import { formatUnits, parseUnits, type Address } from "viem";
 import { PREVIEW, STOCKS, shares as fmtShares, stockByToken, usd, type Basket } from "../data";
 import { CURRENT } from "../chains";
 import { LIVE, reloadBaskets } from "../baskets";
-import { client, mintShares, redeemShares, vaultAbi, type Step } from "../onchain";
+import { PROTOCOL_FEE, ZAP, client, dollarBalance, mintShares, quoteZap, redeemShares, unzappable, vaultAbi, zapIn, zapOut, type Step } from "../onchain";
 import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "../wallet";
 import { Steps } from "./Steps";
 
-/** Mint or redeem a basket, in kind: minting pays in the stocks at the basket's current proportions,
- *  redeeming hands the stocks back. No fee either way. Buying with dollars needs the zap (not built). */
+const SLIPPAGE = 0.01; // the zap reverts if it would give more than 1% less than the simulated amount
+const POOL_COST = 0.006; // a rough allowance for pool fees and impact, for the estimate before a live quote
+
+type Side = "Buy" | "Sell" | "Mint" | "Redeem";
+
+/** Trade a basket. With a zap on the chain (Robinhood: USDG), Buy and Sell swap through the stocks'
+ *  own dollar pools and mint or redeem in kind underneath. Mint and Redeem pay and return the stocks
+ *  themselves, with no fee. */
 export function TradePanel({ b }: { b: Basket }) {
-  const [side, setSide] = useState<"Mint" | "Redeem">("Mint");
+  const live = b.address ? LIVE.get(b.address.toLowerCase()) : undefined;
+  const missing = live ? unzappable(live.tokens).map((t) => stockByToken(t)?.ticker ?? t.slice(0, 6)) : [];
+  // the chain's dollar route: live where a router is deployed; shown (disabled) on Robinhood's preview
+  const dollars = !!ZAP || (PREVIEW && CURRENT.key === "robinhood");
+  const zappable = dollars && missing.length === 0;
+  const [kind, setKind] = useState(!zappable);
+  const [side, setSide] = useState<Side>(zappable ? "Buy" : "Mint");
   const [amt, setAmt] = useState("");
   const [steps, setSteps] = useState<Step[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [held, setHeld] = useState<bigint | null>(null);
+  const [cash, setCash] = useState<bigint | null>(null);
+  const [quote, setQuote] = useState<bigint | null>(null);
   const [copied, setCopied] = useState(false);
   const w = useWallet();
-  const live = b.address ? LIVE.get(b.address.toLowerCase()) : undefined;
   const n = parseFloat(amt) || 0;
+  const dollar = ZAP?.dollar.symbol ?? CURRENT.dollar;
+  const dollarDec = ZAP?.dollar.decimals ?? 6;
+  const usdSide = side === "Buy" || side === "Sell";
 
-  // the visitor's shares of this basket
+  // the visitor's shares and dollars
   useEffect(() => {
     setHeld(null);
+    setCash(null);
     if (!live || !w.address || !onRightChain(w)) return;
     client.readContract({ address: live.address, abi: vaultAbi, functionName: "balanceOf", args: [w.address] }).then(setHeld, () => setHeld(null));
+    dollarBalance(w.address).then(setCash, () => setCash(null));
   }, [live, w.address, w.chainId, steps.length]);
 
-  // what n shares are made of: the basket's holdings per share, by stock
+  // a live quote for Buy and Sell, once the wallet allows the router (a simulation of the real zap)
+  useEffect(() => {
+    setQuote(null);
+    if (!usdSide || !live || !w.address || !onRightChain(w) || !n || !ZAP) return;
+    const amount = side === "Buy" ? parseUnits(amt, dollarDec) : parseUnits(amt, 18);
+    const t = setTimeout(() => quoteZap(live, side === "Buy" ? "buy" : "sell", amount, w.address!).then(setQuote), 350);
+    return () => clearTimeout(t);
+  }, [amt, side, live, w.address, w.chainId, steps.length]);
+
+  const fee = side === "Buy" ? PROTOCOL_FEE + (live?.creatorFeeBps ?? 0) / 10_000 : PROTOCOL_FEE;
+  const estimate = side === "Buy" ? (n * (1 - fee - POOL_COST)) / (b.price || 1) : side === "Sell" ? n * b.price * (1 - fee - POOL_COST) : 0;
+  const exact = quote === null ? null : side === "Buy" ? Number(formatUnits(quote, 18)) : Number(formatUnits(quote, dollarDec));
+
+  // what n shares are made of, for Mint and Redeem
   const legs = b.parts.map((p, i) => {
     const s = STOCKS[p.t];
     const per = live && b.supply ? Number(live.holdings[i]) / 10 ** (s?.decimals ?? 18) / b.supply : (b.price * p.w) / 100 / (s?.price ?? 1);
@@ -37,6 +68,14 @@ export function TradePanel({ b }: { b: Basket }) {
   });
   const value = legs.reduce((s, l) => s + l.usd, 0);
   const heldShares = held === null ? null : Number(held) / 1e18;
+  const cashNum = cash === null ? null : Number(formatUnits(cash, dollarDec));
+
+  function pick(s: Side) {
+    setSide(s);
+    setSteps([]);
+    setErr(null);
+    setAmt("");
+  }
 
   async function go() {
     setErr(null);
@@ -45,11 +84,16 @@ export function TradePanel({ b }: { b: Basket }) {
     if (!live) return;
     setBusy(true);
     try {
-      const sh = parseUnits(amt, 18);
-      if (side === "Mint") await mintShares(live, live.tokens.map((t) => stockByToken(t)?.symbol ?? t.slice(0, 6)), sh, w.address, setSteps);
-      else {
-        if (held !== null && sh > held) throw new Error(`You hold ${fmtShares(heldShares!)} ${b.symbol}.`);
-        await redeemShares(live, sh, w.address, setSteps);
+      if (side === "Buy") {
+        const a = parseUnits(amt, dollarDec);
+        if (cash !== null && a > cash) throw new Error(`You have ${usd(cashNum!)} ${dollar}.`);
+        await zapIn(live, a, w.address, SLIPPAGE, setSteps);
+      } else {
+        const sh = parseUnits(amt, 18);
+        if ((side === "Sell" || side === "Redeem") && held !== null && sh > held) throw new Error(`You hold ${fmtShares(heldShares!)} ${b.symbol}.`);
+        if (side === "Sell") await zapOut(live, sh, w.address, SLIPPAGE, setSteps);
+        else if (side === "Mint") await mintShares(live, live.tokens.map((t) => stockByToken(t)?.symbol ?? t.slice(0, 6)), sh, w.address, setSteps);
+        else await redeemShares(live, sh, w.address, setSteps);
       }
       setAmt("");
       await reloadBaskets();
@@ -60,83 +104,118 @@ export function TradePanel({ b }: { b: Basket }) {
     }
   }
 
+  const unit = side === "Buy" ? dollar : b.symbol;
   const label = PREVIEW
     ? `Opens when ${CURRENT.short} goes live`
     : !n
-      ? "Enter shares"
+      ? side === "Buy"
+        ? `Enter ${dollar}`
+        : "Enter shares"
       : !w.address
         ? "Connect wallet"
         : !onRightChain(w)
           ? `Switch to ${CURRENT.short}`
           : busy
             ? "Check your wallet…"
-            : `${side} ${fmtShares(n)} ${b.symbol}`;
+            : side === "Buy"
+              ? `Buy with ${usd(n)}`
+              : `${side} ${fmtShares(n)} ${b.symbol}`;
+  const quick = side === "Buy" ? [25, 100, 500] : [1, 5, 10];
+  const row = (k: string, v: string, strong = false) => (
+    <div key={k} style={{ display: "flex", justifyContent: "space-between" }}>
+      <span className="muted">{k}</span>
+      <span className="num" style={strong ? { fontWeight: 600 } : undefined}>
+        {v}
+      </span>
+    </div>
+  );
 
   return (
     <div className="plate plate-lit" style={{ padding: 24, alignSelf: "start", position: "sticky", top: 80 }}>
       <div className="tabs" style={{ gap: 32 }}>
-        {(["Mint", "Redeem"] as const).map((s) => (
-          <button
-            key={s}
-            className={side === s ? "on" : undefined}
-            onClick={() => {
-              setSide(s);
-              setSteps([]);
-              setErr(null);
-            }}
-          >
+        {(kind ? (["Mint", "Redeem"] as const) : (["Buy", "Sell"] as const)).map((s) => (
+          <button key={s} className={side === s ? "on" : undefined} onClick={() => pick(s)}>
             {s}
           </button>
         ))}
       </div>
       <div className="eyebrow" style={{ display: "flex", justifyContent: "space-between", margin: "28px 0 10px" }}>
-        <span>Shares</span>
-        {heldShares !== null && (
-          <button className="mono" style={{ fontSize: 11, color: "var(--text-2)" }} onClick={() => side === "Redeem" && setAmt(String(heldShares))}>
+        <span>{side === "Buy" ? `You pay, in ${dollar}` : "Shares"}</span>
+        {side === "Buy" && cashNum !== null && (
+          <button className="mono" style={{ fontSize: 11, color: "var(--text-2)" }} onClick={() => setAmt(String(Math.floor(cashNum * 100) / 100))}>
+            BALANCE {usd(cashNum)}
+          </button>
+        )}
+        {side !== "Buy" && heldShares !== null && (
+          <button className="mono" style={{ fontSize: 11, color: "var(--text-2)" }} onClick={() => side !== "Mint" && setAmt(String(heldShares))}>
             YOU HOLD {fmtShares(heldShares)}
           </button>
         )}
       </div>
       <div style={{ position: "relative" }}>
-        <input className="field num" inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="0.00" style={{ width: "100%", paddingRight: 84, fontSize: 22 }} aria-label="Shares" />
+        <input className="field num" inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="0.00" style={{ width: "100%", paddingRight: 84, fontSize: 22 }} aria-label={side === "Buy" ? "Amount" : "Shares"} />
         <span className="mono dim" style={{ position: "absolute", right: 18, top: 19, fontSize: 13 }}>
-          {b.symbol}
+          {unit}
         </span>
       </div>
       <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-        {[1, 5, 10].map((q) => (
+        {quick.map((q) => (
           <button key={q} className="mono" onClick={() => setAmt(String(q))} style={{ flex: 1, height: 32, border: "1px solid var(--line-2)", borderRadius: 2, background: "var(--bg-2)", fontSize: 12, color: "var(--text-2)" }}>
-            {q}
+            {side === "Buy" ? `$${q}` : q}
           </button>
         ))}
       </div>
-      <div style={{ display: "grid", gap: 10, fontSize: 13.5, margin: "22px 0" }}>
-        <div className="eyebrow" style={{ fontSize: 10 }}>
-          {side === "Mint" ? "You pay, from your wallet" : "You receive"}
+
+      {usdSide ? (
+        <div style={{ display: "grid", gap: 10, fontSize: 13.5, margin: "22px 0" }}>
+          {row(side === "Buy" ? "You get" : "You receive", !n ? "—" : side === "Buy" ? `${exact !== null ? "" : "≈ "}${fmtShares(exact ?? estimate)} ${b.symbol}` : `${exact !== null ? "" : "≈ "}${usd(exact ?? estimate)}`, true)}
+          {row("Fees", side === "Buy" ? `${((PROTOCOL_FEE + (live?.creatorFeeBps ?? 0) / 10_000) * 100).toFixed(2)}%${live?.creatorFeeBps ? " incl. creator" : ""}` : `${(PROTOCOL_FEE * 100).toFixed(2)}%`)}
+          {row("Route", `${b.parts.length} ${dollar} pools`)}
+          {row("Max slippage", `${SLIPPAGE * 100}%`)}
+          {n > 0 && exact === null && !PREVIEW && (
+            <div className="dim" style={{ fontSize: 12 }}>
+              ≈ is an estimate. The exact amount shows once your wallet allows the router.
+            </div>
+          )}
         </div>
-        {legs.map((l) => (
-          <div key={l.t} style={{ display: "flex", justifyContent: "space-between" }}>
-            <span className="muted">{l.symbol}</span>
-            <span className="num">{n ? l.qty.toFixed(6) : "—"}</span>
+      ) : (
+        <div style={{ display: "grid", gap: 10, fontSize: 13.5, margin: "22px 0" }}>
+          <div className="eyebrow" style={{ fontSize: 10 }}>
+            {side === "Mint" ? "You pay, from your wallet" : "You receive"}
           </div>
-        ))}
-        <hr className="divider" style={{ margin: "4px 0" }} />
-        <div style={{ display: "flex", justifyContent: "space-between" }}>
-          <span className="muted">Worth about</span>
-          <span className="num">{usd(value)}</span>
+          {legs.map((l) => row(l.symbol, n ? l.qty.toFixed(6) : "—"))}
+          <hr className="divider" style={{ margin: "4px 0" }} />
+          {row("Worth about", usd(value))}
+          {row("Fee", "None")}
         </div>
-        <div style={{ display: "flex", justifyContent: "space-between" }}>
-          <span className="muted">Fee</span>
-          <span className="num">None</span>
-        </div>
-      </div>
+      )}
+
       <button className="btn btn-white" style={{ width: "100%" }} disabled={PREVIEW || !n || busy} onClick={go}>
         {label}
       </button>
       {steps.length > 0 && <Steps steps={steps} />}
       {err && <div className="modal-err">{err}</div>}
+
       <p className="dim" style={{ fontSize: 12, margin: "16px 0 0", lineHeight: 1.5 }}>
-        In kind: you pay and receive the stocks themselves. Buying with {CURRENT.dollar} comes with the zap.
+        {kind ? (
+          <>
+            In kind: you pay and receive the stocks themselves.{" "}
+            {zappable && (
+              <button className="btn-text" style={{ fontSize: 12, height: "auto" }} onClick={() => (setKind(false), pick("Buy"))}>
+                Use {dollar} instead
+              </button>
+            )}
+            {dollars && missing.length > 0 && <> {missing.join(", ")} has no {dollar} pool yet, so this basket is in kind only.</>}
+            {!dollars && <> Buying with {dollar} isn't on {CURRENT.name} yet.</>}
+          </>
+        ) : (
+          <>
+            Each stock is bought in its own {dollar} pool, then the basket is minted with exactly what was bought.{" "}
+            <button className="btn-text" style={{ fontSize: 12, height: "auto" }} onClick={() => (setKind(true), pick("Mint"))}>
+              Pay with the stocks instead
+            </button>
+          </>
+        )}
       </p>
       {b.address && (
         <>

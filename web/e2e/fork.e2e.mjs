@@ -3,7 +3,7 @@
 // account is unlocked, so the app's own transactions are sent and mined for real.
 //
 //   1. npx hardhat node --fork https://rpc.elysium.kinetiq.xyz          (repo root, another terminal)
-//   2. npm run elysium:rehearse                                          (repo root: deploy, prices, a basket, test tokens)
+//   2. npm run elysium:rehearse   or   npm run robinhood:rehearse         (repo root: deploy, prices, a basket, test tokens and dollars)
 //   3. cd web && VITE_LOCAL_FORK=1 npx vite build && npx vite preview --port 5190 &
 //   4. node e2e/fork.e2e.mjs [chain]                                     (default elysium)
 //
@@ -76,26 +76,46 @@ await page.getByRole("button", { name: /Test Wallet/ }).click();
 await page.waitForSelector("text=0xf39F", { timeout: 10000 });
 step("connected through the modal");
 
-// 3. mint 1 share, then redeem it, on the basket page
+// 3. on a chain with a zap: buy with dollars, then sell; then mint 1 share in kind and redeem it
 await basketRow.click();
+await page.waitForSelector(".plate .tabs");
+const settle = () => page.waitForFunction(() => !document.body.innerText.includes("Check your wallet"), null, { timeout: 90000 });
+const errOf = () => page.locator(".plate .modal-err").textContent({ timeout: 500 }).catch(() => null);
+if (await page.getByRole("button", { name: "Buy", exact: true }).count()) {
+  await page.getByLabel("Amount").fill("50");
+  await page.getByRole("button", { name: /^Buy with / }).click();
+  await settle();
+  const e1 = await errOf();
+  if (e1) fails.push(`buy: ${e1}`);
+  else step("bought with $50 of the chain's dollar (approval + zap through the real pools)");
+  await shot("3a-bought");
+  await page.getByRole("button", { name: "Sell", exact: true }).click();
+  await page.waitForSelector("text=/YOU HOLD/");
+  await page.getByLabel("Shares").fill("2");
+  await page.waitForSelector("text=/^≈|\\$/");
+  await page.getByRole("button", { name: /^Sell 2 / }).click();
+  await settle();
+  const e2 = await errOf();
+  if (e2) fails.push(`sell: ${e2}`);
+  else step("sold 2 shares for dollars");
+  await shot("3b-sold");
+  await page.getByRole("button", { name: "Pay with the stocks instead" }).click();
+}
 await page.waitForSelector("text=You pay, from your wallet");
-const [me] = await rpc("eth_accounts");
-const vault = (await page.locator("text=/^0x[0-9a-fA-F]{6}…/").first().textContent())?.trim();
 await page.getByLabel("Shares").fill("1");
 await page.getByRole("button", { name: /^Mint 1 / }).click();
-await page.waitForSelector("text=Mint shares", { timeout: 10000 });
-await page.waitForFunction(() => !document.body.innerText.includes("Check your wallet"), null, { timeout: 60000 });
-const mintErr = await page.locator(".modal-err").textContent().catch(() => null);
+await settle();
+const mintErr = await errOf();
 if (mintErr) fails.push(`mint: ${mintErr}`);
-else step("minted 1 share in the app (approvals + mint)");
+else step("minted 1 share in kind (approvals + mint)");
 await shot("3-minted");
-await page.getByRole("button", { name: "Redeem" }).first().click();
+await page.getByRole("button", { name: "Redeem", exact: true }).click();
 await page.getByLabel("Shares").fill("1");
 await page.getByRole("button", { name: /^Redeem 1 / }).click();
-await page.waitForFunction(() => !document.body.innerText.includes("Check your wallet"), null, { timeout: 60000 });
-const redeemErr = await page.locator(".modal-err").textContent().catch(() => null);
+await settle();
+const redeemErr = await errOf();
 if (redeemErr) fails.push(`redeem: ${redeemErr}`);
-else step("redeemed 1 share in the app");
+else step("redeemed 1 share in kind");
 
 // 4. create a basket in the builder: the first stock via the + route, the rest by clicking cards;
 // a fork that already has one combination (an earlier run) refuses a near-copy, so try the next
@@ -130,8 +150,6 @@ else {
 }
 
 await browser.close();
-void me;
-void vault;
 if (fails.length) {
   console.log("\nFAIL\n" + fails.join("\n"));
   process.exit(1);
