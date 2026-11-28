@@ -6,6 +6,7 @@ import { BasketPage } from "./pages/Basket";
 import { League } from "./pages/League";
 import { WalletModal } from "./components/WalletUi";
 import { useBasketStatus } from "./baskets";
+import { usePriceStatus } from "./prices";
 import { CURRENT, DEPLOYMENT, LOCAL_FORK } from "./chains";
 
 /** A thin line under the nav on a chain whose contracts aren't deployed yet: real prices, demo baskets. */
@@ -44,6 +45,7 @@ function Create({ first }: { first?: string }) {
 export default function App() {
   const route = useRoute();
   useBasketStatus(); // re-render every page when the live baskets reload
+  usePriceStatus(); //  and when live prices arrive from the feeds
   const page =
     route[0] === "markets" ? (
       <Markets />

@@ -10,6 +10,8 @@ export const chain = defineChain({
   name: LOCAL_FORK ? `${CURRENT.name} (local fork)` : CURRENT.name,
   nativeCurrency: CURRENT.gas,
   rpcUrls: { default: { http: [TARGET.rpc] } },
+  // Multicall3 sits at the same address on Robinhood Chain and Base (and so on their forks)
+  ...(CURRENT.key === "elysium" ? {} : { contracts: { multicall3: { address: "0xcA11bde05977b3631167028862bE2a173976CA11" as const } } }),
 });
 export const client = createPublicClient({ chain, transport: http(TARGET.rpc) });
 

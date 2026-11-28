@@ -34,6 +34,16 @@ function toBasket(l: LiveBasket): Basket {
   }, 0);
   const supply = Number(l.supply) / 1e18;
   const nav = supply ? value / supply : 0;
+  // NAV history: a Rider's holdings per share never change, so its past NAV is those holdings at each
+  // day's closing prices (real ones, from the feeds, once prices.ts has loaded them)
+  const qty = l.tokens.map((t, i) => {
+    const st = stockByToken(t);
+    return st && supply ? Number(l.holdings[i]) / 10 ** st.decimals / supply : 0;
+  });
+  const hists = l.tokens.map((t) => stockByToken(t)?.history ?? null);
+  const days = hists.every((h) => h && h.length > 1) ? Math.min(...hists.map((h) => h!.length)) : 0;
+  const history = days ? Array.from({ length: days }, (_, d) => hists.reduce((sum, h, i) => sum + qty[i] * h![h!.length - days + d], 0)) : [nav, nav];
+  const change24h = days > 1 ? (history[days - 1] / history[days - 2] - 1) * 100 : 0;
   return {
     id: l.address.toLowerCase(),
     address: l.address,
@@ -45,12 +55,20 @@ function toBasket(l: LiveBasket): Basket {
     blurb: "",
     parts,
     price: nav,
-    change24h: 0,
+    change24h,
     week: [0, 0, 0, 0, 0, 0, 0],
-    history: [nav, nav],
+    history,
     staked: 0,
     holders: 0,
   };
+}
+
+/** Re-value the live baskets from the latest stock prices (after prices.ts loads), no chain reads. */
+export function revalueBaskets() {
+  if (!LIVE.size) return;
+  const shown = [...LIVE.values()].map(toBasket).filter((b) => b.parts.every((p) => STOCKS[p.t]));
+  BASKETS.splice(0, BASKETS.length, ...shown);
+  set({ version: status.version + 1 });
 }
 
 export async function reloadBaskets() {

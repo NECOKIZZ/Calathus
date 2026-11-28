@@ -4,7 +4,7 @@ import { BASKETS, CHAIN, PREVIEW, STOCKS, tracking, usd, weekReturn } from "../d
 import { TradePanel } from "../components/TradePanel";
 import { useBasketStatus } from "../baskets";
 import { StockCert } from "../components/Cert";
-import { BasketMark, Change, Reveal, Stat, go } from "../components/shared";
+import { BasketMark, Change, Line, Reveal, Stat, go } from "../components/shared";
 import { CURRENT } from "../chains";
 
 
@@ -99,7 +99,7 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
         <span className="figure" style={{ fontSize: 64 }}>
           {usd(price)}
         </span>
-        {!live && <Change v={b.change24h} />}
+        {(!live || b.history.length > 2) && <Change v={b.change24h} />}
         <span className="dim" style={{ fontSize: 14, display: live ? "none" : undefined }}>
           NAV {usd(navNow)} · {tr.premiumNow >= 0 ? "+" : "−"}
           {Math.abs(tr.premiumNow).toFixed(2)}% {tr.premiumNow >= 0 ? "premium" : "discount"}
@@ -229,8 +229,22 @@ function LiveFacts({ b }: { b: (typeof BASKETS)[number] }) {
         One share, <span className="serif">right now</span>
       </div>
       <p className="muted" style={{ fontSize: 15, margin: "14px 0 28px", maxWidth: 560, lineHeight: 1.5 }}>
-        Read from the basket's contract on {CHAIN.name}. Price history and the token-versus-NAV chart start once there is history and the token trades.
+        Read from the basket's contract on {CHAIN.name}.{" "}
+        {b.history.length > 2
+          ? `The line is what one share's stocks were worth at each day's close for the last ${b.history.length} days, from the price feeds.`
+          : "Its history appears once prices load from the feeds."}
       </p>
+      {b.history.length > 2 && (
+        <div style={{ marginBottom: 28 }}>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 14, marginBottom: 12 }}>
+            <span className="mono dim" style={{ fontSize: 11 }}>
+              NAV · {b.history.length} DAYS
+            </span>
+            <Change v={(b.history[b.history.length - 1] / b.history[0] - 1) * 100} digits={1} />
+          </div>
+          <Line data={b.history} w={760} h={180} stroke={2} />
+        </div>
+      )}
       <div style={{ borderTop: "1px solid var(--line-2)" }}>
         {b.parts.map((p) => {
           const s = STOCKS[p.t];

@@ -41,7 +41,9 @@ export function Stocks() {
         ))}
       </div>
       <p className="dim" style={{ fontSize: 13, marginTop: 40 }}>
-        Prices: {CURRENT.priceSource}, {new Date(PRICES_AT).toUTCString().slice(5, 22)} UTC · 24h change is demo data
+        {Object.values(STOCKS).some((x) => x.live)
+          ? `Prices and 24h change: live from the ${CURRENT.priceSource} feeds on ${CURRENT.name}.`
+          : `Prices: ${CURRENT.priceSource}, ${new Date(PRICES_AT).toUTCString().slice(5, 22)} UTC · 24h change and charts are demo data on this chain`}
       </p>
     </div>
   );

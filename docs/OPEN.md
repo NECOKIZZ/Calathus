@@ -53,8 +53,8 @@ All three pass as of 27 Nov. Base's basket path runs live through `npm run probe
 
 | # | What | State |
 |---|---|---|
-| 4.1 | **Price history and the token-versus-NAV chart** | Demo series in preview. A live basket shows what one share holds right now, read from the chain, and says that history starts later. Real history needs an indexer (events → daily NAV) or a subgraph. |
-| 4.2 | **24h change on stocks** | Demo numbers. Prices are real, from the latest market scan (`npm run markets`), and baked into the build. For live prices in the browser, read the adapter or an API on load. |
+| 4.1 | **History of the token's own market price** (token vs NAV) | Needs the basket token to trade somewhere, plus an indexer or subgraph for its trades | **NAV history is real now on Robinhood and Base.** A Rider's holdings per share never change, so its NAV at each day's close is those holdings × the Chainlink feed's closing prices, read from the feed's own rounds (prices.ts, one batched read, about 1.5 s). Live baskets show it as a 30-day chart. Elysium has no feeds yet, so it keeps demo charts. |
+| 4.2 | **24h change and stock charts** | **Real on Robinhood and Base:** live from the feeds, and "24h" compares with the last update a day or more before (across weekends and holidays) | Demo on Elysium until its precompile is live. Demo baskets in preview still use demo history. |
 | 4.3 | **Holders, "in League", creator handles** | Need an indexer (holders) and the League (3.3). Live baskets hide them rather than show zeros. |
 | 4.4 | **Wallets** | Browser wallets (EIP-6963: Rabby, MetaMask, Coinbase Wallet, …) and any `window.ethereum`. **WalletConnect (phone wallets) needs a WalletConnect project ID**, which is yours to create. |
 | 4.5 | **US persons** | A line in the footer and the connect modal. No geoblock or attestation (SPEC §9.5, legal). |

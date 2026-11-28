@@ -23,6 +23,8 @@ export interface Stock {
   change24h: number; //    %, demo
   liquidityUsd: number; // DexScreener pool liquidity, or the thinner side of a Hyperliquid book within 2%
   liquidityRank: number; // 1 = most liquid; at most the top 20 are listed
+  history?: number[]; //   30 daily closes from the chain's price feed (prices.ts), once loaded
+  live?: boolean; //       price and change are live from the feed, not the build's snapshot
 }
 
 // deterministic pseudo-random numbers so demo charts don't jump between renders
@@ -354,9 +356,11 @@ export function tracking(b: Basket) {
   return { nav, market, premiumNow, meanAbs, maxAbs, score: Math.max(0, 100 - meanAbs * 10) };
 }
 
-/** DEMO: 30 days of prices for a stock token, ending at today's real price. */
+/** 30 days of prices for a stock: the real daily closes from its feed once loaded (prices.ts);
+ *  until then, or on a chain without feeds, a demo series ending at today's real price. */
 export function stockHistory(t: string): number[] {
   const s = STOCKS[t];
+  if (s.history && s.history.length > 1) return s.history;
   const r = seeded(t + ":hist");
   const out: number[] = [];
   let p = 1;

@@ -48,7 +48,7 @@ export function Markets() {
         <Stat label="Held in baskets" value={usd(tvl, 0)} sub={`${BASKETS.length} basket${BASKETS.length === 1 ? "" : "s"}`} />
         <Stat label="League pot" value={usd(r.pot)} sub={`Ends in ${r.endsIn}`} />
         <Stat label="Stocks" value={Object.keys(STOCKS).length} sub={`with ${CURRENT.priceSource} prices`} />
-        <Stat label="Prices updated" value={`${new Date(PRICES_AT).toUTCString().slice(17, 22)}`} sub={`UTC · ${CURRENT.name}`} />
+        <Stat label="Prices" value={Object.values(STOCKS).some((x) => x.live) ? "Live" : `${new Date(PRICES_AT).toUTCString().slice(17, 22)}`} sub={Object.values(STOCKS).some((x) => x.live) ? `${CURRENT.priceSource} feeds · ${CURRENT.name}` : `UTC snapshot · ${CURRENT.name}`} />
       </div>
 
       <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "1fr 288px", gap: 48, marginTop: 88 }}>
