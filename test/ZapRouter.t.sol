@@ -11,7 +11,7 @@ import {MockV3Pool} from "../contracts/mocks/MockV3Pool.sol";
 import {IPoolManager} from "../contracts/ZapRouter.sol";
 
 /// Zaps with USDG (6 decimals) into a basket of three 18-decimal stocks, through v3-style pools.
-contract ZapRouterTest is Test {
+abstract contract ZapFixture is Test {
     MockPriceAdapter prices;
     BasketFactory factory;
     ZapRouter zap;
@@ -24,7 +24,7 @@ contract ZapRouterTest is Test {
     address treasury = makeAddr("treasury");
     address kemi = makeAddr("kemi");
 
-    function setUp() public {
+    function setUp() public virtual {
         prices = new MockPriceAdapter();
         factory = new BasketFactory(address(this), prices);
         usdg = new MockStock("Global Dollar", "USDG", 6);
@@ -97,6 +97,10 @@ contract ZapRouterTest is Test {
         for (uint256 i; i < toks.length; ++i) s[i] = h[i] * prices.price(toks[i]) / 1e18;
     }
 
+}
+
+/// Zaps with USDG into a basket of three stocks, through v3-style pools.
+contract ZapRouterTest is ZapFixture {
     function test_zap_in_mints_what_was_bought_and_pays_fees() public {
         uint256 supply0 = v.totalSupply();
         uint256[] memory s = split();
