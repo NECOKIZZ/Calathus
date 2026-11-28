@@ -1,8 +1,16 @@
 import { usd } from "../data";
+import { LEAGUE } from "../onchain";
+import { LeagueLive } from "./LeagueLive";
 import { round, standings } from "../league";
 import { BasketMark, Change, Logos, Stat, go } from "../components/shared";
 
 export function League() {
+  if (LEAGUE) return <LeagueLive />;
+  return <LeagueDemo />;
+}
+
+/** On a chain without a deployed League: the spec's rules with example baskets. */
+function LeagueDemo() {
   const r = round();
   const table = standings(r.pot);
   return (
@@ -16,7 +24,7 @@ export function League() {
       </p>
 
       <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 32, marginTop: 48 }}>
-        <Stat label="Pot so far" value={usd(r.pot)} sub="paid out Friday" />
+        <Stat label="Pot so far" value={usd(r.pot)} sub="example: settles after Monday's open" />
         <Stat label="Ends in" value={r.endsIn} sub={`week ${r.week}`} />
         <Stat label="Staked" value={usd(r.staked, 0)} sub={`${table.length} baskets`} />
         <Stat label="Funding" value="0.02%" sub="a day, on staked shares" />

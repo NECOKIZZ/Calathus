@@ -131,6 +131,14 @@ for (const [i, combo] of COMBOS.entries()) {
   await page.locator("#thesis").fill("An end-to-end test basket: liquid index funds and giants, to prove creating works in the app.");
   await page.getByLabel("Seed in dollars").fill(i === 0 ? "12" : "60"); // a variation of existing stocks needs a bigger seed
   if (i === 0) await shot("4-builder");
+  // a variation of stocks that already have baskets needs a bigger seed (the doubling rule): pay it,
+  // or move on if this set is full
+  const btn = page.locator(".glass .btn-lime");
+  await page.waitForTimeout(1500);
+  const label = (await btn.textContent()) ?? "";
+  const need = label.match(/Seed at least \$([\d,]+)/);
+  if (/variations already exist/.test(label)) continue;
+  if (need) await page.getByLabel("Seed in dollars").fill(String(Number(need[1].replace(/,/g, "")) + 1));
   await page.getByRole("button", { name: "Create basket" }).click();
   const done = await Promise.race([
     page.waitForURL(/#\/basket\/0x/, { timeout: 90000 }).then(() => "ok"),
@@ -157,6 +165,24 @@ await page.waitForSelector(".pf-row", { timeout: 30000 }).then(
   () => fails.push("portfolio: no rows"),
 );
 await shot("6-portfolio");
+
+// 6. the League, where one is deployed: stake a share, see the position, unstake it
+await page.goto(`${APP}/?chain=${CHAIN}#/league`);
+const leagueLive = await page.waitForSelector("text=/Stake for round/", { timeout: 20000 }).then(() => true, () => false);
+if (leagueLive) {
+  const opt = await page.locator("select[aria-label='Basket to stake'] option").nth(1).getAttribute("value");
+  await page.selectOption("select[aria-label='Basket to stake']", opt);
+  await page.getByLabel("Shares to stake").fill("1");
+  await page.getByRole("button", { name: /^Stake for round/ }).click();
+  await settle();
+  const e = await page.locator(".modal-err").first().textContent({ timeout: 500 }).catch(() => null);
+  if (e) fails.push(`league stake: ${e}`);
+  await page.waitForSelector("text=/counts from round/", { timeout: 20000 }).then(() => step("staked 1 share in the League; the position counts from the next round"), () => fails.push("league: no position"));
+  await shot("7-league");
+  await page.getByRole("button", { name: "Unstake" }).first().click();
+  await settle();
+  step("unstaked it");
+}
 
 await browser.close();
 if (fails.length) {

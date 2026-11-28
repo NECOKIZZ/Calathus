@@ -43,7 +43,7 @@ All three pass as of 27 Nov. Base's basket path runs live through `npm run probe
 | 3.1 | **Zaps on Base and Elysium** | **Built for Robinhood (USDG), with all 20 stocks.** Base needs its USDC pools scanned (B20 tokens likely trade on Uniswap v4, which the router now supports). | On Robinhood the router buys and sells through each stock's two deepest USDG pools: Uniswap v3, Aerodrome, Ramses, and hookless Uniswap v4 (SPY, MSTR, COIN, PLTR, AMD and TSM go through v4). Measured on a fork: about **0.9% all-in to buy** and **0.7% to sell**, flat from $10 to $10,000. Above $5k the app also tries splitting across the two pools and keeps the better quote. |
 | 3.1a | **v4 pools with hooks** | Hooks can run any code around a swap | Skipped on purpose. Only hookless v4 pools are used. |
 | 3.2 | **Buying on Elysium through ElysiumCoreWriter** | Its orders execute on the user's own Hyperliquid account, and the agent can't withdraw or transfer, so bought stocks can't flow into a basket in one step | Options in `docs/CHAINS.md` → Elysium → "Still to do". My pick is a guided buy: we buy on the user's account, the user signs one transfer to Elysium, and the basket mints when the stocks arrive. **Needs your decision.** |
-| 3.3 | **Funding League contract** (`FundingLeague`) and its keeper engine | Spec step 3 | The League page, the pot and the standings are **demo data** on every chain. The funding rate, minimum stake and creator share are still open (SPEC §9.7). Legal review first (SPEC §9.6). |
+| 3.3 | **Funding League: built, waiting on your numbers and legal** | Spec step 3 is built: the `FundingLeague` contract, the scoring engine and the keeper. It deploys with the rest and is rehearsed end to end on a Robinhood fork, with the app wired to it (stake, claim, unstake, live table). | Defaults from the spec: **0.14% a week funding**, a 10% take (5% protocol, 5% season), 5% to creators, eligibility at max($500, 1% of all staked), at least 4 baskets. Still yours to decide (SPEC §9.6–9.7): the funding rate and the stake floor (both constructor values, so set them before deploying), season prizes, and legal advice on running a contest. The **keeper must run each Monday** after 14:00 UTC: `KEEPER_KEY=0x… npm run league:keeper robinhood`. If it doesn't run within 3 days, anyone can void the round, and void rounds cost stakers nothing. |
 | 3.4 | **Rebalancer baskets** | Needs an on-chain price trusted for trading, not just for the seed check (SPEC §9.1) | `factory.rebalancerLive` stays false; every basket is a Rider. |
 | 3.5 | **Hearth (leverage)** and the roadmap after it | Spec steps 5–6 | Not started, by design: stocks first. |
 | 3.6 | **SPCXD issuer** | Its deployer (`0xc96f…`) isn't a known issuer | Verify who backs it before seeding baskets with it. It's the deepest SpaceX book on Hyperliquid. |
@@ -61,7 +61,7 @@ All three pass as of 27 Nov. Base's basket path runs live through `npm run probe
 |---|---|---|
 | 4.1 | **History of the token's own market price** (token vs NAV) | Needs the basket token to trade somewhere, plus an indexer or subgraph for its trades | **NAV history is real now on Robinhood and Base.** A Rider's holdings per share never change, so its NAV at each day's close is those holdings × the Chainlink feed's closing prices, read from the feed's own rounds (prices.ts, one batched read, about 1.5 s). Live baskets show it as a 30-day chart. Elysium has no feeds yet, so it keeps demo charts. |
 | 4.2 | **24h change and stock charts** | **Real on Robinhood and Base:** live from the feeds, and "24h" compares with the last update a day or more before (across weekends and holidays) | Demo on Elysium until its precompile is live. Demo baskets in preview still use demo history. |
-| 4.3 | **Holders, "in League", creator handles** | Need an indexer (holders) and the League (3.3). Live baskets hide them rather than show zeros. |
+| 4.3 | **Holders and creator handles** | Need an indexer (holders) and a naming service (handles). Live baskets show the creator's address. |
 | 4.4 | **Wallets** | Browser wallets (EIP-6963: Rabby, MetaMask, Coinbase Wallet, …) and any `window.ethereum`. **WalletConnect (phone wallets) needs a WalletConnect project ID**, which is yours to create. |
 | 4.5 | **US persons** | A line in the footer and the connect modal. No geoblock or attestation (SPEC §9.5, legal). |
 | 4.6 | **Landing page, basket tokens and logo** | You said you'd design these. The current ones are placeholders. |
@@ -80,3 +80,10 @@ All three pass as of 27 Nov. Base's basket path runs live through `npm run probe
   3. Mints 1 share (with approvals), then redeems it.
   4. Creates a new basket in the builder.
 - **Web, preview:** all three chains render with their own stocks and no page errors.
+
+## 6. Added 28 Nov
+
+- **Base zaps:** buy, sell and create with USDC through Aerodrome's concentrated pools (all 12 Base stocks). Checked live on Base mainnet in one read-only call (`npm run probe:base-zap`): a basket made from $100 of USDC; a $1,000 round trip costs 0.74%.
+- **Portfolio page:** your baskets, their value now and over 24h, your dollar balance, and Claim for stocks set aside while paused.
+- **Funding League:** see 3.3.
+- **Deploy order on Robinhood:** `npm run robinhood:deploy` deploys the factory, the price adapter, the ZapRouter and the League, about 66 transactions in all. Set `KEEPER`, `SEASON` and `FEE_TO`, or they default to the deployer and owner.

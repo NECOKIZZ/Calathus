@@ -440,3 +440,96 @@ export async function readPositions(owner: Address, baskets: LiveBasket[]): Prom
 export async function claimOwed(basket: Address, token: Address, owner: Address, onStep: OnStep) {
   await run([{ label: "Claim", go: () => walletClient().writeContract({ chain, address: basket, abi: owedAbi, functionName: "claimOwed", args: [token, owner] }) }], onStep);
 }
+
+// ------------------------------------------------------------------ the Funding League
+export const leagueAbi = parseAbi([
+  "function currentRound() view returns (uint32)",
+  "function roundStart(uint32) view returns (uint256)",
+  "function roundEnd(uint32) view returns (uint256)",
+  "function fundingPpm() view returns (uint256)",
+  "function leagueBasketCount() view returns (uint256)",
+  "function leagueBaskets(uint256) view returns (address)",
+  "function eligibleIn(address, uint32) view returns (uint256)",
+  "function leftover(address, uint32) view returns (uint256)",
+  "function nextId() view returns (uint256)",
+  "function finalizedThrough() view returns (uint32)",
+  "function positions(uint256) view returns (address owner, address basket, uint128 principal, uint128 paid, uint32 start, uint32 claimedThrough)",
+  "function claimable(uint256) view returns (uint256 usdOwed, uint256 sharesLeft)",
+  "function stake(address basket, uint256 shares) returns (uint256 id)",
+  "function claim(uint256 id) returns (uint256)",
+  "function unstake(uint256 id) returns (uint256 sharesBack, uint256 usdPaid)",
+  "error NotBasket()",
+  "error NotOwner()",
+  "error TooManyBaskets()",
+]);
+export const LEAGUE = DEPLOYMENT?.league ?? null;
+
+export interface LeagueState {
+  round: number;
+  start: number;
+  end: number;
+  fundingPpm: number;
+  baskets: { address: Address; counted: bigint; leftover: bigint }[];
+}
+
+export async function readLeague(): Promise<LeagueState | null> {
+  if (!LEAGUE) return null;
+  const c = { address: LEAGUE, abi: leagueAbi } as const;
+  const [round, n, ppm] = await Promise.all([
+    client.readContract({ ...c, functionName: "currentRound" }),
+    client.readContract({ ...c, functionName: "leagueBasketCount" }),
+    client.readContract({ ...c, functionName: "fundingPpm" }),
+  ]);
+  const r = Math.max(1, round);
+  const [start, end] = await Promise.all([client.readContract({ ...c, functionName: "roundStart", args: [r] }), client.readContract({ ...c, functionName: "roundEnd", args: [r] })]);
+  const addrs = await Promise.all(Array.from({ length: Number(n) }, (_, i) => client.readContract({ ...c, functionName: "leagueBaskets", args: [BigInt(i)] })));
+  const baskets = await Promise.all(
+    addrs.map(async (a) => ({
+      address: a,
+      counted: await client.readContract({ ...c, functionName: "eligibleIn", args: [a, r] }),
+      leftover: await client.readContract({ ...c, functionName: "leftover", args: [a, r] }),
+    })),
+  );
+  return { round, start: Number(start), end: Number(end), fundingPpm: Number(ppm), baskets };
+}
+
+export interface StakePosition {
+  id: bigint;
+  basket: Address;
+  principal: bigint;
+  start: number;
+  usdOwed: bigint;
+  sharesLeft: bigint;
+}
+
+/** This wallet's League positions (a scan of every position id: fine for a young League). */
+export async function readStakes(owner: Address): Promise<StakePosition[]> {
+  if (!LEAGUE) return [];
+  const c = { address: LEAGUE, abi: leagueAbi } as const;
+  const next = Number(await client.readContract({ ...c, functionName: "nextId" }));
+  const ids = Array.from({ length: next - 1 }, (_, i) => BigInt(i + 1));
+  const pos = await client.multicall({ contracts: ids.map((id) => ({ ...c, functionName: "positions" as const, args: [id] as const })), allowFailure: true, batchSize: 64_000 });
+  const me = owner.toLowerCase();
+  const mine = ids.filter((_, i) => pos[i].status === "success" && String((pos[i].result as readonly unknown[])[0]).toLowerCase() === me);
+  return Promise.all(
+    mine.map(async (id) => {
+      const p = (await client.readContract({ ...c, functionName: "positions", args: [id] })) as readonly [Address, Address, bigint, bigint, number, number];
+      const [usdOwed, sharesLeft] = await client.readContract({ ...c, functionName: "claimable", args: [id] });
+      return { id, basket: p[1], principal: p[2], start: Number(p[4]), usdOwed, sharesLeft };
+    }),
+  );
+}
+
+export async function leagueStake(basket: Address, shares: bigint, owner: Address, onStep: OnStep) {
+  if (!LEAGUE) throw new Error("No League on this chain.");
+  await run(
+    [approveStep(basket, "shares", LEAGUE, shares, owner), { label: "Stake", go: () => walletClient().writeContract({ chain, address: LEAGUE, abi: leagueAbi, functionName: "stake", args: [basket, shares] }) }],
+    onStep,
+  );
+}
+export async function leagueClaim(id: bigint, onStep: OnStep) {
+  await run([{ label: "Claim prizes", go: () => walletClient().writeContract({ chain, address: LEAGUE!, abi: leagueAbi, functionName: "claim", args: [id] }) }], onStep);
+}
+export async function leagueUnstake(id: bigint, onStep: OnStep) {
+  await run([{ label: "Unstake", go: () => walletClient().writeContract({ chain, address: LEAGUE!, abi: leagueAbi, functionName: "unstake", args: [id] }) }], onStep);
+}

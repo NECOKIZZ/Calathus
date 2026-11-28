@@ -107,6 +107,7 @@ export interface Deployment {
   adapter: `0x${string}`;
   reader?: `0x${string}`;
   zap?: `0x${string}`; //  the ZapRouter, where the chain has one (Robinhood: USDG)
+  league?: `0x${string}`; // the FundingLeague
   dollar?: { symbol: string; token: `0x${string}`; decimals: number };
   markets: Record<string, { token: `0x${string}`; routes?: { dex: string; kind: string; pool: string; liquidityUsd: number }[] }>;
 }
