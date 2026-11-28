@@ -7,6 +7,7 @@ import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {BasketVault} from "./BasketVault.sol";
+import {BasketFactory} from "./BasketFactory.sol";
 
 /// Uniswap v3-style pool: Uniswap v3 itself, Aerodrome Slipstream and the other v3 forks share it.
 interface IV3Pool {
@@ -17,47 +18,80 @@ interface IV3Pool {
         returns (int256 amount0, int256 amount1);
 }
 
+/// The slice of Uniswap v4's PoolManager the router uses.
+interface IPoolManager {
+    struct PoolKey {
+        address currency0;
+        address currency1;
+        uint24 fee;
+        int24 tickSpacing;
+        address hooks;
+    }
+
+    struct SwapParams {
+        bool zeroForOne;
+        int256 amountSpecified; // negative: exact input
+        uint160 sqrtPriceLimitX96;
+    }
+
+    function unlock(bytes calldata data) external returns (bytes memory);
+    function swap(PoolKey memory key, SwapParams memory params, bytes calldata hookData) external returns (int256 swapDelta);
+    function sync(address currency) external;
+    function settle() external payable returns (uint256);
+    function take(address currency, address to, uint256 amount) external;
+    function extsload(bytes32 slot) external view returns (bytes32);
+}
+
 interface IFactoryView {
     function isBasket(address) external view returns (bool);
 }
 
-/// @title ZapRouter: buy and sell baskets with the chain's dollar (USDG on Robinhood Chain).
+/// @title ZapRouter: buy, sell and create baskets with the chain's dollar (USDG on Robinhood Chain).
 /// @notice Zap in: your dollars, minus fees, are split across the basket's stocks (the split is yours,
-/// computed by the app from current prices), each stock is bought in its allowlisted dollar pool, and
+/// computed by the app from current prices), each stock is bought in its allowlisted dollar pools, and
 /// the basket is minted IN KIND with what the swaps actually delivered. You get the shares that bought,
-/// never a quoted number, and at least `minShares` or the whole zap reverts. Any stock left over
-/// (the split is never perfect) comes back to you.
-/// Zap out: your shares are redeemed in kind and each stock is sold in its pool; you get at least
-/// `minUsdOut` or it reverts.
-/// Fees (spec §3.4): 0.20% protocol on zaps in and out, plus the basket creator's fee (0–1%) on zaps in.
-/// The router never holds anything between transactions, and swaps only against pools the owner set.
+/// never a quoted number, and at least `minShares` or the whole zap reverts. Any stock left over (the
+/// split is never perfect) comes back to you.
+/// Zap out: your shares are redeemed in kind and each stock is sold; at least `minUsdOut` or it reverts.
+/// Zap create: a new basket whose seed is bought with dollars; you are its creator.
+/// Each stock has one or two routes (a Uniswap v3-style pool, or a hookless Uniswap v4 pool), and the
+/// caller says how much goes through the first; big orders split across two pools move prices less.
+/// Fees (spec §3.4): 0.20% protocol on every zap, plus the basket creator's fee (0–1%) on zaps in.
+/// The router never holds anything between transactions, and swaps only along routes the owner set.
 contract ZapRouter is Ownable, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
     uint16 public constant PROTOCOL_FEE_BPS = 20; // 0.20%
+    uint256 public constant MAX_ROUTES = 2;
     uint160 internal constant MIN_SQRT_RATIO_PLUS_1 = 4295128740;
     uint160 internal constant MAX_SQRT_RATIO_MINUS_1 = 1461446703485210103287273052203988822378723970341;
+    bytes32 internal constant V4_POOLS_SLOT = bytes32(uint256(6)); // PoolManager's pools mapping
 
     IERC20 public immutable usd;
     address public immutable factory;
+    IPoolManager public immutable poolManager; // address(0) on a chain without Uniswap v4
     address public feeTo;
 
-    struct Pool {
-        address pool;
+    struct Route {
+        bool v4;
         bool usdIsToken0;
+        address pool; //       v3: the pool; v4: unused
+        uint24 fee; //         v4 pool key
+        int24 tickSpacing; //  v4 pool key (hooks are always none)
     }
 
-    mapping(address => Pool) private _pools; // stock token => its dollar pool
-    address private _activePool; //            the one pool allowed to call back, during a swap
-    uint256 private _activeIn; //              and the most it may ask for
+    mapping(address => Route[]) private _routes; // stock token => its dollar routes
+    address private _active; //                     the pool (or PoolManager) allowed to call back, during a swap
+    uint256 private _activeIn; //                   and the most it may take
 
-    event PoolSet(address indexed token, address pool);
+    event RoutesSet(address indexed token, Route[] routes);
     event FeeToSet(address feeTo);
     event ZappedIn(address indexed basket, address indexed by, address indexed receiver, uint256 usdIn, uint256 protocolFee, uint256 creatorFee, uint256 shares);
     event ZappedOut(address indexed basket, address indexed by, address indexed receiver, uint256 shares, uint256 usdOut, uint256 protocolFee);
+    event ZappedCreate(address indexed basket, address indexed creator, uint256 usdIn, uint256 protocolFee);
 
     error NotBasket(address basket);
-    error BadPool(address token, address pool);
+    error BadRoute(address token);
     error NoPool(address token);
     error BadSplit();
     error TooFewShares(uint256 shares, uint256 minShares);
@@ -66,27 +100,39 @@ contract ZapRouter is Ownable, ReentrancyGuard {
     error NotPool();
     error ZeroAmount();
 
-    constructor(address owner_, IERC20 usd_, address factory_, address feeTo_) Ownable(owner_) {
+    constructor(address owner_, IERC20 usd_, address factory_, IPoolManager poolManager_, address feeTo_) Ownable(owner_) {
         usd = usd_;
         factory = factory_;
+        poolManager = poolManager_;
         feeTo = feeTo_;
         emit FeeToSet(feeTo_);
     }
 
     // ------------------------------------------------------------------ owner
-    /// @notice The pool a stock is bought and sold in: a v3-style pool of exactly (stock, dollar).
-    /// address(0) turns zaps off for that stock (in-kind minting and redeeming are unaffected).
-    function setPool(address token, address pool) external onlyOwner {
-        if (pool == address(0)) {
-            delete _pools[token];
-        } else {
-            address t0 = IV3Pool(pool).token0();
-            address t1 = IV3Pool(pool).token1();
-            bool usd0 = t0 == address(usd) && t1 == token;
-            if (!usd0 && !(t1 == address(usd) && t0 == token)) revert BadPool(token, pool);
-            _pools[token] = Pool(pool, usd0);
+    /// @notice A stock's dollar routes, deepest first. Each must trade exactly (stock, dollar): a v3-style
+    /// pool, or an initialized v4 pool with no hooks. An empty list turns zaps off for that stock (in-kind
+    /// minting and redeeming are unaffected).
+    function setRoutes(address token, Route[] calldata routes) external onlyOwner {
+        if (routes.length > MAX_ROUTES) revert BadRoute(token);
+        delete _routes[token];
+        for (uint256 i; i < routes.length; ++i) {
+            Route memory r = routes[i];
+            if (r.v4) {
+                if (address(poolManager) == address(0)) revert BadRoute(token);
+                r.usdIsToken0 = address(usd) < token;
+                r.pool = address(0);
+                bytes32 slot0 = poolManager.extsload(keccak256(abi.encode(_poolId(token, r), V4_POOLS_SLOT)));
+                if (uint160(uint256(slot0)) == 0) revert BadRoute(token); // not initialized
+            } else {
+                address t0 = IV3Pool(r.pool).token0();
+                address t1 = IV3Pool(r.pool).token1();
+                if (t0 == address(usd) && t1 == token) r.usdIsToken0 = true;
+                else if (t1 == address(usd) && t0 == token) r.usdIsToken0 = false;
+                else revert BadRoute(token);
+            }
+            _routes[token].push(r);
         }
-        emit PoolSet(token, pool);
+        emit RoutesSet(token, _routes[token]);
     }
 
     function setFeeTo(address feeTo_) external onlyOwner {
@@ -94,43 +140,36 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         emit FeeToSet(feeTo_);
     }
 
-    function poolOf(address token) external view returns (Pool memory) {
-        return _pools[token];
+    function routesOf(address token) external view returns (Route[] memory) {
+        return _routes[token];
     }
 
     // ------------------------------------------------------------------ zap in
-    /// @param split   how to divide the dollars across the basket's tokens (any units, in the basket's
-    ///                token order; the app uses each stock's dollar value per share)
-    function zapIn(address basket, uint256 usdIn, uint256[] calldata split, uint256 minShares, address receiver)
-        external
-        nonReentrant
-        returns (uint256 shares)
-    {
+    /// @param split      how to divide the dollars across the basket's tokens (any units, in the basket's
+    ///                   token order; the app uses each stock's dollar value per share)
+    /// @param firstBps   per token, the share of its dollars that goes through its first route (10000 = all);
+    ///                   ignored for a token with one route
+    function zapIn(
+        address basket,
+        uint256 usdIn,
+        uint256[] calldata split,
+        uint16[] calldata firstBps,
+        uint256 minShares,
+        address receiver
+    ) external nonReentrant returns (uint256 shares) {
         if (!IFactoryView(factory).isBasket(basket)) revert NotBasket(basket);
         if (usdIn == 0) revert ZeroAmount();
         BasketVault v = BasketVault(basket);
         address[] memory tokens = v.tokens();
         uint256 n = tokens.length;
-        if (split.length != n) revert BadSplit();
-        uint256 splitTotal;
-        for (uint256 i; i < n; ++i) splitTotal += split[i];
-        if (splitTotal == 0) revert BadSplit();
+        if (split.length != n || firstBps.length != n) revert BadSplit();
 
         usd.safeTransferFrom(msg.sender, address(this), usdIn);
         uint256 protocolFee = usdIn * PROTOCOL_FEE_BPS / 10_000;
         uint256 creatorFee = usdIn * v.creatorFeeBps() / 10_000;
         if (protocolFee != 0) usd.safeTransfer(feeTo, protocolFee);
         if (creatorFee != 0) usd.safeTransfer(v.creator(), creatorFee);
-        uint256 rest = usdIn - protocolFee - creatorFee;
-
-        // buy each stock with its part
-        uint256[] memory bought = new uint256[](n);
-        uint256 spent;
-        for (uint256 i; i < n; ++i) {
-            uint256 part = i == n - 1 ? rest - spent : rest * split[i] / splitTotal;
-            spent += part;
-            if (part != 0) bought[i] = _swap(tokens[i], true, part);
-        }
+        uint256[] memory bought = _buyAll(tokens, split, firstBps, usdIn - protocolFee - creatorFee);
 
         // the most shares what was bought covers, at the basket's current proportions
         uint256 supply = v.totalSupply();
@@ -153,7 +192,7 @@ contract ZapRouter is Ownable, ReentrancyGuard {
     }
 
     // ------------------------------------------------------------------ zap out
-    function zapOut(address basket, uint256 shares, uint256 minUsdOut, address receiver)
+    function zapOut(address basket, uint256 shares, uint16[] calldata firstBps, uint256 minUsdOut, address receiver)
         external
         nonReentrant
         returns (uint256 usdOut)
@@ -164,6 +203,7 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         IERC20(basket).safeTransferFrom(msg.sender, address(this), shares);
         address[] memory tokens = v.tokens();
         uint256 n = tokens.length;
+        if (firstBps.length != n) revert BadSplit();
         uint256[] memory before = new uint256[](n);
         for (uint256 i; i < n; ++i) before[i] = IERC20(tokens[i]).balanceOf(address(this));
         uint256[] memory got = v.redeem(shares, address(this), new uint256[](n));
@@ -171,7 +211,7 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         for (uint256 i; i < n; ++i) {
             // a paused token is set aside by the vault, not sent: redeem in kind instead
             if (IERC20(tokens[i]).balanceOf(address(this)) - before[i] != got[i]) revert TokenUnavailable(tokens[i]);
-            if (got[i] != 0) gross += _swap(tokens[i], false, got[i]);
+            if (got[i] != 0) gross += _trade(tokens[i], false, got[i], firstBps[i]);
         }
         uint256 protocolFee = gross * PROTOCOL_FEE_BPS / 10_000;
         usdOut = gross - protocolFee;
@@ -181,37 +221,116 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         emit ZappedOut(basket, msg.sender, receiver, shares, usdOut, protocolFee);
     }
 
+    // ------------------------------------------------------------------ zap create
+    /// @notice Create a basket with dollars: the seed is bought at the declared weights and the basket is
+    /// created for you, under exactly the factory's rules (≥ $10 of seed at its prices, weights, clones).
+    /// `p.seedAmounts` is ignored: the seed is what the swaps delivered. You must get at least `minShares`.
+    function zapCreate(BasketFactory.NewBasket calldata p, uint256 usdIn, uint16[] calldata firstBps, uint256 minShares)
+        external
+        nonReentrant
+        returns (address basket)
+    {
+        uint256 n = p.tokens.length;
+        if (usdIn == 0) revert ZeroAmount();
+        if (p.weightsBps.length != n || firstBps.length != n) revert BadSplit();
+        usd.safeTransferFrom(msg.sender, address(this), usdIn);
+        uint256 protocolFee = usdIn * PROTOCOL_FEE_BPS / 10_000;
+        if (protocolFee != 0) usd.safeTransfer(feeTo, protocolFee);
+        uint256[] memory split = new uint256[](n);
+        for (uint256 i; i < n; ++i) split[i] = p.weightsBps[i];
+        uint256[] memory bought = _buyAll(p.tokens, split, firstBps, usdIn - protocolFee);
+
+        BasketFactory.NewBasket memory q = p;
+        q.seedAmounts = bought;
+        for (uint256 i; i < n; ++i) IERC20(p.tokens[i]).forceApprove(factory, bought[i]);
+        basket = BasketFactory(factory).createBasketFor(q, msg.sender);
+        for (uint256 i; i < n; ++i) IERC20(p.tokens[i]).forceApprove(factory, 0);
+        uint256 shares = IERC20(basket).balanceOf(msg.sender);
+        if (shares < minShares) revert TooFewShares(shares, minShares);
+        emit ZappedCreate(basket, msg.sender, usdIn, protocolFee);
+    }
+
     // ------------------------------------------------------------------ swaps
-    /// Exact-input swap in the stock's pool: dollars for the stock (buy) or the stock for dollars.
-    /// @return out what actually arrived, measured by balance
-    function _swap(address token, bool buy, uint256 amountIn) private returns (uint256 out) {
-        Pool memory p = _pools[token];
-        if (p.pool == address(0)) revert NoPool(token);
-        address tokenIn = buy ? address(usd) : token;
+    function _buyAll(address[] memory tokens, uint256[] memory split, uint16[] calldata firstBps, uint256 amount)
+        private
+        returns (uint256[] memory bought)
+    {
+        uint256 n = tokens.length;
+        uint256 total;
+        for (uint256 i; i < n; ++i) total += split[i];
+        if (total == 0) revert BadSplit();
+        bought = new uint256[](n);
+        uint256 spent;
+        for (uint256 i; i < n; ++i) {
+            uint256 part = i == n - 1 ? amount - spent : amount * split[i] / total;
+            spent += part;
+            if (part != 0) bought[i] = _trade(tokens[i], true, part, firstBps[i]);
+        }
+    }
+
+    /// Buy a stock with dollars, or sell it, across its routes. @return out what arrived, by balance
+    function _trade(address token, bool buy, uint256 amountIn, uint16 firstBps) private returns (uint256 out) {
+        Route[] storage rs = _routes[token];
+        if (rs.length == 0) revert NoPool(token);
+        if (firstBps > 10_000) revert BadSplit();
         IERC20 tokenOut = IERC20(buy ? token : address(usd));
-        // token0 -> token1 when what we pay in is token0
-        bool zeroForOne = buy ? p.usdIsToken0 : !p.usdIsToken0;
         uint256 beforeOut = tokenOut.balanceOf(address(this));
-        _activePool = p.pool;
-        _activeIn = amountIn;
-        IV3Pool(p.pool).swap(
-            address(this),
-            zeroForOne,
-            int256(amountIn),
-            zeroForOne ? MIN_SQRT_RATIO_PLUS_1 : MAX_SQRT_RATIO_MINUS_1,
-            abi.encode(tokenIn)
-        );
-        _activePool = address(0);
-        _activeIn = 0;
+        uint256 first = rs.length == 1 ? amountIn : amountIn * firstBps / 10_000;
+        if (first != 0) _swap(token, rs[0], buy, first);
+        if (amountIn > first) _swap(token, rs[1], buy, amountIn - first);
         out = tokenOut.balanceOf(address(this)) - beforeOut;
     }
 
-    /// The pool asks to be paid what we owe it. Only the pool of the swap in progress may call.
+    function _swap(address token, Route memory r, bool buy, uint256 amountIn) private {
+        address tokenIn = buy ? address(usd) : token;
+        // token0 -> token1 when what we pay in is token0
+        bool zeroForOne = buy ? r.usdIsToken0 : !r.usdIsToken0;
+        uint160 limit = zeroForOne ? MIN_SQRT_RATIO_PLUS_1 : MAX_SQRT_RATIO_MINUS_1;
+        _activeIn = amountIn;
+        if (r.v4) {
+            _active = address(poolManager);
+            poolManager.unlock(abi.encode(_key(token, r), zeroForOne, amountIn, limit, tokenIn, buy ? token : address(usd)));
+        } else {
+            _active = r.pool;
+            IV3Pool(r.pool).swap(address(this), zeroForOne, int256(amountIn), limit, abi.encode(tokenIn));
+        }
+        _active = address(0);
+        _activeIn = 0;
+    }
+
+    /// v3: the pool asks to be paid what we owe it. Only the pool of the swap in progress may call.
     function uniswapV3SwapCallback(int256 amount0Delta, int256 amount1Delta, bytes calldata data) external {
-        if (msg.sender != _activePool || _activePool == address(0)) revert NotPool();
+        if (msg.sender != _active || _active == address(0)) revert NotPool();
         address tokenIn = abi.decode(data, (address));
         uint256 owe = uint256(amount0Delta > 0 ? amount0Delta : amount1Delta);
         if (owe > _activeIn) revert NotPool(); // a pool never gets more than the swap's input
         IERC20(tokenIn).safeTransfer(msg.sender, owe);
+    }
+
+    /// v4: inside the PoolManager's lock, swap, pay what we owe and take what we bought.
+    function unlockCallback(bytes calldata data) external returns (bytes memory) {
+        if (msg.sender != address(poolManager) || _active != address(poolManager)) revert NotPool();
+        (IPoolManager.PoolKey memory key, bool zeroForOne, uint256 amountIn, uint160 limit, address tokenIn, address tokenOut) =
+            abi.decode(data, (IPoolManager.PoolKey, bool, uint256, uint160, address, address));
+        int256 delta = poolManager.swap(key, IPoolManager.SwapParams(zeroForOne, -int256(amountIn), limit), "");
+        int128 d0 = int128(delta >> 128);
+        int128 d1 = int128(delta);
+        (int128 dIn, int128 dOut) = zeroForOne ? (d0, d1) : (d1, d0);
+        uint256 owe = uint256(uint128(-dIn));
+        if (owe > amountIn) revert NotPool();
+        poolManager.sync(tokenIn);
+        IERC20(tokenIn).safeTransfer(address(poolManager), owe);
+        poolManager.settle();
+        if (dOut > 0) poolManager.take(tokenOut, address(this), uint256(uint128(dOut)));
+        return "";
+    }
+
+    function _key(address token, Route memory r) private view returns (IPoolManager.PoolKey memory k) {
+        (address c0, address c1) = address(usd) < token ? (address(usd), token) : (token, address(usd));
+        k = IPoolManager.PoolKey(c0, c1, r.fee, r.tickSpacing, address(0));
+    }
+
+    function _poolId(address token, Route memory r) private view returns (bytes32) {
+        return keccak256(abi.encode(_key(token, r)));
     }
 }

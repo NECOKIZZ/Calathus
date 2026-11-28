@@ -58,6 +58,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     IPriceAdapter public priceAdapter;
     mapping(address => TokenInfo) public tokenInfo;
     bool public rebalancerLive; // stays false until an on-chain price is verified (spec v1 §9.1)
+    address public zapper; //      the zap router: may create baskets for a creator, with the seed bought in dollars
 
     address[] public baskets;
     mapping(address => bool) public isBasket;
@@ -66,6 +67,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     event TokenSet(address indexed token, Kind kind, bool mintable);
     event PriceAdapterSet(address adapter);
     event RebalancerLiveSet(bool live);
+    event ZapperSet(address zapper);
     event BasketCreated(
         address indexed basket,
         address indexed creator,
@@ -79,6 +81,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     );
 
     error ModeNotLive();
+    error NotZapper();
     error BadName();
     error BadTokenCount(uint256 n);
     error LengthMismatch();
@@ -145,6 +148,24 @@ contract BasketFactory is Ownable, ReentrancyGuard {
 
     // ------------------------------------------------------------------ create
     function createBasket(NewBasket calldata p) external nonReentrant returns (address basket) {
+        basket = _create(p, msg.sender);
+    }
+
+    /// @notice Create a basket for `creator`, with the seed paid by the caller: the zap router, which
+    /// buys the seed with dollars. Only the router the owner set may call it; the rules, the clone check
+    /// and the seed check are exactly those of `createBasket`, and the creator gets the shares.
+    function createBasketFor(NewBasket calldata p, address creator) external nonReentrant returns (address basket) {
+        if (msg.sender != zapper || creator == address(0)) revert NotZapper();
+        basket = _create(p, creator);
+    }
+
+    function setZapper(address zapper_) external onlyOwner {
+        zapper = zapper_;
+        emit ZapperSet(zapper_);
+    }
+
+    /// The seed comes from msg.sender (the creator, or the zap router paying for them).
+    function _create(NewBasket calldata p, address creator) internal returns (address basket) {
         if (p.mode == BasketVault.Mode.REBALANCER && !rebalancerLive) revert ModeNotLive();
         _checkRules(p);
         bytes32 composition = compositionOf(p.tokens);
@@ -152,7 +173,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         uint256 seedUsd = _checkSeed(p.tokens, p.weightsBps, p.seedAmounts);
 
         BasketVault vault =
-            new BasketVault(p.name, p.symbol, p.tokens, p.weightsBps, msg.sender, p.creatorFeeBps, p.mode);
+            new BasketVault(p.name, p.symbol, p.tokens, p.weightsBps, creator, p.creatorFeeBps, p.mode);
         basket = address(vault);
         for (uint256 i; i < p.tokens.length; ++i) {
             IERC20 t = IERC20(p.tokens[i]);
@@ -166,7 +187,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         baskets.push(basket);
         isBasket[basket] = true;
         _byComposition[composition].push(basket);
-        emit BasketCreated(basket, msg.sender, composition, p.name, p.symbol, p.tokens, p.weightsBps, seedUsd, p.mode);
+        emit BasketCreated(basket, creator, composition, p.name, p.symbol, p.tokens, p.weightsBps, seedUsd, p.mode);
     }
 
     function _checkRules(NewBasket calldata p) internal view {

@@ -108,7 +108,7 @@ export interface Deployment {
   reader?: `0x${string}`;
   zap?: `0x${string}`; //  the ZapRouter, where the chain has one (Robinhood: USDG)
   dollar?: { symbol: string; token: `0x${string}`; decimals: number };
-  markets: Record<string, { token: `0x${string}`; pool?: `0x${string}` }>;
+  markets: Record<string, { token: `0x${string}`; routes?: { dex: string; kind: string; pool: string; liquidityUsd: number }[] }>;
 }
 
 const files = import.meta.glob("../../deployments/*.json", { eager: true, import: "default" }) as Record<string, Deployment>;

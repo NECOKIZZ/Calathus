@@ -62,8 +62,18 @@ export const erc20Abi = parseAbi([
   "function approve(address spender, uint256 amount) returns (bool)",
 ]);
 export const zapAbi = parseAbi([
-  "function zapIn(address basket, uint256 usdIn, uint256[] split, uint256 minShares, address receiver) returns (uint256 shares)",
-  "function zapOut(address basket, uint256 shares, uint256 minUsdOut, address receiver) returns (uint256 usdOut)",
+  "function zapIn(address basket, uint256 usdIn, uint256[] split, uint16[] firstBps, uint256 minShares, address receiver) returns (uint256 shares)",
+  "function zapOut(address basket, uint256 shares, uint16[] firstBps, uint256 minUsdOut, address receiver) returns (uint256 usdOut)",
+  "function zapCreate((string name, string symbol, address[] tokens, uint16[] weightsBps, uint256[] seedAmounts, uint16 creatorFeeBps, uint8 mode) p, uint256 usdIn, uint16[] firstBps, uint256 minShares) returns (address basket)",
+  "error BadRoute(address token)",
+  "error NotZapper()",
+  "error BasketTooSimilar(address existing, uint256 gapBps)",
+  "error SeedTooSmall(uint256 usd)",
+  "error SeedOffWeights(uint256 index, uint256 actualBps, uint16 declaredBps)",
+  "error NoPrice(address token)",
+  "error BadWeight(uint256 index, uint16 weightBps)",
+  "error TooFewStocks(uint256 stocks)",
+  "error BadName()",
   "error NotBasket(address basket)",
   "error NoPool(address token)",
   "error BadSplit()",
@@ -239,15 +249,19 @@ export async function redeemShares(b: LiveBasket, shares: bigint, owner: Address
   );
 }
 
-// ------------------------------------------------------------------ zaps: buy and sell with the chain's dollar
+// ------------------------------------------------------------------ zaps: buy, sell and create with the chain's dollar
 export const ZAP = DEPLOYMENT?.zap && DEPLOYMENT.dollar ? { router: DEPLOYMENT.zap, dollar: DEPLOYMENT.dollar } : null;
 export const PROTOCOL_FEE = 0.002;
+// how much of each stock's order goes through its first (deepest) route; above $5k the app also tries
+// splitting with the second route, and keeps whichever the simulation says gives more
+const SPLITS = [10_000, 7_000, 5_000];
+const SPLIT_FROM_USD = 5_000;
 
-/** Stocks of a basket that have no dollar pool: a basket holding one can't be zapped. */
+/** Stocks without a dollar route: a basket holding one can't be zapped (in kind still works). */
 export function unzappable(tokens: Address[]): Address[] {
   if (!ZAP || !DEPLOYMENT) return tokens;
-  const withPool = new Set(Object.values(DEPLOYMENT.markets).filter((m) => m.pool).map((m) => m.token.toLowerCase()));
-  return tokens.filter((t) => !withPool.has(t.toLowerCase()));
+  const routed = new Set(Object.values(DEPLOYMENT.markets).filter((m) => m.routes?.length).map((m) => m.token.toLowerCase()));
+  return tokens.filter((t) => !routed.has(t.toLowerCase()));
 }
 
 /** How to divide the dollars: each stock's dollar value inside the basket, at the adapter's prices. */
@@ -258,6 +272,36 @@ async function splitOf(b: LiveBasket) {
 }
 
 export const dollarBalance = (who: Address) => (ZAP ? balanceOf(ZAP.dollar.token, who) : Promise.resolve(0n));
+
+type Sim = { result: bigint; firstBps: number[] };
+
+/** Simulate a zap with each route split worth trying, keep the best. */
+async function best(n: number, usdSize: number, sim: (firstBps: number[]) => Promise<bigint>): Promise<Sim> {
+  const tries = usdSize >= SPLIT_FROM_USD ? SPLITS : SPLITS.slice(0, 1);
+  let top: Sim | null = null;
+  let lastErr: unknown = null;
+  for (const f of tries) {
+    const firstBps = Array.from({ length: n }, () => f);
+    try {
+      const result = await sim(firstBps);
+      if (!top || result > top.result) top = { result, firstBps };
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  if (!top) throw lastErr;
+  return top;
+}
+
+const withSlippage = (x: bigint, slippage: number) => (x * BigInt(Math.round((1 - slippage) * 10_000))) / 10_000n;
+const usdNum = (x: bigint) => Number(x) / 10 ** (ZAP?.dollar.decimals ?? 6);
+
+function simIn(b: LiveBasket, usdIn: bigint, split: bigint[], owner: Address) {
+  return best(b.tokens.length, usdNum(usdIn), async (f) => (await client.simulateContract({ account: owner, address: ZAP!.router, abi: zapAbi, functionName: "zapIn", args: [b.address, usdIn, split, f, 1n, owner] })).result);
+}
+function simOut(b: LiveBasket, shares: bigint, owner: Address, navUsd: number) {
+  return best(b.tokens.length, (Number(shares) / 1e18) * navUsd, async (f) => (await client.simulateContract({ account: owner, address: ZAP!.router, abi: zapAbi, functionName: "zapOut", args: [b.address, shares, f, 1n, owner] })).result);
+}
 
 /** Buy shares with dollars. The swaps are simulated first; the zap then insists on at least
  *  (1 − slippage) of the simulated shares, or it reverts and nothing is spent. */
@@ -271,10 +315,9 @@ export async function zapIn(b: LiveBasket, usdIn: bigint, owner: Address, slippa
       {
         label: `Buy ${b.symbol}`,
         go: async () => {
-          const sim = await client.simulateContract({ account: owner, address: ZAP.router, abi: zapAbi, functionName: "zapIn", args: [b.address, usdIn, split, 1n, owner] });
-          const min = (sim.result * BigInt(Math.round((1 - slippage) * 10_000))) / 10_000n;
-          got = sim.result;
-          return walletClient().writeContract({ chain, address: ZAP.router, abi: zapAbi, functionName: "zapIn", args: [b.address, usdIn, split, min, owner] });
+          const s = await simIn(b, usdIn, split, owner);
+          got = s.result;
+          return walletClient().writeContract({ chain, address: ZAP.router, abi: zapAbi, functionName: "zapIn", args: [b.address, usdIn, split, s.firstBps, withSlippage(s.result, slippage), owner] });
         },
       },
     ],
@@ -284,7 +327,7 @@ export async function zapIn(b: LiveBasket, usdIn: bigint, owner: Address, slippa
 }
 
 /** Sell shares for dollars, with the same simulate-then-protect rule. */
-export async function zapOut(b: LiveBasket, shares: bigint, owner: Address, slippage: number, onStep: OnStep): Promise<bigint> {
+export async function zapOut(b: LiveBasket, shares: bigint, owner: Address, navUsd: number, slippage: number, onStep: OnStep): Promise<bigint> {
   if (!ZAP) throw new Error("No zap on this chain.");
   let got = 0n;
   await run(
@@ -293,10 +336,9 @@ export async function zapOut(b: LiveBasket, shares: bigint, owner: Address, slip
       {
         label: `Sell ${b.symbol}`,
         go: async () => {
-          const sim = await client.simulateContract({ account: owner, address: ZAP.router, abi: zapAbi, functionName: "zapOut", args: [b.address, shares, 1n, owner] });
-          const min = (sim.result * BigInt(Math.round((1 - slippage) * 10_000))) / 10_000n;
-          got = sim.result;
-          return walletClient().writeContract({ chain, address: ZAP.router, abi: zapAbi, functionName: "zapOut", args: [b.address, shares, min, owner] });
+          const s = await simOut(b, shares, owner, navUsd);
+          got = s.result;
+          return walletClient().writeContract({ chain, address: ZAP.router, abi: zapAbi, functionName: "zapOut", args: [b.address, shares, s.firstBps, withSlippage(s.result, slippage), owner] });
         },
       },
     ],
@@ -306,17 +348,37 @@ export async function zapOut(b: LiveBasket, shares: bigint, owner: Address, slip
 }
 
 /** A live quote, when the wallet already allows the router: the exact shares or dollars right now. */
-export async function quoteZap(b: LiveBasket, side: "buy" | "sell", amount: bigint, owner: Address): Promise<bigint | null> {
+export async function quoteZap(b: LiveBasket, side: "buy" | "sell", amount: bigint, owner: Address, navUsd: number): Promise<bigint | null> {
   if (!ZAP) return null;
   try {
-    if (side === "buy") {
-      const split = await splitOf(b);
-      const sim = await client.simulateContract({ account: owner, address: ZAP.router, abi: zapAbi, functionName: "zapIn", args: [b.address, amount, split, 1n, owner] });
-      return sim.result;
-    }
-    const sim = await client.simulateContract({ account: owner, address: ZAP.router, abi: zapAbi, functionName: "zapOut", args: [b.address, amount, 1n, owner] });
-    return sim.result;
+    return side === "buy" ? (await simIn(b, amount, await splitOf(b), owner)).result : (await simOut(b, amount, owner, navUsd)).result;
   } catch {
     return null; // not approved yet, or not enough balance: the panel shows an estimate instead
   }
+}
+
+/** Create a basket with dollars: the router buys the seed at the weights and creates it for you. */
+export async function zapCreate(p: { name: string; symbol: string; legs: Leg[]; usdIn: bigint; owner: Address }, slippage: number, onStep: OnStep): Promise<Address> {
+  if (!ZAP) throw new Error("No zap on this chain.");
+  const legs = [...p.legs].sort((a, b) => (BigInt(a.token) < BigInt(b.token) ? -1 : 1));
+  const args = { name: p.name, symbol: p.symbol, tokens: legs.map((l) => l.token), weightsBps: legs.map((l) => l.weightBps), seedAmounts: legs.map(() => 0n), creatorFeeBps: 0, mode: 0 } as const;
+  let basket: Address | null = null;
+  await run(
+    [
+      approveStep(ZAP.dollar.token, ZAP.dollar.symbol, ZAP.router, p.usdIn, p.owner),
+      {
+        label: "Buy the seed and create",
+        go: async () => {
+          const firstBps = legs.map(() => 10_000);
+          const sim = await client.simulateContract({ account: p.owner, address: ZAP.router, abi: zapAbi, functionName: "zapCreate", args: [args, p.usdIn, firstBps, 1n] });
+          basket = sim.result;
+          // the shares you'd get are about the seed's value at $10 a share; protect that with the slippage
+          const expected = (p.usdIn * 10n ** 12n * 998n) / 1000n / 10n; // 18-dp shares for a 6-dp dollar seed
+          return walletClient().writeContract({ chain, address: ZAP.router, abi: zapAbi, functionName: "zapCreate", args: [args, p.usdIn, firstBps, withSlippage(expected, slippage + 0.01)] });
+        },
+      },
+    ],
+    onStep,
+  );
+  return basket!;
 }

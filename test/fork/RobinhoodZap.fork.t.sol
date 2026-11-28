@@ -7,7 +7,7 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {BasketFactory} from "../../contracts/BasketFactory.sol";
 import {BasketVault} from "../../contracts/BasketVault.sol";
 import {ChainlinkPriceAdapter, IAggregatorV3} from "../../contracts/ChainlinkPriceAdapter.sol";
-import {ZapRouter} from "../../contracts/ZapRouter.sol";
+import {ZapRouter, IPoolManager} from "../../contracts/ZapRouter.sol";
 import {MockArbSys} from "../../contracts/mocks/MockArbSys.sol";
 
 /// Zaps with REAL USDG through the REAL USDG pools on a fork of Robinhood Chain mainnet: a basket of
@@ -28,7 +28,7 @@ contract RobinhoodZapForkTest is Test {
         0x4A1166a659A55625345e9515b32adECea5547C38
     ];
     address[4] POOL = [
-        0x4A9b7cCBa4a3CD9Ee604AfA95d3DfA77D0d593e5, // SPY/USDG, Aerodrome Slipstream
+        address(0), //                               SPY/USDG: Uniswap v4 (fee 0.30%, tick spacing 60, no hooks), $1.8M
         0xD60A5d14dB690B7Afad71F76B108071D7175597d, // QQQ/USDG, Uniswap v3
         0xd4EB21209C4D6093f80B5b84f5C45cc093EA14a3, // NVDA/USDG, Uniswap v3 0.05%
         0xf4ACdAEEB7022862A763C9B1B885e11191c889E3 //  TSLA/USDG, Uniswap v3
@@ -52,7 +52,8 @@ contract RobinhoodZapForkTest is Test {
         vm.etch(address(0x64), address(new MockArbSys()).code);
         prices = new ChainlinkPriceAdapter(address(this));
         factory = new BasketFactory(address(this), prices);
-        zap = new ZapRouter(address(this), IERC20(USDG), address(factory), treasury);
+        zap = new ZapRouter(address(this), IERC20(USDG), address(factory), IPoolManager(0x8366a39CC670B4001A1121B8F6A443A643e40951), treasury);
+        factory.setZapper(address(zap));
         // tokens sorted ascending for the factory, with their feeds, pools and weights
         for (uint256 i; i < 4; ++i) {
             for (uint256 j = i + 1; j < 4; ++j) {
@@ -73,7 +74,15 @@ contract RobinhoodZapForkTest is Test {
         for (uint256 i; i < 4; ++i) {
             prices.setFeed(TOK[i], IAggregatorV3(FEED[i]), 4 days, TOK[i], abi.encodeWithSignature("oraclePaused()"));
             factory.setToken(TOK[i], BasketFactory.Kind.STOCK, true);
-            zap.setPool(TOK[i], POOL[i]);
+            ZapRouter.Route[] memory r = new ZapRouter.Route[](1);
+            if (POOL[i] == address(0)) {
+                r[0].v4 = true;
+                r[0].fee = 3000;
+                r[0].tickSpacing = 60;
+            } else {
+                r[0].pool = POOL[i];
+            }
+            zap.setRoutes(TOK[i], r);
             (uint256 px, bool ok) = prices.priceOf(TOK[i]);
             require(ok, "no price");
             deal(TOK[i], creator, 10e18);
@@ -107,14 +116,16 @@ contract RobinhoodZapForkTest is Test {
     function roundTrip(uint256 usd) internal {
         (uint256[] memory s, uint256 nav) = split();
         vm.prank(kemi);
-        uint256 shares = zap.zapIn(address(v), usd, s, 1, kemi);
+        uint16[] memory f = new uint16[](4);
+        for (uint256 i; i < 4; ++i) f[i] = 10_000;
+        uint256 shares = zap.zapIn(address(v), usd, s, f, 1, kemi);
         uint256 worth = shares * nav / 1e18 / 1e12; // in USDG units
         console.log("zap in  (USDG, 6dp)", usd);
         console.log("  shares (18dp)", shares);
         console.log("  worth at Chainlink NAV (USDG, 6dp)", worth);
         vm.startPrank(kemi);
         v.approve(address(zap), shares);
-        uint256 out = zap.zapOut(address(v), shares, 1, kemi);
+        uint256 out = zap.zapOut(address(v), shares, f, 1, kemi);
         vm.stopPrank();
         console.log("  zap out gives (USDG, 6dp)", out);
         assertGt(shares, 0);
@@ -122,6 +133,25 @@ contract RobinhoodZapForkTest is Test {
         // all-in cost of the round trip stays reasonable at these sizes (fees 0.4% + 0.5% creator + pools)
         assertGt(out, usd * 95 / 100, "round trip loses less than 5%");
         assertEq(IERC20(USDG).balanceOf(address(zap)), 0, "router keeps nothing");
+    }
+
+    function test_zap_create_with_usdg() public {
+        if (!forked) return;
+        BasketFactory.NewBasket memory p;
+        p.name = "Made With Dollars";
+        p.symbol = "MWD";
+        p.tokens = new address[](3);
+        p.weightsBps = new uint16[](3);
+        p.seedAmounts = new uint256[](3);
+        for (uint256 i; i < 3; ++i) p.tokens[i] = TOK[i];
+        (p.weightsBps[0], p.weightsBps[1], p.weightsBps[2]) = (4000, 3000, 3000);
+        uint16[] memory f = new uint16[](3);
+        for (uint256 i; i < 3; ++i) f[i] = 10_000;
+        vm.prank(kemi);
+        BasketVault b = BasketVault(zap.zapCreate(p, 25e6, f, 1));
+        console.log("zap create: $25 -> creator shares (18dp)", b.balanceOf(kemi));
+        assertEq(b.creator(), kemi);
+        assertGt(b.balanceOf(kemi), 2.4e18, "about $24.7 of seed at $10 a share");
     }
 
     function test_zap_10_dollars() public {

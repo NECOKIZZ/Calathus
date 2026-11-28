@@ -74,20 +74,26 @@ if (chainKey === "robinhood") {
   const feeTo = getAddress(process.env.FEE_TO ?? finalOwner ?? account.address);
   if (!d.zap) {
     console.log("\nzap router (USDG)");
-    d.zap = await deploy("ZapRouter            ", Zap, [account.address, getAddress(pools.dollar.token), d.factory, feeTo]);
+    d.zap = await deploy("ZapRouter            ", Zap, [account.address, getAddress(pools.dollar.token), d.factory, getAddress(pools.poolManager), feeTo]);
+    await send("factory setZapper (create with USDG)", { address: d.factory, abi: Factory.abi, functionName: "setZapper", args: [d.zap] });
     d.dollar = { symbol: pools.dollar.symbol, token: getAddress(pools.dollar.token), decimals: pools.dollar.decimals };
     d.feeTo = feeTo;
     writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
   }
-  console.log("\nzap pools");
+  console.log("\nzap routes");
   for (const r of pools.stocks) {
     if (!d.markets[r.symbol]) continue;
-    if (!r.zapPool) {
-      console.log(`  ${r.symbol.padEnd(6)} no v3-style USDG pool: in-kind only`);
+    if (!r.routes?.length) {
+      console.log(`  ${r.symbol.padEnd(6)} no usable USDG pool: in-kind only`);
       continue;
     }
-    await send(`${r.symbol.padEnd(6)} setPool ${r.zapPool.dex}`, { address: d.zap, abi: Zap.abi, functionName: "setPool", args: [getAddress(r.token), getAddress(r.zapPool.pool)] });
-    d.markets[r.symbol].pool = getAddress(r.zapPool.pool);
+    const routes = r.routes.map((c) =>
+      c.kind === "v3"
+        ? { v4: false, usdIsToken0: false, pool: getAddress(c.pool), fee: 0, tickSpacing: 0 }
+        : { v4: true, usdIsToken0: false, pool: "0x0000000000000000000000000000000000000000", fee: c.fee, tickSpacing: c.tickSpacing },
+    );
+    await send(`${r.symbol.padEnd(6)} setRoutes ${r.routes.map((c) => c.dex).join(" + ")}`, { address: d.zap, abi: Zap.abi, functionName: "setRoutes", args: [getAddress(r.token), routes] });
+    d.markets[r.symbol].routes = r.routes.map((c) => ({ dex: c.dex, kind: c.kind, pool: c.pool, liquidityUsd: c.liquidityUsd }));
   }
   writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
 }

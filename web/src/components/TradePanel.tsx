@@ -52,7 +52,7 @@ export function TradePanel({ b }: { b: Basket }) {
     setQuote(null);
     if (!usdSide || !live || !w.address || !onRightChain(w) || !n || !ZAP) return;
     const amount = side === "Buy" ? parseUnits(amt, dollarDec) : parseUnits(amt, 18);
-    const t = setTimeout(() => quoteZap(live, side === "Buy" ? "buy" : "sell", amount, w.address!).then(setQuote), 350);
+    const t = setTimeout(() => quoteZap(live, side === "Buy" ? "buy" : "sell", amount, w.address!, b.price).then(setQuote), 350);
     return () => clearTimeout(t);
   }, [amt, side, live, w.address, w.chainId, steps.length]);
 
@@ -91,7 +91,7 @@ export function TradePanel({ b }: { b: Basket }) {
       } else {
         const sh = parseUnits(amt, 18);
         if ((side === "Sell" || side === "Redeem") && held !== null && sh > held) throw new Error(`You hold ${fmtShares(heldShares!)} ${b.symbol}.`);
-        if (side === "Sell") await zapOut(live, sh, w.address, SLIPPAGE, setSteps);
+        if (side === "Sell") await zapOut(live, sh, w.address, b.price, SLIPPAGE, setSteps);
         else if (side === "Mint") await mintShares(live, live.tokens.map((t) => stockByToken(t)?.symbol ?? t.slice(0, 6)), sh, w.address, setSteps);
         else await redeemShares(live, sh, w.address, setSteps);
       }

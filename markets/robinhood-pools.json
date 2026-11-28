@@ -1,108 +1,129 @@
 {
  "chain": "Robinhood Chain",
  "chainId": 4663,
- "generatedAt": "2026-11-28T18:52:23.584Z",
+ "generatedAt": "2026-11-28T19:04:36.445Z",
  "dollar": {
   "symbol": "USDG",
   "token": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
   "decimals": 6
  },
- "rule": "zapPool = the deepest (DexScreener liquidity) Uniswap v3-style pool of exactly (stock, USDG); Uniswap v4 pools are not used yet",
+ "rule": "routes = the two deepest (DexScreener liquidity) pools of exactly (stock, USDG) the ZapRouter can use: Uniswap v3-style, or Uniswap v4 without hooks",
+ "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
  "counts": {
   "listed": 20,
-  "zappable": 19
+  "zappable": 20,
+  "twoRoutes": 17
  },
  "stocks": [
   {
    "symbol": "SPY",
    "token": "0x117cc2133c37B721F49dE2A7a74833232B3B4C0C",
-   "zapPool": {
-    "pool": "0x4A9b7cCBa4a3CD9Ee604AfA95d3DfA77D0d593e5",
-    "dex": "aero",
-    "liquidityUsd": 516245,
-    "volume24hUsd": 2007297,
-    "kind": "v3",
-    "factory": "0xc63d7338c178e805c544b8f897066bd3bbcbe136"
-   },
-   "deepest": {
-    "pool": "0xfe2a80bb5618fd14984b92ca6d45bf5ba67443ddb1435e28b2e48df2fc1526cd",
-    "dex": "uniswap v4",
-    "liquidityUsd": 1838227,
-    "volume24hUsd": 34077,
-    "kind": "v4"
-   },
    "candidates": [
     {
      "pool": "0xfe2a80bb5618fd14984b92ca6d45bf5ba67443ddb1435e28b2e48df2fc1526cd",
      "dex": "uniswap v4",
-     "liquidityUsd": 1838227,
-     "volume24hUsd": 34077,
-     "kind": "v4"
+     "liquidityUsd": 1836213,
+     "volume24hUsd": 42905,
+     "kind": "v4-plain",
+     "fee": 3000,
+     "tickSpacing": 60,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0xe5923c8a8be481ec89a2ca784a2bbfa4235de6d88f92260fd66b660c4babf907",
      "dex": "uniswap v4",
-     "liquidityUsd": 948031,
-     "volume24hUsd": 618575,
-     "kind": "v4"
+     "liquidityUsd": 948017,
+     "volume24hUsd": 620324,
+     "kind": "v4-plain",
+     "fee": 500,
+     "tickSpacing": 5,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0x8674c1c5544f3c9563565b5d4bd5916701d90b3559b072acf7cef5b4fc5b8dcd",
      "dex": "uniswap v4",
-     "liquidityUsd": 853087,
-     "volume24hUsd": 63541,
-     "kind": "v4"
+     "liquidityUsd": 853197,
+     "volume24hUsd": 63678,
+     "kind": "v4",
+     "fee": 8388608,
+     "tickSpacing": 10,
+     "hooks": "0xa0e8fbff13e24af2b5e61a72800e08a161bde080",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0x4A9b7cCBa4a3CD9Ee604AfA95d3DfA77D0d593e5",
      "dex": "aero",
-     "liquidityUsd": 516245,
-     "volume24hUsd": 2007297,
+     "liquidityUsd": 452776,
+     "volume24hUsd": 2027341,
      "kind": "v3",
      "factory": "0xc63d7338c178e805c544b8f897066bd3bbcbe136"
     },
     {
      "pool": "0x38453c115607463Ac284820Ce959831042f3Df4E",
      "dex": "ramses v3",
-     "liquidityUsd": 260428,
-     "volume24hUsd": 689577,
+     "liquidityUsd": 260470,
+     "volume24hUsd": 689928,
      "kind": "v3",
      "factory": "0xe0c4ceb92d08ca985bb70fe0a22feb121a9854a8"
     },
     {
      "pool": "0xce8a4c040fb702aa6ef2283cc2dc16e3fa5ca963fe637c016641767537aac52f",
      "dex": "uniswap v4",
-     "liquidityUsd": 193822,
-     "volume24hUsd": 53174,
+     "liquidityUsd": 193827,
+     "volume24hUsd": 53102,
      "kind": "v4"
+    },
+    {
+     "pool": "0x13783E80F95DC9Fc10622451a3eE755593F0E666",
+     "dex": "metric",
+     "liquidityUsd": 154640,
+     "volume24hUsd": 112277,
+     "kind": "other"
+    },
+    {
+     "pool": "0xe1ae6a4c6ccc9f037389a8d50a4f577bde1a9fe01d85d88ecbbd39955ce53288",
+     "dex": "uniswap v4",
+     "liquidityUsd": 127140,
+     "volume24hUsd": 283945,
+     "kind": "v4"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0xfe2a80bb5618fd14984b92ca6d45bf5ba67443ddb1435e28b2e48df2fc1526cd",
+     "dex": "uniswap v4",
+     "liquidityUsd": 1836213,
+     "volume24hUsd": 42905,
+     "kind": "v4-plain",
+     "fee": 3000,
+     "tickSpacing": 60,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
+    },
+    {
+     "pool": "0xe5923c8a8be481ec89a2ca784a2bbfa4235de6d88f92260fd66b660c4babf907",
+     "dex": "uniswap v4",
+     "liquidityUsd": 948017,
+     "volume24hUsd": 620324,
+     "kind": "v4-plain",
+     "fee": 500,
+     "tickSpacing": 5,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     }
    ]
   },
   {
    "symbol": "NVDA",
    "token": "0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC",
-   "zapPool": {
-    "pool": "0xd4EB21209C4D6093f80B5b84f5C45cc093EA14a3",
-    "dex": "uniswap v3",
-    "liquidityUsd": 1839553,
-    "volume24hUsd": 1503396,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
-   "deepest": {
-    "pool": "0xd4EB21209C4D6093f80B5b84f5C45cc093EA14a3",
-    "dex": "uniswap v3",
-    "liquidityUsd": 1839553,
-    "volume24hUsd": 1503396,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
    "candidates": [
     {
      "pool": "0xd4EB21209C4D6093f80B5b84f5C45cc093EA14a3",
      "dex": "uniswap v3",
-     "liquidityUsd": 1839553,
-     "volume24hUsd": 1503396,
+     "liquidityUsd": 1839567,
+     "volume24hUsd": 1495600,
      "kind": "v3",
      "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
     },
@@ -110,74 +131,95 @@
      "pool": "0xBc6426CdBCE142dfbff33303dc0923509f61eedc",
      "dex": "metric",
      "liquidityUsd": 651941,
-     "volume24hUsd": 235847,
+     "volume24hUsd": 228865,
      "kind": "other"
     },
     {
      "pool": "0xA1513DA56f71b83D98124D645828A14a191b8010",
      "dex": "aero",
-     "liquidityUsd": 417341,
-     "volume24hUsd": 2971326,
+     "liquidityUsd": 417343,
+     "volume24hUsd": 2970788,
      "kind": "v3",
      "factory": "0xc63d7338c178e805c544b8f897066bd3bbcbe136"
     },
     {
      "pool": "0x3bb34a44f1b2b5f32c034c38a53065a521a47b199700fa9bd19d60985ff24bf1",
      "dex": "uniswap v4",
-     "liquidityUsd": 331599,
-     "volume24hUsd": 10098,
-     "kind": "v4"
+     "liquidityUsd": 331981,
+     "volume24hUsd": 10232,
+     "kind": "v4-plain",
+     "fee": 3000,
+     "tickSpacing": 60,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0x7990aad9e8fb048f49a155a7df5603db0366f0657035b78eb4196395cccb3dcd",
      "dex": "uniswap v4",
-     "liquidityUsd": 207556,
-     "volume24hUsd": 79767,
+     "liquidityUsd": 207687,
+     "volume24hUsd": 79959,
      "kind": "v4"
     },
     {
      "pool": "0xB944cec30Bd4175855215D767ADC81F39e5f7E2B",
      "dex": "uniswap v3",
-     "liquidityUsd": 205302,
-     "volume24hUsd": 29225,
+     "liquidityUsd": 205496,
+     "volume24hUsd": 29751,
      "kind": "v3",
      "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
+    },
+    {
+     "pool": "0xc277560DF3689A401bA7deDd7626168b234Ceb5e",
+     "dex": "uniswap v3",
+     "liquidityUsd": 121927,
+     "volume24hUsd": 2890,
+     "kind": "v3",
+     "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
+    },
+    {
+     "pool": "0x6444a8e0b267406a15db74ca00c4a24bdfa81ed3180f5b6d0851f8ed6f4f29c5",
+     "dex": "uniswap v4",
+     "liquidityUsd": 45351,
+     "volume24hUsd": 6,
+     "kind": "v4"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0xd4EB21209C4D6093f80B5b84f5C45cc093EA14a3",
+     "dex": "uniswap v3",
+     "liquidityUsd": 1839567,
+     "volume24hUsd": 1495600,
+     "kind": "v3",
+     "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
+    },
+    {
+     "pool": "0xA1513DA56f71b83D98124D645828A14a191b8010",
+     "dex": "aero",
+     "liquidityUsd": 417343,
+     "volume24hUsd": 2970788,
+     "kind": "v3",
+     "factory": "0xc63d7338c178e805c544b8f897066bd3bbcbe136"
     }
    ]
   },
   {
    "symbol": "CRCL",
    "token": "0xdF0992E440dD0be65BD8439b609d6D4366bf1CB5",
-   "zapPool": {
-    "pool": "0x654E4143e82a5824445Ade0824351C2A9ACD95a8",
-    "dex": "uniswap v3",
-    "liquidityUsd": 1658464,
-    "volume24hUsd": 132027,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
-   "deepest": {
-    "pool": "0x654E4143e82a5824445Ade0824351C2A9ACD95a8",
-    "dex": "uniswap v3",
-    "liquidityUsd": 1658464,
-    "volume24hUsd": 132027,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
    "candidates": [
     {
      "pool": "0x654E4143e82a5824445Ade0824351C2A9ACD95a8",
      "dex": "uniswap v3",
-     "liquidityUsd": 1658464,
-     "volume24hUsd": 132027,
+     "liquidityUsd": 1659286,
+     "volume24hUsd": 133239,
      "kind": "v3",
      "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
     },
     {
      "pool": "0xFb383F2470120C2eAC6092C229064272EAE91d6f",
      "dex": "aero",
-     "liquidityUsd": 107881,
-     "volume24hUsd": 167963,
+     "liquidityUsd": 107889,
+     "volume24hUsd": 168298,
      "kind": "v3",
      "factory": "0xc63d7338c178e805c544b8f897066bd3bbcbe136"
     },
@@ -186,14 +228,22 @@
      "dex": "uniswap v4",
      "liquidityUsd": 88680,
      "volume24hUsd": 16,
-     "kind": "v4"
+     "kind": "v4-plain",
+     "fee": 3000,
+     "tickSpacing": 30,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0xdb9c34002d173981250969293af6f43f42a26f2110f19893bbe2ad373375e9e6",
      "dex": "uniswap v4",
      "liquidityUsd": 23281,
      "volume24hUsd": 3213,
-     "kind": "v4"
+     "kind": "v4",
+     "fee": 8388608,
+     "tickSpacing": 60,
+     "hooks": "0x5eb87f69be00df39981622fd60a8de4b7837e080",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0x9176c773fc386c94AeD7B50EDE68CF992eE143d9",
@@ -206,31 +256,48 @@
     {
      "pool": "0x449cb99b17Cc8747887D85FFf6FcE60E39166Fb6",
      "dex": "nami",
-     "liquidityUsd": 6578,
-     "volume24hUsd": 1114,
+     "liquidityUsd": 6583,
+     "volume24hUsd": 1138,
      "kind": "other"
+    },
+    {
+     "pool": "0xbE1563DA6CC4E3057334Fd10735beBc6770B537F",
+     "dex": "up v3",
+     "liquidityUsd": 2243,
+     "volume24hUsd": 5,
+     "kind": "v3",
+     "factory": "0x1ac9db4a2608ba45d6127b1737949b51bb54b7f3"
+    },
+    {
+     "pool": "0xb53e6218aa8746028502ccca0ed327a7d6c6dc6100911f543b14f2954c1c1032",
+     "dex": "uniswap v4",
+     "liquidityUsd": 1031,
+     "volume24hUsd": 83,
+     "kind": "v4"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0x654E4143e82a5824445Ade0824351C2A9ACD95a8",
+     "dex": "uniswap v3",
+     "liquidityUsd": 1659286,
+     "volume24hUsd": 133239,
+     "kind": "v3",
+     "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
+    },
+    {
+     "pool": "0xFb383F2470120C2eAC6092C229064272EAE91d6f",
+     "dex": "aero",
+     "liquidityUsd": 107889,
+     "volume24hUsd": 168298,
+     "kind": "v3",
+     "factory": "0xc63d7338c178e805c544b8f897066bd3bbcbe136"
     }
    ]
   },
   {
    "symbol": "USO",
    "token": "0xa30FA36Db767ad9eD3f7a60fC79526fB4d56D344",
-   "zapPool": {
-    "pool": "0x02175608F1b5E6b5ed221cCFdC7Be197D111D915",
-    "dex": "uniswap v3",
-    "liquidityUsd": 1478464,
-    "volume24hUsd": 62421,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
-   "deepest": {
-    "pool": "0x02175608F1b5E6b5ed221cCFdC7Be197D111D915",
-    "dex": "uniswap v3",
-    "liquidityUsd": 1478464,
-    "volume24hUsd": 62421,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
    "candidates": [
     {
      "pool": "0x02175608F1b5E6b5ed221cCFdC7Be197D111D915",
@@ -253,7 +320,11 @@
      "dex": "uniswap v4",
      "liquidityUsd": 18706,
      "volume24hUsd": 9512,
-     "kind": "v4"
+     "kind": "v4-plain",
+     "fee": 1200,
+     "tickSpacing": 15,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0x98A27Fc90c643562f9793089acf2697aB4c0a880",
@@ -276,34 +347,43 @@
      "liquidityUsd": 920,
      "volume24hUsd": 37,
      "kind": "v4"
+    },
+    {
+     "pool": "0xb30c60ec2068aec2f09d125d4634fd54995624c1ac9cd0a790585e6c0ac4b8f1",
+     "dex": "uniswap v4",
+     "liquidityUsd": 22,
+     "volume24hUsd": 0,
+     "kind": "v4"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0x02175608F1b5E6b5ed221cCFdC7Be197D111D915",
+     "dex": "uniswap v3",
+     "liquidityUsd": 1478464,
+     "volume24hUsd": 62421,
+     "kind": "v3",
+     "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
+    },
+    {
+     "pool": "0xbCFE0EC30B8Df4B4007d39A7aa945d40272c21F1",
+     "dex": "aero",
+     "liquidityUsd": 108300,
+     "volume24hUsd": 136616,
+     "kind": "v3",
+     "factory": "0xc63d7338c178e805c544b8f897066bd3bbcbe136"
     }
    ]
   },
   {
    "symbol": "SPCX",
    "token": "0x4a0E65A3EcceC6dBe60AE065F2e7bb85Fae35eEa",
-   "zapPool": {
-    "pool": "0xc61284332117c3FB23A2A56cceFFD07F7aF60029",
-    "dex": "uniswap v3",
-    "liquidityUsd": 1196625,
-    "volume24hUsd": 657514,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
-   "deepest": {
-    "pool": "0xc61284332117c3FB23A2A56cceFFD07F7aF60029",
-    "dex": "uniswap v3",
-    "liquidityUsd": 1196625,
-    "volume24hUsd": 657514,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
    "candidates": [
     {
      "pool": "0xc61284332117c3FB23A2A56cceFFD07F7aF60029",
      "dex": "uniswap v3",
-     "liquidityUsd": 1196625,
-     "volume24hUsd": 657514,
+     "liquidityUsd": 1195643,
+     "volume24hUsd": 654759,
      "kind": "v3",
      "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
     },
@@ -311,14 +391,14 @@
      "pool": "0xA94E5130a57c48B0b2F266709634A45bE7ae8171",
      "dex": "metric",
      "liquidityUsd": 1033183,
-     "volume24hUsd": 744161,
+     "volume24hUsd": 723834,
      "kind": "other"
     },
     {
      "pool": "0xEb07d9587eFD1778dFb9c385Ec43EF6d5F9fE401",
      "dex": "uniswap v3",
      "liquidityUsd": 881645,
-     "volume24hUsd": 28347,
+     "volume24hUsd": 23486,
      "kind": "v3",
      "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
     },
@@ -327,66 +407,86 @@
      "dex": "uniswap v4",
      "liquidityUsd": 648244,
      "volume24hUsd": 996,
-     "kind": "v4"
+     "kind": "v4-plain",
+     "fee": 10000,
+     "tickSpacing": 200,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0x79aC9e4F5382B2157Ad06cE57392aD3677A09C83",
      "dex": "aero",
-     "liquidityUsd": 481014,
-     "volume24hUsd": 2239748,
+     "liquidityUsd": 483934,
+     "volume24hUsd": 2228613,
      "kind": "v3",
      "factory": "0xc63d7338c178e805c544b8f897066bd3bbcbe136"
     },
     {
      "pool": "0x245D1e3F335E9cFc025d0eA090F1C3f2a1FC1FAb",
      "dex": "ramses v3",
-     "liquidityUsd": 65378,
-     "volume24hUsd": 50665,
+     "liquidityUsd": 65375,
+     "volume24hUsd": 50403,
      "kind": "v3",
      "factory": "0xe0c4ceb92d08ca985bb70fe0a22feb121a9854a8"
+    },
+    {
+     "pool": "0x1f5bf0b4df6d26da68a30535727acaf41634443b6421bcecd8ac1d455b2f91d6",
+     "dex": "uniswap v4",
+     "liquidityUsd": 29826,
+     "volume24hUsd": 9954,
+     "kind": "v4"
+    },
+    {
+     "pool": "0xb81d873dfb2bb1aaf08804053f8940fd06bb30a2b5a0fafcdbcc7325544452b9",
+     "dex": "uniswap v4",
+     "liquidityUsd": 29358,
+     "volume24hUsd": 8282,
+     "kind": "v4"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0xc61284332117c3FB23A2A56cceFFD07F7aF60029",
+     "dex": "uniswap v3",
+     "liquidityUsd": 1195643,
+     "volume24hUsd": 654759,
+     "kind": "v3",
+     "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
+    },
+    {
+     "pool": "0xEb07d9587eFD1778dFb9c385Ec43EF6d5F9fE401",
+     "dex": "uniswap v3",
+     "liquidityUsd": 881645,
+     "volume24hUsd": 23486,
+     "kind": "v3",
+     "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
     }
    ]
   },
   {
    "symbol": "QQQ",
    "token": "0xD5f3879160bc7c32ebb4dC785F8a4F505888de68",
-   "zapPool": {
-    "pool": "0xD60A5d14dB690B7Afad71F76B108071D7175597d",
-    "dex": "uniswap v3",
-    "liquidityUsd": 1049456,
-    "volume24hUsd": 103642,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
-   "deepest": {
-    "pool": "0xD60A5d14dB690B7Afad71F76B108071D7175597d",
-    "dex": "uniswap v3",
-    "liquidityUsd": 1049456,
-    "volume24hUsd": 103642,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
    "candidates": [
     {
      "pool": "0xD60A5d14dB690B7Afad71F76B108071D7175597d",
      "dex": "uniswap v3",
-     "liquidityUsd": 1049456,
-     "volume24hUsd": 103642,
+     "liquidityUsd": 1048883,
+     "volume24hUsd": 105709,
      "kind": "v3",
      "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
     },
     {
      "pool": "0x74f5f207a1038C08F9980579a50D2719bfC15774",
      "dex": "metric",
-     "liquidityUsd": 210876,
-     "volume24hUsd": 682385,
+     "liquidityUsd": 210931,
+     "volume24hUsd": 666300,
      "kind": "other"
     },
     {
      "pool": "0x660605d0C7B4Ee3DbFD80D60343Be1fd548d0A96",
      "dex": "ramses v3",
-     "liquidityUsd": 32329,
-     "volume24hUsd": 17092,
+     "liquidityUsd": 32317,
+     "volume24hUsd": 17911,
      "kind": "v3",
      "factory": "0xe0c4ceb92d08ca985bb70fe0a22feb121a9854a8"
     },
@@ -409,37 +509,60 @@
     {
      "pool": "0xf9568ec0cba6e9ba30d9daabbf3e807813b8852e5737b7d83ea06529c73c9758",
      "dex": "uniswap v4",
-     "liquidityUsd": 1776,
+     "liquidityUsd": 1778,
      "volume24hUsd": 1,
      "kind": "v4"
+    },
+    {
+     "pool": "0xd3F9f92974C28860543bCEF00e5542760A095E19",
+     "dex": "0x5481864ddd46a2D798Df0925C23B7846e776E5E3",
+     "liquidityUsd": 1643,
+     "volume24hUsd": 119,
+     "kind": "v3",
+     "factory": "0x5481864ddd46a2d798df0925c23b7846e776e5e3"
+    },
+    {
+     "pool": "0x253b4d5b1d9ED27624a43a52B6c9dECA420AA020",
+     "dex": "aero",
+     "liquidityUsd": 1556,
+     "volume24hUsd": 2251,
+     "kind": "v3",
+     "factory": "0xc63d7338c178e805c544b8f897066bd3bbcbe136"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0xD60A5d14dB690B7Afad71F76B108071D7175597d",
+     "dex": "uniswap v3",
+     "liquidityUsd": 1048883,
+     "volume24hUsd": 105709,
+     "kind": "v3",
+     "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
+    },
+    {
+     "pool": "0x660605d0C7B4Ee3DbFD80D60343Be1fd548d0A96",
+     "dex": "ramses v3",
+     "liquidityUsd": 32317,
+     "volume24hUsd": 17911,
+     "kind": "v3",
+     "factory": "0xe0c4ceb92d08ca985bb70fe0a22feb121a9854a8"
     }
    ]
   },
   {
    "symbol": "MSTR",
    "token": "0xec262a75e413fAfD0dF80480274532C79D42da09",
-   "zapPool": {
-    "pool": "0x17578C0e0D15da44f31677263114F71aE76653EA",
-    "dex": "uniswap v3",
-    "liquidityUsd": 188728,
-    "volume24hUsd": 10083,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
-   "deepest": {
-    "pool": "0x319bac87e616a89e241c10aeb8afd4892a852cdd8b373cd9765ecddc40b87cfe",
-    "dex": "uniswap v4",
-    "liquidityUsd": 857477,
-    "volume24hUsd": 59339,
-    "kind": "v4"
-   },
    "candidates": [
     {
      "pool": "0x319bac87e616a89e241c10aeb8afd4892a852cdd8b373cd9765ecddc40b87cfe",
      "dex": "uniswap v4",
-     "liquidityUsd": 857477,
-     "volume24hUsd": 59339,
-     "kind": "v4"
+     "liquidityUsd": 857818,
+     "volume24hUsd": 59020,
+     "kind": "v4-plain",
+     "fee": 2500,
+     "tickSpacing": 25,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0x17578C0e0D15da44f31677263114F71aE76653EA",
@@ -452,16 +575,16 @@
     {
      "pool": "0x93AF1dfBa0F8c904acB30B3D353Dc3670CB8D6DE",
      "dex": "giga v3",
-     "liquidityUsd": 93670,
-     "volume24hUsd": 31000,
+     "liquidityUsd": 93691,
+     "volume24hUsd": 31012,
      "kind": "v3",
      "factory": "0xece6ecd61177336ea6fb9b17937ac439d85ee20b"
     },
     {
      "pool": "0x961888CCca612EE3f1d68508456bF893e1887014",
      "dex": "aero",
-     "liquidityUsd": 55119,
-     "volume24hUsd": 270163,
+     "liquidityUsd": 58202,
+     "volume24hUsd": 275114,
      "kind": "v3",
      "factory": "0xc63d7338c178e805c544b8f897066bd3bbcbe136"
     },
@@ -475,44 +598,62 @@
     {
      "pool": "0x8Bab57c03aB91Bd4BDF954Feeb80078a2A439eb6",
      "dex": "ramses v3",
-     "liquidityUsd": 9614,
-     "volume24hUsd": 4330,
+     "liquidityUsd": 9630,
+     "volume24hUsd": 4305,
      "kind": "v3",
      "factory": "0xe0c4ceb92d08ca985bb70fe0a22feb121a9854a8"
+    },
+    {
+     "pool": "0x983fD86a92E206112a1e6937D39F7b44A141c1D4",
+     "dex": "up v3",
+     "liquidityUsd": 8651,
+     "volume24hUsd": 11790,
+     "kind": "v3",
+     "factory": "0x1ac9db4a2608ba45d6127b1737949b51bb54b7f3"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0x319bac87e616a89e241c10aeb8afd4892a852cdd8b373cd9765ecddc40b87cfe",
+     "dex": "uniswap v4",
+     "liquidityUsd": 857818,
+     "volume24hUsd": 59020,
+     "kind": "v4-plain",
+     "fee": 2500,
+     "tickSpacing": 25,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
+    },
+    {
+     "pool": "0x17578C0e0D15da44f31677263114F71aE76653EA",
+     "dex": "uniswap v3",
+     "liquidityUsd": 188728,
+     "volume24hUsd": 10083,
+     "kind": "v3",
+     "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
     }
    ]
   },
   {
    "symbol": "COIN",
    "token": "0x6330D8C3178a418788dF01a47479c0ce7CCF450b",
-   "zapPool": {
-    "pool": "0x3a6eC0aa6C702323414d449B5F60f4B742A82dED",
-    "dex": "uniswap v3",
-    "liquidityUsd": 254512,
-    "volume24hUsd": 12529,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
-   "deepest": {
-    "pool": "0x007a13fa152f6dc383cad20a8eaab4e1e2538b606936eae2a424f8aa47d6db31",
-    "dex": "uniswap v4",
-    "liquidityUsd": 276393,
-    "volume24hUsd": 374,
-    "kind": "v4"
-   },
    "candidates": [
     {
      "pool": "0x007a13fa152f6dc383cad20a8eaab4e1e2538b606936eae2a424f8aa47d6db31",
      "dex": "uniswap v4",
-     "liquidityUsd": 276393,
-     "volume24hUsd": 374,
-     "kind": "v4"
+     "liquidityUsd": 276388,
+     "volume24hUsd": 364,
+     "kind": "v4-plain",
+     "fee": 10000,
+     "tickSpacing": 200,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0x3a6eC0aa6C702323414d449B5F60f4B742A82dED",
      "dex": "uniswap v3",
      "liquidityUsd": 254512,
-     "volume24hUsd": 12529,
+     "volume24hUsd": 12493,
      "kind": "v3",
      "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
     },
@@ -521,7 +662,11 @@
      "dex": "uniswap v4",
      "liquidityUsd": 6942,
      "volume24hUsd": 370,
-     "kind": "v4"
+     "kind": "v4",
+     "fee": 8388608,
+     "tickSpacing": 60,
+     "hooks": "0x5eb87f69be00df39981622fd60a8de4b7837e080",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0xF13a2d87E13904E0B38270686D5953A7D8207b91",
@@ -539,39 +684,45 @@
      "kind": "v3",
      "factory": "0xe0c4ceb92d08ca985bb70fe0a22feb121a9854a8"
     }
+   ],
+   "routes": [
+    {
+     "pool": "0x007a13fa152f6dc383cad20a8eaab4e1e2538b606936eae2a424f8aa47d6db31",
+     "dex": "uniswap v4",
+     "liquidityUsd": 276388,
+     "volume24hUsd": 364,
+     "kind": "v4-plain",
+     "fee": 10000,
+     "tickSpacing": 200,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
+    },
+    {
+     "pool": "0x3a6eC0aa6C702323414d449B5F60f4B742A82dED",
+     "dex": "uniswap v3",
+     "liquidityUsd": 254512,
+     "volume24hUsd": 12493,
+     "kind": "v3",
+     "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
+    }
    ]
   },
   {
    "symbol": "GOOGL",
    "token": "0x2e0847E8910a9732eB3fb1bb4b70a580ADAD4FE3",
-   "zapPool": {
-    "pool": "0x34D0dC122CF9A8Eb296fC5e0D3A233625D7d19b7",
-    "dex": "uniswap v3",
-    "liquidityUsd": 523157,
-    "volume24hUsd": 104543,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
-   "deepest": {
-    "pool": "0x2eB3eC0c7e94F83aF3458dE5f907a9910932A6B5",
-    "dex": "metric",
-    "liquidityUsd": 546750,
-    "volume24hUsd": 181557,
-    "kind": "other"
-   },
    "candidates": [
     {
      "pool": "0x2eB3eC0c7e94F83aF3458dE5f907a9910932A6B5",
      "dex": "metric",
      "liquidityUsd": 546750,
-     "volume24hUsd": 181557,
+     "volume24hUsd": 146202,
      "kind": "other"
     },
     {
      "pool": "0x34D0dC122CF9A8Eb296fC5e0D3A233625D7d19b7",
      "dex": "uniswap v3",
-     "liquidityUsd": 523157,
-     "volume24hUsd": 104543,
+     "liquidityUsd": 523227,
+     "volume24hUsd": 102010,
      "kind": "v3",
      "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
     },
@@ -580,13 +731,17 @@
      "dex": "uniswap v4",
      "liquidityUsd": 169658,
      "volume24hUsd": 2593,
-     "kind": "v4"
+     "kind": "v4-plain",
+     "fee": 3000,
+     "tickSpacing": 60,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0x845C8384dB587aec362e276D705cc333bA525EE3",
      "dex": "aero",
-     "liquidityUsd": 90385,
-     "volume24hUsd": 886585,
+     "liquidityUsd": 93537,
+     "volume24hUsd": 883917,
      "kind": "v3",
      "factory": "0xc63d7338c178e805c544b8f897066bd3bbcbe136"
     },
@@ -594,7 +749,7 @@
      "pool": "0x5c0EAa89799F7B76606f4Ff66C92a2654d178927",
      "dex": "ramses v3",
      "liquidityUsd": 55570,
-     "volume24hUsd": 17384,
+     "volume24hUsd": 16675,
      "kind": "v3",
      "factory": "0xe0c4ceb92d08ca985bb70fe0a22feb121a9854a8"
     },
@@ -605,28 +760,49 @@
      "volume24hUsd": 1323,
      "kind": "v3",
      "factory": "0x5481864ddd46a2d798df0925c23b7846e776e5e3"
+    },
+    {
+     "pool": "0xa6e2e2CEAc575d25353401D862bf73620A3D2196",
+     "dex": "giga v3",
+     "liquidityUsd": 1478,
+     "volume24hUsd": 1,
+     "kind": "v3",
+     "factory": "0xece6ecd61177336ea6fb9b17937ac439d85ee20b"
+    },
+    {
+     "pool": "0x553e9a453425CD9B90919F317061FbC3794CC57a",
+     "dex": "uniswap v3",
+     "liquidityUsd": 1296,
+     "volume24hUsd": 226,
+     "kind": "v3",
+     "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0x34D0dC122CF9A8Eb296fC5e0D3A233625D7d19b7",
+     "dex": "uniswap v3",
+     "liquidityUsd": 523227,
+     "volume24hUsd": 102010,
+     "kind": "v3",
+     "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
+    },
+    {
+     "pool": "0xd4ecb79fdc521d7725d22b33ed43cb4e47aa96bfad76aa29577e3151f723ac5e",
+     "dex": "uniswap v4",
+     "liquidityUsd": 169658,
+     "volume24hUsd": 2593,
+     "kind": "v4-plain",
+     "fee": 3000,
+     "tickSpacing": 60,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     }
    ]
   },
   {
    "symbol": "AMZN",
    "token": "0x12f190a9F9d7D37a250758b26824B97CE941bF54",
-   "zapPool": {
-    "pool": "0x8AC92DA74AB5F3b1d024Dc1943Ad7e15Dc4179Ef",
-    "dex": "uniswap v3",
-    "liquidityUsd": 432668,
-    "volume24hUsd": 13186,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
-   "deepest": {
-    "pool": "0x8AC92DA74AB5F3b1d024Dc1943Ad7e15Dc4179Ef",
-    "dex": "uniswap v3",
-    "liquidityUsd": 432668,
-    "volume24hUsd": 13186,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
    "candidates": [
     {
      "pool": "0x8AC92DA74AB5F3b1d024Dc1943Ad7e15Dc4179Ef",
@@ -641,21 +817,33 @@
      "dex": "uniswap v4",
      "liquidityUsd": 14630,
      "volume24hUsd": 196,
-     "kind": "v4"
+     "kind": "v4",
+     "fee": 8388608,
+     "tickSpacing": 60,
+     "hooks": "0x5eb87f69be00df39981622fd60a8de4b7837e080",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0xd32646872e6712af8cf778e34b6bbef1d2ae0bddd83764e1b07333518ad59333",
      "dex": "uniswap v4",
      "liquidityUsd": 9191,
      "volume24hUsd": 164,
-     "kind": "v4"
+     "kind": "v4-plain",
+     "fee": 3000,
+     "tickSpacing": 60,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0xefc94885c96b02696b9b45de43eeeb8ac53c0199cab42b4daae4911b96fb8825",
      "dex": "uniswap v4",
      "liquidityUsd": 4583,
      "volume24hUsd": 201,
-     "kind": "v4"
+     "kind": "v4-plain",
+     "fee": 2400,
+     "tickSpacing": 24,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0x751e89b1e830a959e282377cf53bacc046ff7d6b67c6209504c3db692992c3cd",
@@ -670,34 +858,43 @@
      "liquidityUsd": 1016,
      "volume24hUsd": 4,
      "kind": "v4"
+    },
+    {
+     "pool": "0x6F3d19213d2e3940EE9a8139C974C2B26c072A93",
+     "dex": "0x5481864ddd46a2D798Df0925C23B7846e776E5E3",
+     "liquidityUsd": 1014,
+     "volume24hUsd": 90,
+     "kind": "v3",
+     "factory": "0x5481864ddd46a2d798df0925c23b7846e776e5e3"
+    },
+    {
+     "pool": "0x8be0aca10e6ab7df9a0d88c9e30189920da42dcf7c0f28290e9cc22d3fb737e3",
+     "dex": "uniswap v4",
+     "liquidityUsd": 1002,
+     "volume24hUsd": 13,
+     "kind": "v4"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0x8AC92DA74AB5F3b1d024Dc1943Ad7e15Dc4179Ef",
+     "dex": "uniswap v3",
+     "liquidityUsd": 432668,
+     "volume24hUsd": 13186,
+     "kind": "v3",
+     "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
     }
    ]
   },
   {
    "symbol": "GME",
    "token": "0x1b0E319c6A659F002271B69dB8A7df2F911c153E",
-   "zapPool": {
-    "pool": "0xE9713f453aDB9245B19559790c96F470a18F2fDF",
-    "dex": "uniswap v3",
-    "liquidityUsd": 367278,
-    "volume24hUsd": 4505,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
-   "deepest": {
-    "pool": "0xE9713f453aDB9245B19559790c96F470a18F2fDF",
-    "dex": "uniswap v3",
-    "liquidityUsd": 367278,
-    "volume24hUsd": 4505,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
    "candidates": [
     {
      "pool": "0xE9713f453aDB9245B19559790c96F470a18F2fDF",
      "dex": "uniswap v3",
-     "liquidityUsd": 367278,
-     "volume24hUsd": 4505,
+     "liquidityUsd": 367262,
+     "volume24hUsd": 4345,
      "kind": "v3",
      "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
     },
@@ -705,7 +902,7 @@
      "pool": "0xE2b46c905E12Ab8E2f864e4821a4325884C1B126",
      "dex": "uniswap v3",
      "liquidityUsd": 39883,
-     "volume24hUsd": 21166,
+     "volume24hUsd": 20772,
      "kind": "v3",
      "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
     },
@@ -714,7 +911,11 @@
      "dex": "uniswap v4",
      "liquidityUsd": 3322,
      "volume24hUsd": 1,
-     "kind": "v4"
+     "kind": "v4-plain",
+     "fee": 10000,
+     "tickSpacing": 200,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0xFe129Df74466a830AeFFFCF58D3800a50d396695",
@@ -731,33 +932,35 @@
      "volume24hUsd": 1,
      "kind": "v4"
     }
+   ],
+   "routes": [
+    {
+     "pool": "0xE9713f453aDB9245B19559790c96F470a18F2fDF",
+     "dex": "uniswap v3",
+     "liquidityUsd": 367262,
+     "volume24hUsd": 4345,
+     "kind": "v3",
+     "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
+    },
+    {
+     "pool": "0xE2b46c905E12Ab8E2f864e4821a4325884C1B126",
+     "dex": "uniswap v3",
+     "liquidityUsd": 39883,
+     "volume24hUsd": 20772,
+     "kind": "v3",
+     "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
+    }
    ]
   },
   {
    "symbol": "TSLA",
    "token": "0x322F0929c4625eD5bAd873c95208D54E1c003b2d",
-   "zapPool": {
-    "pool": "0xf4ACdAEEB7022862A763C9B1B885e11191c889E3",
-    "dex": "uniswap v3",
-    "liquidityUsd": 507248,
-    "volume24hUsd": 4064,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
-   "deepest": {
-    "pool": "0xf4ACdAEEB7022862A763C9B1B885e11191c889E3",
-    "dex": "uniswap v3",
-    "liquidityUsd": 507248,
-    "volume24hUsd": 4064,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
    "candidates": [
     {
      "pool": "0xf4ACdAEEB7022862A763C9B1B885e11191c889E3",
      "dex": "uniswap v3",
-     "liquidityUsd": 507248,
-     "volume24hUsd": 4064,
+     "liquidityUsd": 507221,
+     "volume24hUsd": 4257,
      "kind": "v3",
      "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
     },
@@ -766,21 +969,29 @@
      "dex": "uniswap v4",
      "liquidityUsd": 381069,
      "volume24hUsd": 5685,
-     "kind": "v4"
+     "kind": "v4-plain",
+     "fee": 3000,
+     "tickSpacing": 60,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0x99932C7660dD58cf19f0e82e97F288d88d033480",
      "dex": "metric",
      "liquidityUsd": 176537,
-     "volume24hUsd": 27038,
+     "volume24hUsd": 26624,
      "kind": "other"
     },
     {
      "pool": "0xd5effce87036cd858146c0c15fa825c231a9de1843200ca108e431e431331e8e",
      "dex": "uniswap v4",
      "liquidityUsd": 68937,
-     "volume24hUsd": 13775,
-     "kind": "v4"
+     "volume24hUsd": 13537,
+     "kind": "v4",
+     "fee": 8388608,
+     "tickSpacing": 10,
+     "hooks": "0x67d86050d22d574df046f3d90f722045f714e080",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0x8bF780a819C86F0162b842568b6Cb1C40f578146",
@@ -794,64 +1005,97 @@
      "pool": "0xc4f0172D6ac8DD294Dd1137D047d5E1893760236",
      "dex": "uniswap v3",
      "liquidityUsd": 26107,
-     "volume24hUsd": 13054,
+     "volume24hUsd": 12370,
      "kind": "v3",
      "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
+    },
+    {
+     "pool": "0x3f62C18272baFBeDF255Cd5c999DA1Ee1ED7a004",
+     "dex": "alandale",
+     "liquidityUsd": 5489,
+     "volume24hUsd": 93,
+     "kind": "other"
+    },
+    {
+     "pool": "0xd824460f03134Ec0E6e23bcFafa9D4E0855ac231",
+     "dex": "metric",
+     "liquidityUsd": 2501,
+     "volume24hUsd": 0,
+     "kind": "other"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0xf4ACdAEEB7022862A763C9B1B885e11191c889E3",
+     "dex": "uniswap v3",
+     "liquidityUsd": 507221,
+     "volume24hUsd": 4257,
+     "kind": "v3",
+     "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
+    },
+    {
+     "pool": "0x8517f8071ae5b831b738052f12125e8e3d6c158b78728aa44ce3b25e5104d32e",
+     "dex": "uniswap v4",
+     "liquidityUsd": 381069,
+     "volume24hUsd": 5685,
+     "kind": "v4-plain",
+     "fee": 3000,
+     "tickSpacing": 60,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     }
    ]
   },
   {
    "symbol": "TSM",
    "token": "0x58FfE4a942d3885bAa22D7520691F611EF09e7AA",
-   "zapPool": null,
-   "deepest": {
-    "pool": "0x0ba5d53d2f6255f334b7c8ead4f56b6aef5af3402c5e4d11180afd38c6b85fb1",
-    "dex": "uniswap v4",
-    "liquidityUsd": 63011,
-    "volume24hUsd": 9,
-    "kind": "v4"
-   },
    "candidates": [
     {
      "pool": "0x0ba5d53d2f6255f334b7c8ead4f56b6aef5af3402c5e4d11180afd38c6b85fb1",
      "dex": "uniswap v4",
      "liquidityUsd": 63011,
      "volume24hUsd": 9,
-     "kind": "v4"
+     "kind": "v4-plain",
+     "fee": 7500,
+     "tickSpacing": 75,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0x0ba5d53d2f6255f334b7c8ead4f56b6aef5af3402c5e4d11180afd38c6b85fb1",
+     "dex": "uniswap v4",
+     "liquidityUsd": 63011,
+     "volume24hUsd": 9,
+     "kind": "v4-plain",
+     "fee": 7500,
+     "tickSpacing": 75,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     }
    ]
   },
   {
    "symbol": "PLTR",
    "token": "0x894E1EC2D74FFE5AEF8Dc8A9e84686acCB964F2A",
-   "zapPool": {
-    "pool": "0x851680416A4f4E1c463d45171d61ACDdBc8554c0",
-    "dex": "uniswap v3",
-    "liquidityUsd": 73789,
-    "volume24hUsd": 1487,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
-   "deepest": {
-    "pool": "0xee430ee1003e1985e1828a01b9a20dad67ad4302994fe2abb4a173de4ac54623",
-    "dex": "uniswap v4",
-    "liquidityUsd": 194658,
-    "volume24hUsd": 5080,
-    "kind": "v4"
-   },
    "candidates": [
     {
      "pool": "0xee430ee1003e1985e1828a01b9a20dad67ad4302994fe2abb4a173de4ac54623",
      "dex": "uniswap v4",
      "liquidityUsd": 194658,
      "volume24hUsd": 5080,
-     "kind": "v4"
+     "kind": "v4-plain",
+     "fee": 10000,
+     "tickSpacing": 200,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0x851680416A4f4E1c463d45171d61ACDdBc8554c0",
      "dex": "uniswap v3",
      "liquidityUsd": 73789,
-     "volume24hUsd": 1487,
+     "volume24hUsd": 1182,
      "kind": "v3",
      "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
     },
@@ -859,7 +1103,7 @@
      "pool": "0x53D3F8B79Eea3C4dD7dF5c1d3A7215BaaAd772Ee",
      "dex": "ramses v3",
      "liquidityUsd": 36122,
-     "volume24hUsd": 8186,
+     "volume24hUsd": 7675,
      "kind": "v3",
      "factory": "0xe0c4ceb92d08ca985bb70fe0a22feb121a9854a8"
     },
@@ -874,43 +1118,63 @@
      "pool": "0xc59eaeda6d1a6f031bc7e1d039772f2d675e7b4de2c8668610f4471bd60b3802",
      "dex": "uniswap v4",
      "liquidityUsd": 4157,
-     "volume24hUsd": 713,
+     "volume24hUsd": 711,
      "kind": "v4"
     },
     {
      "pool": "0xb05388c24e5944b60cce8f6c1385e509a045d1e39efa282b67f003fc3d94eb7d",
      "dex": "uniswap v4",
      "liquidityUsd": 3395,
-     "volume24hUsd": 564,
+     "volume24hUsd": 536,
      "kind": "v4"
+    },
+    {
+     "pool": "0x768c240bFfd8855e942bbD78137988A08BDd36A3",
+     "dex": "up v3",
+     "liquidityUsd": 1889,
+     "volume24hUsd": 18,
+     "kind": "v3",
+     "factory": "0x1ac9db4a2608ba45d6127b1737949b51bb54b7f3"
+    },
+    {
+     "pool": "0x4401675c54ad75267e922bb12999cd941cd2ba8f651f702ab34debc25959ab7f",
+     "dex": "uniswap v4",
+     "liquidityUsd": 1056,
+     "volume24hUsd": 9,
+     "kind": "v4"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0xee430ee1003e1985e1828a01b9a20dad67ad4302994fe2abb4a173de4ac54623",
+     "dex": "uniswap v4",
+     "liquidityUsd": 194658,
+     "volume24hUsd": 5080,
+     "kind": "v4-plain",
+     "fee": 10000,
+     "tickSpacing": 200,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
+    },
+    {
+     "pool": "0x851680416A4f4E1c463d45171d61ACDdBc8554c0",
+     "dex": "uniswap v3",
+     "liquidityUsd": 73789,
+     "volume24hUsd": 1182,
+     "kind": "v3",
+     "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
     }
    ]
   },
   {
    "symbol": "MU",
    "token": "0xfF080c8ce2E5feadaCa0Da81314Ae59D232d4afD",
-   "zapPool": {
-    "pool": "0xd057B1Bc54917855BBee58eAd58647f47caB35E5",
-    "dex": "uniswap v3",
-    "liquidityUsd": 620344,
-    "volume24hUsd": 485055,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
-   "deepest": {
-    "pool": "0xd057B1Bc54917855BBee58eAd58647f47caB35E5",
-    "dex": "uniswap v3",
-    "liquidityUsd": 620344,
-    "volume24hUsd": 485055,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
    "candidates": [
     {
      "pool": "0xd057B1Bc54917855BBee58eAd58647f47caB35E5",
      "dex": "uniswap v3",
-     "liquidityUsd": 620344,
-     "volume24hUsd": 485055,
+     "liquidityUsd": 620590,
+     "volume24hUsd": 489116,
      "kind": "v3",
      "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
     },
@@ -919,28 +1183,32 @@
      "dex": "uniswap v4",
      "liquidityUsd": 214128,
      "volume24hUsd": 6198,
-     "kind": "v4"
+     "kind": "v4-plain",
+     "fee": 10000,
+     "tickSpacing": 200,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0x2c5E1da832751A260682D7b3816Cdf911E257b96",
      "dex": "aero",
-     "liquidityUsd": 113380,
-     "volume24hUsd": 297411,
+     "liquidityUsd": 109174,
+     "volume24hUsd": 301940,
      "kind": "v3",
      "factory": "0xc63d7338c178e805c544b8f897066bd3bbcbe136"
     },
     {
      "pool": "0x4538681130D33CB1E3F7495F733CaEa3a678A299",
      "dex": "metric",
-     "liquidityUsd": 94699,
-     "volume24hUsd": 369379,
+     "liquidityUsd": 94656,
+     "volume24hUsd": 332810,
      "kind": "other"
     },
     {
      "pool": "0x8e36bc9877b9383ae306dd937d40ab0e9df65811e7fdfb6bad25e7102bc398b2",
      "dex": "uniswap v4",
-     "liquidityUsd": 41253,
-     "volume24hUsd": 24968,
+     "liquidityUsd": 41260,
+     "volume24hUsd": 24904,
      "kind": "v4"
     },
     {
@@ -950,28 +1218,48 @@
      "volume24hUsd": 2084,
      "kind": "v3",
      "factory": "0xe0c4ceb92d08ca985bb70fe0a22feb121a9854a8"
+    },
+    {
+     "pool": "0x1DFD3CB9c5C0d3B2c512d125cd3eF22cAAAA0002",
+     "dex": "0x5481864ddd46a2D798Df0925C23B7846e776E5E3",
+     "liquidityUsd": 9479,
+     "volume24hUsd": 1460,
+     "kind": "v3",
+     "factory": "0x5481864ddd46a2d798df0925c23b7846e776e5e3"
+    },
+    {
+     "pool": "0x259ba850918643746d5a6743e188f38a36017df9c4dc7673ac473f034044782b",
+     "dex": "uniswap v4",
+     "liquidityUsd": 1042,
+     "volume24hUsd": 56,
+     "kind": "v4"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0xd057B1Bc54917855BBee58eAd58647f47caB35E5",
+     "dex": "uniswap v3",
+     "liquidityUsd": 620590,
+     "volume24hUsd": 489116,
+     "kind": "v3",
+     "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
+    },
+    {
+     "pool": "0x6fa3ee0048e78bf0a513eb0ab56f482944a767c21db990fcf555605e69f05659",
+     "dex": "uniswap v4",
+     "liquidityUsd": 214128,
+     "volume24hUsd": 6198,
+     "kind": "v4-plain",
+     "fee": 10000,
+     "tickSpacing": 200,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     }
    ]
   },
   {
    "symbol": "INTC",
    "token": "0xc72b96e0E48ecd4DC75E1e45396e26300BC39681",
-   "zapPool": {
-    "pool": "0x2e5a92f5013a64661A49312111be2e8aBd33F56a",
-    "dex": "uniswap v3",
-    "liquidityUsd": 227219,
-    "volume24hUsd": 108718,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
-   "deepest": {
-    "pool": "0x2e5a92f5013a64661A49312111be2e8aBd33F56a",
-    "dex": "uniswap v3",
-    "liquidityUsd": 227219,
-    "volume24hUsd": 108718,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
    "candidates": [
     {
      "pool": "0x2e5a92f5013a64661A49312111be2e8aBd33F56a",
@@ -986,14 +1274,22 @@
      "dex": "uniswap v4",
      "liquidityUsd": 56036,
      "volume24hUsd": 3200,
-     "kind": "v4"
+     "kind": "v4",
+     "fee": 8388608,
+     "tickSpacing": 60,
+     "hooks": "0x5eb87f69be00df39981622fd60a8de4b7837e080",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0xf2e329e631d0fb315a5c563ee3a9120f24822b5ef6c502a91cb56b174d5d8c22",
      "dex": "uniswap v4",
      "liquidityUsd": 52236,
      "volume24hUsd": 60,
-     "kind": "v4"
+     "kind": "v4-plain",
+     "fee": 10000,
+     "tickSpacing": 200,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0x27E67974Bbf7bEA14f788664F6E6c04b787E5B6A",
@@ -1006,8 +1302,8 @@
     {
      "pool": "0x15C38890Ab7933c6cC06d28184D59b9915A2FC9b",
      "dex": "metric",
-     "liquidityUsd": 22995,
-     "volume24hUsd": 23107,
+     "liquidityUsd": 23005,
+     "volume24hUsd": 23178,
      "kind": "other"
     },
     {
@@ -1017,28 +1313,48 @@
      "volume24hUsd": 237,
      "kind": "v3",
      "factory": "0xc63d7338c178e805c544b8f897066bd3bbcbe136"
+    },
+    {
+     "pool": "0x6290Be6e6913708866E6f17eaf3F4FCC7d3fdF67",
+     "dex": "up v3",
+     "liquidityUsd": 6708,
+     "volume24hUsd": 723,
+     "kind": "v3",
+     "factory": "0x1ac9db4a2608ba45d6127b1737949b51bb54b7f3"
+    },
+    {
+     "pool": "0x766acde5cf967b5291c2a6fe6bfc64a0090b98b8b93c6e5a31595d05a6ad7ed0",
+     "dex": "uniswap v4",
+     "liquidityUsd": 1042,
+     "volume24hUsd": 22,
+     "kind": "v4"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0x2e5a92f5013a64661A49312111be2e8aBd33F56a",
+     "dex": "uniswap v3",
+     "liquidityUsd": 227219,
+     "volume24hUsd": 108718,
+     "kind": "v3",
+     "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
+    },
+    {
+     "pool": "0xf2e329e631d0fb315a5c563ee3a9120f24822b5ef6c502a91cb56b174d5d8c22",
+     "dex": "uniswap v4",
+     "liquidityUsd": 52236,
+     "volume24hUsd": 60,
+     "kind": "v4-plain",
+     "fee": 10000,
+     "tickSpacing": 200,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     }
    ]
   },
   {
    "symbol": "META",
    "token": "0xc0D6457C16Cc70d6790Dd43521C899C87ce02f35",
-   "zapPool": {
-    "pool": "0x09B8dE3DeD768478376D98FBBe80d09AE8e6cD3c",
-    "dex": "aero",
-    "liquidityUsd": 649720,
-    "volume24hUsd": 137779,
-    "kind": "v3",
-    "factory": "0xc63d7338c178e805c544b8f897066bd3bbcbe136"
-   },
-   "deepest": {
-    "pool": "0x09B8dE3DeD768478376D98FBBe80d09AE8e6cD3c",
-    "dex": "aero",
-    "liquidityUsd": 649720,
-    "volume24hUsd": 137779,
-    "kind": "v3",
-    "factory": "0xc63d7338c178e805c544b8f897066bd3bbcbe136"
-   },
    "candidates": [
     {
      "pool": "0x09B8dE3DeD768478376D98FBBe80d09AE8e6cD3c",
@@ -1052,15 +1368,19 @@
      "pool": "0x90CABdA18279BBB3D935989aF807b08B0e8CeC61",
      "dex": "metric",
      "liquidityUsd": 448132,
-     "volume24hUsd": 2146,
+     "volume24hUsd": 2018,
      "kind": "other"
     },
     {
      "pool": "0x5875d407a42965b0e768c8925cea290e06fa50603ef34fc99eb92a1050e6ae36",
      "dex": "uniswap v4",
-     "liquidityUsd": 350143,
-     "volume24hUsd": 12619,
-     "kind": "v4"
+     "liquidityUsd": 350150,
+     "volume24hUsd": 12732,
+     "kind": "v4-plain",
+     "fee": 3000,
+     "tickSpacing": 60,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0x107a7Cb40d8665360ba10E59471Af06150A50922",
@@ -1073,8 +1393,8 @@
     {
      "pool": "0x960f79D8DfEC7F2F0C1b24CdAC6BB9Df1371C6e2",
      "dex": "ramses v3",
-     "liquidityUsd": 107704,
-     "volume24hUsd": 18674,
+     "liquidityUsd": 107768,
+     "volume24hUsd": 18246,
      "kind": "v3",
      "factory": "0xe0c4ceb92d08ca985bb70fe0a22feb121a9854a8"
     },
@@ -1085,28 +1405,48 @@
      "volume24hUsd": 241,
      "kind": "v3",
      "factory": "0xe51960f1b45f1c9fb6d166e6a884f866fc70433b"
+    },
+    {
+     "pool": "0xBFEB2e8aDC8AD18878cB4c625e24030B9671E44D",
+     "dex": "uniswap v3",
+     "liquidityUsd": 17578,
+     "volume24hUsd": 186660,
+     "kind": "v3",
+     "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
+    },
+    {
+     "pool": "0x4ac4259eb99dce57268a856719d087fa1a53569b2fed6f330aabe32d9a4aa4f5",
+     "dex": "uniswap v4",
+     "liquidityUsd": 9425,
+     "volume24hUsd": 1636,
+     "kind": "v4"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0x09B8dE3DeD768478376D98FBBe80d09AE8e6cD3c",
+     "dex": "aero",
+     "liquidityUsd": 649720,
+     "volume24hUsd": 137779,
+     "kind": "v3",
+     "factory": "0xc63d7338c178e805c544b8f897066bd3bbcbe136"
+    },
+    {
+     "pool": "0x5875d407a42965b0e768c8925cea290e06fa50603ef34fc99eb92a1050e6ae36",
+     "dex": "uniswap v4",
+     "liquidityUsd": 350150,
+     "volume24hUsd": 12732,
+     "kind": "v4-plain",
+     "fee": 3000,
+     "tickSpacing": 60,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     }
    ]
   },
   {
    "symbol": "DELL",
    "token": "0x941AE714EC6D8130c7B75d67160Ca08f1e7d11Dd",
-   "zapPool": {
-    "pool": "0xc30c89cB7815A1488b7998D15eEC73961707Fc5a",
-    "dex": "uniswap v3",
-    "liquidityUsd": 199856,
-    "volume24hUsd": 1313,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
-   "deepest": {
-    "pool": "0xc30c89cB7815A1488b7998D15eEC73961707Fc5a",
-    "dex": "uniswap v3",
-    "liquidityUsd": 199856,
-    "volume24hUsd": 1313,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
    "candidates": [
     {
      "pool": "0xc30c89cB7815A1488b7998D15eEC73961707Fc5a",
@@ -1121,29 +1461,27 @@
      "dex": "uniswap v4",
      "liquidityUsd": 1212,
      "volume24hUsd": 66,
-     "kind": "v4"
+     "kind": "v4-plain",
+     "fee": 5000,
+     "tickSpacing": 25,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0xc30c89cB7815A1488b7998D15eEC73961707Fc5a",
+     "dex": "uniswap v3",
+     "liquidityUsd": 199856,
+     "volume24hUsd": 1313,
+     "kind": "v3",
+     "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
     }
    ]
   },
   {
    "symbol": "MSFT",
    "token": "0xe93237C50D904957Cf27E7B1133b510C669c2e74",
-   "zapPool": {
-    "pool": "0xeb60bCD1D920ad6E102690CCFC6fB488899E1510",
-    "dex": "uniswap v3",
-    "liquidityUsd": 171462,
-    "volume24hUsd": 11400,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
-   "deepest": {
-    "pool": "0xeb60bCD1D920ad6E102690CCFC6fB488899E1510",
-    "dex": "uniswap v3",
-    "liquidityUsd": 171462,
-    "volume24hUsd": 11400,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
    "candidates": [
     {
      "pool": "0xeb60bCD1D920ad6E102690CCFC6fB488899E1510",
@@ -1158,13 +1496,17 @@
      "dex": "uniswap v4",
      "liquidityUsd": 58020,
      "volume24hUsd": 2058,
-     "kind": "v4"
+     "kind": "v4-plain",
+     "fee": 3000,
+     "tickSpacing": 60,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0x4230750b3C69AE6054A3F778d75Adc2e9A27D70f",
      "dex": "up v3",
      "liquidityUsd": 6317,
-     "volume24hUsd": 897,
+     "volume24hUsd": 896,
      "kind": "v3",
      "factory": "0x1ac9db4a2608ba45d6127b1737949b51bb54b7f3"
     },
@@ -1173,7 +1515,11 @@
      "dex": "uniswap v4",
      "liquidityUsd": 970,
      "volume24hUsd": 33,
-     "kind": "v4"
+     "kind": "v4",
+     "fee": 500,
+     "tickSpacing": 10,
+     "hooks": "0xf4f48bf7c0333ab56d418bdd5118d48674d6d040",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0xdd04fe28b7f5fcb07b492cfd434286ff1a54b12eaa69ff00a2807fa1f2adc6a8",
@@ -1182,33 +1528,43 @@
      "volume24hUsd": 17,
      "kind": "v4"
     }
+   ],
+   "routes": [
+    {
+     "pool": "0xeb60bCD1D920ad6E102690CCFC6fB488899E1510",
+     "dex": "uniswap v3",
+     "liquidityUsd": 171462,
+     "volume24hUsd": 11400,
+     "kind": "v3",
+     "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
+    },
+    {
+     "pool": "0x9194a557b6a6bb2236b49ea7e2bbccec5d3eeb705aef00903be4b3de1d949579",
+     "dex": "uniswap v4",
+     "liquidityUsd": 58020,
+     "volume24hUsd": 2058,
+     "kind": "v4-plain",
+     "fee": 3000,
+     "tickSpacing": 60,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
+    }
    ]
   },
   {
    "symbol": "AMD",
    "token": "0x86923f96303D656E4aa86D9d42D1e57ad2023fdC",
-   "zapPool": {
-    "pool": "0x48D284A2A4d3DC1b3Da08231Fe44317e7e7Aa51f",
-    "dex": "uniswap v3",
-    "liquidityUsd": 137616,
-    "volume24hUsd": 18713,
-    "kind": "v3",
-    "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
-   },
-   "deepest": {
-    "pool": "0xde9f85fdd9e05a943a52f2c69ffafe3064a3287df03d02c9b431bc92d4781274",
-    "dex": "uniswap v4",
-    "liquidityUsd": 206000,
-    "volume24hUsd": 20,
-    "kind": "v4"
-   },
    "candidates": [
     {
      "pool": "0xde9f85fdd9e05a943a52f2c69ffafe3064a3287df03d02c9b431bc92d4781274",
      "dex": "uniswap v4",
      "liquidityUsd": 206000,
      "volume24hUsd": 20,
-     "kind": "v4"
+     "kind": "v4-plain",
+     "fee": 10000,
+     "tickSpacing": 200,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
     },
     {
      "pool": "0x48D284A2A4d3DC1b3Da08231Fe44317e7e7Aa51f",
@@ -1231,7 +1587,32 @@
      "dex": "uniswap v4",
      "liquidityUsd": 1037,
      "volume24hUsd": 66,
-     "kind": "v4"
+     "kind": "v4",
+     "fee": 8388608,
+     "tickSpacing": 10,
+     "hooks": "0x6d03f039d23bfdb2d70709ead07308a756bb40c4",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0xde9f85fdd9e05a943a52f2c69ffafe3064a3287df03d02c9b431bc92d4781274",
+     "dex": "uniswap v4",
+     "liquidityUsd": 206000,
+     "volume24hUsd": 20,
+     "kind": "v4-plain",
+     "fee": 10000,
+     "tickSpacing": 200,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951"
+    },
+    {
+     "pool": "0x48D284A2A4d3DC1b3Da08231Fe44317e7e7Aa51f",
+     "dex": "uniswap v3",
+     "liquidityUsd": 137616,
+     "volume24hUsd": 18713,
+     "kind": "v3",
+     "factory": "0x1f7d7550b1b028f7571e69a784071f0205fd2efa"
     }
    ]
   }

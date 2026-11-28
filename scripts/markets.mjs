@@ -405,7 +405,7 @@ async function elysium() {
 // ---------------------------------------------------------------- Robinhood dollar pools (for the zap)
 // For each listed Robinhood stock, the deepest USDG pool the ZapRouter can swap in directly: a Uniswap
 // v3-style pool (Uniswap v3, Aerodrome Slipstream and other forks share its swap and callback). Uniswap
-// v4 pools sit behind one PoolManager and need a different path, so they're recorded but not used yet.
+// v4 pools (one PoolManager) are used too when they have no hooks; up to two routes per stock.
 async function robinhoodPools() {
   const RPC = process.env.RH_RPC_URL ?? "https://rpc.mainnet.chain.robinhood.com";
   const rh = JSON.parse(readFileSync(new URL("robinhood.json", OUT), "utf8"));
@@ -435,19 +435,51 @@ async function robinhoodPools() {
       cands.push(c);
     }
     cands.sort((x, y) => y.liquidityUsd - x.liquidityUsd);
-    const v3 = cands.find((c) => c.kind === "v3") ?? null;
-    rows.push({ symbol: t.symbol, token: t.token, zapPool: v3, deepest: cands[0] ?? null, candidates: cands.slice(0, 6) });
+    rows.push({ symbol: t.symbol, token: t.token, candidates: cands.slice(0, 8) });
+  }
+
+  // Uniswap v4: a pool id is the hash of its key (currencies, fee, tick spacing, hooks). Uniswap's v4
+  // PositionManager stores the key of every pool it has positions in, by the id's first 25 bytes; each
+  // key is checked by hashing it back to the id.
+  const PM = "0x8366a39cc670b4001a1121b8f6a443a643e40951"; //   Uniswap v4 PoolManager on Robinhood Chain (Uniswap's deployment list)
+  const POSM = "0x58daec3116aae6d93017baaea7749052e8a04fa7"; // Uniswap v4 PositionManager, same list
+  const { keccak256, encodeAbiParameters } = await import("viem");
+  const ids = [...new Set(rows.flatMap((r) => r.candidates.slice(0, 4).filter((c) => c.kind === "v4").map((c) => c.pool.toLowerCase())))];
+  const keys = new Map();
+  await pool(ids, 4, async (id) => {
+    const h = await call(RPC, POSM, "0x86b6be7d" + id.slice(2, 52) + "0".repeat(14)).catch(() => null); // poolKeys(bytes25)
+    if (!h || h.length < 2 + 64 * 5) return;
+    const w = (i) => h.slice(2 + 64 * i, 66 + 64 * i);
+    const k = { currency0: "0x" + w(0).slice(24), currency1: "0x" + w(1).slice(24), fee: Number(BigInt("0x" + w(2))), tickSpacing: Number(BigInt.asIntN(24, BigInt("0x" + w(3)))), hooks: "0x" + w(4).slice(24) };
+    const back = keccak256(encodeAbiParameters([{ type: "address" }, { type: "address" }, { type: "uint24" }, { type: "int24" }, { type: "address" }], [k.currency0, k.currency1, k.fee, k.tickSpacing, k.hooks]));
+    if (back.toLowerCase() === id) keys.set(id, k);
+  });
+  console.log(`v4: ${keys.size} of ${ids.length} pool keys found and checked`);
+  for (const r of rows) {
+    for (const c of r.candidates) {
+      if (c.kind !== "v4") continue;
+      const k = keys.get(c.pool.toLowerCase());
+      if (k) Object.assign(c, { fee: k.fee, tickSpacing: k.tickSpacing, hooks: k.hooks, poolManager: PM });
+      // only hookless v4 pools are used: a hook can run arbitrary code around a swap
+      if (k && /^0x0{40}$/.test(k.hooks)) c.kind = "v4-plain";
+    }
+    // the router takes up to two routes per stock: the two deepest usable pools
+    // (a second route only when it's deep enough to take real size: $20k)
+    const usable = r.candidates.filter((c) => c.kind === "v3" || c.kind === "v4-plain");
+    r.routes = usable.slice(0, 1).concat(usable.slice(1, 2).filter((c) => c.liquidityUsd >= 20_000));
   }
   save("robinhood-pools", {
     chain: "Robinhood Chain",
     chainId: 4663,
     generatedAt: new Date().toISOString(),
     dollar: rh.dollar,
-    rule: "zapPool = the deepest (DexScreener liquidity) Uniswap v3-style pool of exactly (stock, USDG); Uniswap v4 pools are not used yet",
-    counts: { listed: rows.length, zappable: rows.filter((r) => r.zapPool).length },
+    rule: "routes = the two deepest (DexScreener liquidity) pools of exactly (stock, USDG) the ZapRouter can use: Uniswap v3-style, or Uniswap v4 without hooks",
+    poolManager: "0x8366a39cc670b4001a1121b8f6a443a643e40951",
+    counts: { listed: rows.length, zappable: rows.filter((r) => r.routes.length).length, twoRoutes: rows.filter((r) => r.routes.length === 2).length },
     stocks: rows,
   });
-  console.log(`Robinhood pools: ${rows.filter((r) => r.zapPool).length} of ${rows.length} listed stocks have a v3-style USDG pool; none: ${rows.filter((r) => !r.zapPool).map((r) => r.symbol).join(", ") || "-"}`);
+  console.log(`Robinhood pools: ${rows.filter((r) => r.routes.length).length} of ${rows.length} listed stocks zappable, ${rows.filter((r) => r.routes.length === 2).length} with two routes; none: ${rows.filter((r) => !r.routes.length).map((r) => r.symbol).join(", ") || "-"}`);
+  for (const r of rows) console.log(`  ${r.symbol.padEnd(6)} ${r.routes.map((c) => `${c.dex} ${c.kind} $${c.liquidityUsd.toLocaleString()}`).join("  +  ") || "none"}`);
 }
 
 const which = process.argv[2] ?? "all";

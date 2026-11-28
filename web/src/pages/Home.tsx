@@ -3,7 +3,8 @@ import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
 import { Plus, Minus, X, ArrowRight } from "lucide-react";
 import { BASKETS, PREVIEW, STOCKS, tracking, usd } from "../data";
 import { CURRENT } from "../chains";
-import { createBasket, type Step } from "../onchain";
+import { ZAP, createBasket, unzappable, zapCreate, type Step } from "../onchain";
+import { parseUnits } from "viem";
 import { reloadBaskets } from "../baskets";
 import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "../wallet";
 import { Steps } from "../components/Steps";
@@ -260,11 +261,17 @@ export function Builder({ first }: { first?: string }) {
   const w = useWallet();
   const [name, setName] = useState("");
   const [symbol, setSymbol] = useState("");
-  const [seed, setSeed] = useState("10");
+  const [seed, setSeed] = useState("25");
   const [steps, setSteps] = useState<Step[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const seedUsd = parseFloat(seed) || 0;
+  // pay the seed in the chain's dollar (bought through the zap pools) or in the stocks themselves
+  const dollars = !!ZAP || (PREVIEW && CURRENT.key === "robinhood");
+  const dollar = ZAP?.dollar.symbol ?? CURRENT.dollar;
+  const [withUsd, setWithUsd] = useState(dollars);
+  const minSeed = withUsd ? 11 : 10; // a dollar seed loses ~1% to fees and pools; 11 always clears the 10 minimum
+  const noRoute = ZAP ? unzappable(chosen.map((t) => STOCKS[t].token)).map((a) => Object.values(STOCKS).find((x) => x.token === a)?.ticker ?? a) : [];
   const named = name.trim().length >= 2 && /^[A-Z0-9]{2,8}$/.test(symbol);
 
   async function create() {
@@ -274,7 +281,9 @@ export function Builder({ first }: { first?: string }) {
     setBusy(true);
     try {
       const legs = chosen.map((t, i) => ({ token: STOCKS[t].token, symbol: STOCKS[t].symbol, weightBps: bps[i] }));
-      const addr = await createBasket({ name: name.trim(), symbol, legs, seedUsd, owner: w.address }, setSteps);
+      const addr = withUsd && ZAP
+        ? await zapCreate({ name: name.trim(), symbol, legs, usdIn: parseUnits(seed, ZAP.dollar.decimals), owner: w.address }, 0.01, setSteps)
+        : await createBasket({ name: name.trim(), symbol, legs, seedUsd, owner: w.address }, setSteps);
       await reloadBaskets();
       go(`/basket/${addr.toLowerCase()}`);
     } catch (e) {
@@ -290,8 +299,8 @@ export function Builder({ first }: { first?: string }) {
       ? `Add ${3 - chosen.length} more`
       : !named
         ? "Name it first"
-        : seedUsd < 10
-          ? "Seed at least $10"
+        : seedUsd < minSeed
+          ? `Seed at least ${usd(minSeed, 0)}`
           : !w.address
             ? "Connect wallet"
             : !onRightChain(w)
@@ -299,7 +308,7 @@ export function Builder({ first }: { first?: string }) {
               : busy
                 ? "Check your wallet…"
                 : "Create basket";
-  const disabled = PREVIEW || !ok || !named || seedUsd < 10 || busy;
+  const disabled = PREVIEW || !ok || !named || seedUsd < minSeed || busy || (withUsd && noRoute.length > 0);
 
   return (
     <div style={{ position: "relative", marginTop: 64 }}>
@@ -350,16 +359,32 @@ export function Builder({ first }: { first?: string }) {
           </div>
           <hr className="divider" style={{ margin: "24px 0" }} />
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 14, marginBottom: 8 }}>
-            <span className="muted">Seed, in the stocks themselves</span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>
+              <span className="muted">Seed</span>
+              {dollars && (
+                <span className="filters" style={{ height: 30 }}>
+                  <button className={withUsd ? "on" : undefined} onClick={() => setWithUsd(true)} style={{ height: 26, fontSize: 12 }}>
+                    {dollar}
+                  </button>
+                  <button className={!withUsd ? "on" : undefined} onClick={() => setWithUsd(false)} style={{ height: 26, fontSize: 12 }}>
+                    Stocks
+                  </button>
+                </span>
+              )}
+            </span>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
               <span className="num muted">$</span>
               <input className="field num" inputMode="decimal" value={seed} onChange={(e) => setSeed(e.target.value.replace(/[^0-9.]/g, ""))} aria-label="Seed in dollars" style={{ width: 90, height: 34, textAlign: "right", fontSize: 14 }} />
             </span>
           </div>
           <div className="dim" style={{ fontSize: 12, marginBottom: 20, lineHeight: 1.5 }}>
-            {ok && seedUsd >= 10
-              ? chosen.map((t, i) => `${((seedUsd * bps[i]) / 10_000 / STOCKS[t].price).toFixed(4)} ${STOCKS[t].symbol}`).join(" · ")
-              : "At least $10, paid from your wallet at the weights above."}
+            {withUsd
+              ? noRoute.length
+                ? `${noRoute.join(", ")} can't be bought with ${dollar} yet: use Stocks.`
+                : `Paid in ${dollar}: we buy the stocks at your weights (0.20% fee plus pool costs, about 1% in all). At least $11, so the seed clears the $10 minimum.`
+              : ok && seedUsd >= 10
+                ? chosen.map((t, i) => `${((seedUsd * bps[i]) / 10_000 / STOCKS[t].price).toFixed(4)} ${STOCKS[t].symbol}`).join(" · ")
+                : "At least $10, paid from your wallet at the weights above."}
           </div>
           <button className="btn btn-lime" disabled={disabled} onClick={create}>
             {label}
