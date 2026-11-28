@@ -30,6 +30,17 @@ const OUT = new URL(`deployments/${chainKey}${REHEARSE ? ".rehearsal" : ""}.json
 const Adapter = artifact("ChainlinkPriceAdapter.sol", "ChainlinkPriceAdapter");
 const Factory = artifact("BasketFactory.sol", "BasketFactory");
 const Zap = artifact("ZapRouter.sol", "ZapRouter");
+const League = artifact("FundingLeague.sol", "FundingLeague");
+
+/** The League's first round starts at the next Monday's US open, 13:30 UTC (spec §4.3). */
+function nextMondayOpen(nowSec) {
+  const d = new Date(nowSec * 1000);
+  for (let k = 0; k <= 7; k++) {
+    const t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + k, 13, 30) / 1000;
+    if (new Date(t * 1000).getUTCDay() === 1 && t > nowSec) return t;
+  }
+  throw new Error("no Monday in the next week?");
+}
 const { c, id, pub, account, send, deploy } = await connect(chainKey, { rehearse: REHEARSE, key: process.env.DEPLOYER_KEY });
 const finalOwner = process.env.OWNER ? getAddress(process.env.OWNER) : null;
 const MAX_AGE = 4 * 24 * 3600; // the feeds run 24/5 and hold over weekends and holidays
@@ -43,7 +54,7 @@ if (!d) {
   console.log("deploying");
   const adapter = await deploy("ChainlinkPriceAdapter", Adapter, [account.address]);
   const factory = await deploy("BasketFactory        ", Factory, [account.address, adapter]);
-  d = { chain: c.name, chainId: id, deployedAt: new Date().toISOString(), deployer: account.address, adapter, factory, markets: {} };
+  d = { chain: c.name, chainId: id, deployedAt: new Date().toISOString(), deployBlock: Number((await pub.getBlock()).number), deployer: account.address, adapter, factory, markets: {} };
   mkdirSync(new URL("deployments/", ROOT), { recursive: true });
   writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
 } else {
@@ -98,11 +109,27 @@ console.log(`\n${priced} of ${listed.length} priced right now (a stale or paused
   writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
 }
 
+// ---------------------------------------------------------------- the Funding League
+if (d.zap && !d.league) {
+  const now = Number((await pub.getBlock()).timestamp);
+  const genesis = Number(process.env.LEAGUE_GENESIS ?? nextMondayOpen(now));
+  const keeper = getAddress(process.env.KEEPER ?? account.address);
+  const feeTo = getAddress(d.feeTo ?? account.address);
+  const season = getAddress(process.env.SEASON ?? feeTo);
+  console.log(`\nfunding league (round 1 starts ${new Date(genesis * 1000).toISOString()})`);
+  d.league = await deploy("FundingLeague        ", League, [account.address, d.dollar.token, d.factory, d.zap, BigInt(genesis), 1400n, keeper, feeTo, season]);
+  d.leagueGenesis = genesis;
+  d.leagueKeeper = keeper;
+  d.deployBlock = d.deployBlock ?? Number((await pub.getBlock()).number);
+  writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
+}
+
 if (finalOwner && finalOwner !== account.address) {
   console.log(`\nhanding ownership to ${finalOwner}`);
   await send("adapter transferOwnership", { address: d.adapter, abi: Adapter.abi, functionName: "transferOwnership", args: [finalOwner] });
   await send("factory transferOwnership", { address: d.factory, abi: Factory.abi, functionName: "transferOwnership", args: [finalOwner] });
   if (d.zap) await send("zap     transferOwnership", { address: d.zap, abi: Zap.abi, functionName: "transferOwnership", args: [finalOwner] });
+  if (d.league) await send("league  transferOwnership", { address: d.league, abi: League.abi, functionName: "transferOwnership", args: [finalOwner] });
   d.owner = finalOwner;
   writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
 }
