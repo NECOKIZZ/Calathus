@@ -1,0 +1,840 @@
+{
+ "chain": "Base",
+ "chainId": 8453,
+ "generatedAt": "2026-11-28T19:33:12.465Z",
+ "dollar": {
+  "symbol": "USDC",
+  "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "decimals": 6
+ },
+ "rule": "routes = the two deepest (DexScreener liquidity) pools of exactly (stock, USDG) the ZapRouter can use: Uniswap v3-style, or Uniswap v4 without hooks",
+ "poolManager": "0x498581ff718922c3f8e6a244956af099b2652b2b",
+ "counts": {
+  "listed": 12,
+  "zappable": 12,
+  "twoRoutes": 9
+ },
+ "stocks": [
+  {
+   "symbol": "NVDAc",
+   "token": "0xb20000000000000000000078ee7ce2fE4908108C",
+   "candidates": [
+    {
+     "pool": "0xF668e21993f0ACd7ab00BB1cFbAeD0df28A3C8EC",
+     "dex": "aero",
+     "liquidityUsd": 2057475,
+     "volume24hUsd": 29791436,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    },
+    {
+     "pool": "0x853F5f1B92b16714Fe6CDA67CAad0856B83C7ab9",
+     "dex": "aerodrome",
+     "liquidityUsd": 282660,
+     "volume24hUsd": 3816,
+     "kind": "v3",
+     "factory": "0xf8f2eb4940cfe7d13603dddd87f123820fc061ef"
+    },
+    {
+     "pool": "0xe82fa069a5e01a6dc36c6736b5de4f721d726291b080c69b48e21b9c5a11a2ad",
+     "dex": "uniswap v4",
+     "liquidityUsd": 148069,
+     "volume24hUsd": 1,
+     "kind": "v4-plain",
+     "fee": 30000,
+     "tickSpacing": 300,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x498581ff718922c3f8e6a244956af099b2652b2b"
+    },
+    {
+     "pool": "0x60661b315553EB81872deEA9a66d567Cf0CCd33B",
+     "dex": "uniswap v3",
+     "liquidityUsd": 88817,
+     "volume24hUsd": 46533,
+     "kind": "v3",
+     "factory": "0x33128a8fc17869897dce68ed026d694621f6fdfd"
+    },
+    {
+     "pool": "0xb21769526e3a0814752628ec6c6e08efc883a025a18c64ee3ad376aa67728a18",
+     "dex": "uniswap v4",
+     "liquidityUsd": 56729,
+     "volume24hUsd": 5,
+     "kind": "v4"
+    },
+    {
+     "pool": "0xc8c52ec416fe9d3b6e70a2e4ccde7cece3b8318d109a1aa1bbc7e0980c4fe985",
+     "dex": "uniswap v4",
+     "liquidityUsd": 48157,
+     "volume24hUsd": 3754,
+     "kind": "v4"
+    },
+    {
+     "pool": "0x337beA70489CD71a8C3951C1Aa49C637b4b9B122",
+     "dex": "nami",
+     "liquidityUsd": 10600,
+     "volume24hUsd": 3405,
+     "kind": "other"
+    },
+    {
+     "pool": "0x4c3b9468826488691c7ffabdadccf1d3fe2641605959616e39e50669b7dd89ed",
+     "dex": "uniswap v4",
+     "liquidityUsd": 846,
+     "volume24hUsd": 11,
+     "kind": "v4"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0xF668e21993f0ACd7ab00BB1cFbAeD0df28A3C8EC",
+     "dex": "aero",
+     "liquidityUsd": 2057475,
+     "volume24hUsd": 29791436,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    },
+    {
+     "pool": "0x853F5f1B92b16714Fe6CDA67CAad0856B83C7ab9",
+     "dex": "aerodrome",
+     "liquidityUsd": 282660,
+     "volume24hUsd": 3816,
+     "kind": "v3",
+     "factory": "0xf8f2eb4940cfe7d13603dddd87f123820fc061ef"
+    }
+   ]
+  },
+  {
+   "symbol": "GOOGLc",
+   "token": "0xb2000000000000000000002D0BA3164cc74f58B7",
+   "candidates": [
+    {
+     "pool": "0x16c70F04C3080a127486Cdf5a4C33c066bBF47C3",
+     "dex": "aero",
+     "liquidityUsd": 1520866,
+     "volume24hUsd": 8976944,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    },
+    {
+     "pool": "0xB1987CAD1682841b4b641d50E520777eC5Ab5542",
+     "dex": "aerodrome",
+     "liquidityUsd": 201572,
+     "volume24hUsd": 3095,
+     "kind": "v3",
+     "factory": "0xf8f2eb4940cfe7d13603dddd87f123820fc061ef"
+    },
+    {
+     "pool": "0x5dfc32bfb5ec664a8be2844a1e564847e34f210d7f820d500312f85ab47e9ff9",
+     "dex": "uniswap v4",
+     "liquidityUsd": 28286,
+     "volume24hUsd": 1916,
+     "kind": "v4",
+     "fee": 8388608,
+     "tickSpacing": 10,
+     "hooks": "0x81f989dcb1677ccea3a4f822aa871c08bd2400c4",
+     "poolManager": "0x498581ff718922c3f8e6a244956af099b2652b2b"
+    },
+    {
+     "pool": "0x754ba50414cea4f6fd3124c909cd15dfb6ae0ea6f392167ef3ccca0b7dc43ebf",
+     "dex": "uniswap v4",
+     "liquidityUsd": 23497,
+     "volume24hUsd": 205,
+     "kind": "v4-plain",
+     "fee": 2500,
+     "tickSpacing": 25,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x498581ff718922c3f8e6a244956af099b2652b2b"
+    },
+    {
+     "pool": "0x8634EE4145A63E40E44e12A6Bb1B905Fcb8856a6",
+     "dex": "uniswap v3",
+     "liquidityUsd": 11306,
+     "volume24hUsd": 43,
+     "kind": "v3",
+     "factory": "0x33128a8fc17869897dce68ed026d694621f6fdfd"
+    },
+    {
+     "pool": "0x69dec50977fC57eCEcA472105c26F188FF2012ec",
+     "dex": "pancakeswap",
+     "liquidityUsd": 10114,
+     "volume24hUsd": 583,
+     "kind": "v3",
+     "factory": "0x0bfbcf9fa4f9c56b0f40a671ad40e0805a091865"
+    },
+    {
+     "pool": "0x82D87A572Af2672aE6105664E4Af1d1499A41F51",
+     "dex": "solidlycom",
+     "liquidityUsd": 7536,
+     "volume24hUsd": 456,
+     "kind": "v3",
+     "factory": "0x70fe4a44ea505cfa3a57b95cf2862d4fd5f0f687"
+    },
+    {
+     "pool": "0x00BaeedB7F9e7C990Af09FC882cF92778F652444",
+     "dex": "nami",
+     "liquidityUsd": 5723,
+     "volume24hUsd": 1099,
+     "kind": "other"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0x16c70F04C3080a127486Cdf5a4C33c066bBF47C3",
+     "dex": "aero",
+     "liquidityUsd": 1520866,
+     "volume24hUsd": 8976944,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    },
+    {
+     "pool": "0xB1987CAD1682841b4b641d50E520777eC5Ab5542",
+     "dex": "aerodrome",
+     "liquidityUsd": 201572,
+     "volume24hUsd": 3095,
+     "kind": "v3",
+     "factory": "0xf8f2eb4940cfe7d13603dddd87f123820fc061ef"
+    }
+   ]
+  },
+  {
+   "symbol": "SNDKc",
+   "token": "0xb200000000000000000000397293Cb8cda9a10c5",
+   "candidates": [
+    {
+     "pool": "0x2836e062a3fe75943a7F4A552E2365b98E414E75",
+     "dex": "aero",
+     "liquidityUsd": 1445868,
+     "volume24hUsd": 22794801,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    },
+    {
+     "pool": "0x5A8236f575471e7BfCA2C8462a200c28f737246E",
+     "dex": "aerodrome",
+     "liquidityUsd": 37409,
+     "volume24hUsd": 11519,
+     "kind": "v3",
+     "factory": "0xf8f2eb4940cfe7d13603dddd87f123820fc061ef"
+    },
+    {
+     "pool": "0xd8f0e90ba2c1437041a1a2e99fc723a608bd5638de173996566296fee1a08ea4",
+     "dex": "uniswap v4",
+     "liquidityUsd": 8197,
+     "volume24hUsd": 1406,
+     "kind": "v4",
+     "fee": 8388608,
+     "tickSpacing": 10,
+     "hooks": "0x81f989dcb1677ccea3a4f822aa871c08bd2400c4",
+     "poolManager": "0x498581ff718922c3f8e6a244956af099b2652b2b"
+    },
+    {
+     "pool": "0x26fa54cdfc64fAacb5364c09De7Ac2F72308052D",
+     "dex": "uniswap v3",
+     "liquidityUsd": 5881,
+     "volume24hUsd": 49,
+     "kind": "v3",
+     "factory": "0x33128a8fc17869897dce68ed026d694621f6fdfd"
+    },
+    {
+     "pool": "0x7769cc517e6da67c9ed56f040c00d8c661a2e0428c34c152a2517643225189e3",
+     "dex": "uniswap v4",
+     "liquidityUsd": 852,
+     "volume24hUsd": 59,
+     "kind": "v4"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0x2836e062a3fe75943a7F4A552E2365b98E414E75",
+     "dex": "aero",
+     "liquidityUsd": 1445868,
+     "volume24hUsd": 22794801,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    },
+    {
+     "pool": "0x5A8236f575471e7BfCA2C8462a200c28f737246E",
+     "dex": "aerodrome",
+     "liquidityUsd": 37409,
+     "volume24hUsd": 11519,
+     "kind": "v3",
+     "factory": "0xf8f2eb4940cfe7d13603dddd87f123820fc061ef"
+    }
+   ]
+  },
+  {
+   "symbol": "SPCXc",
+   "token": "0xb2000000000000000000007b9fcbd005511aCBd5",
+   "candidates": [
+    {
+     "pool": "0x880dB7Dda4407D99508574E680d067D1164B3cFE",
+     "dex": "aero",
+     "liquidityUsd": 1156212,
+     "volume24hUsd": 10588610,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    },
+    {
+     "pool": "0x0bf58fe0FAc935Ac69595c19B12Ba0d75E3F8c0E",
+     "dex": "aerodrome",
+     "liquidityUsd": 119594,
+     "volume24hUsd": 2522,
+     "kind": "v3",
+     "factory": "0xf8f2eb4940cfe7d13603dddd87f123820fc061ef"
+    },
+    {
+     "pool": "0xe9f4ba63ecba8bc9eb5193700f0bee42806ad47d6248657633340ac7049adcf4",
+     "dex": "uniswap v4",
+     "liquidityUsd": 75920,
+     "volume24hUsd": 22822,
+     "kind": "v4",
+     "fee": 8388608,
+     "tickSpacing": 10,
+     "hooks": "0x81f989dcb1677ccea3a4f822aa871c08bd2400c4",
+     "poolManager": "0x498581ff718922c3f8e6a244956af099b2652b2b"
+    },
+    {
+     "pool": "0x127a12FC0953ab2ab89558c67Ba6D597D7140431",
+     "dex": "uniswap v3",
+     "liquidityUsd": 10366,
+     "volume24hUsd": 2302,
+     "kind": "v3",
+     "factory": "0x33128a8fc17869897dce68ed026d694621f6fdfd"
+    },
+    {
+     "pool": "0x7bda51ce3c596230c21d4dfec0268c0d8bcb1b2ca38c41fb18fd3d295ef09a48",
+     "dex": "uniswap v4",
+     "liquidityUsd": 9817,
+     "volume24hUsd": 13,
+     "kind": "v4"
+    },
+    {
+     "pool": "0xe06988BF596e4F1f6aD8571D15148095597C86C1",
+     "dex": "aerodrome",
+     "liquidityUsd": 57,
+     "volume24hUsd": 0,
+     "kind": "other"
+    },
+    {
+     "pool": "0xF9F7688E3f8617d7E5E506F9Cba8f7Fd0185fEc1",
+     "dex": "equalizer",
+     "liquidityUsd": 19,
+     "volume24hUsd": 0,
+     "kind": "other"
+    },
+    {
+     "pool": "0xCcceB685667FE6e3464248167747ec746b93581D",
+     "dex": "pancakeswap",
+     "liquidityUsd": 0,
+     "volume24hUsd": 0,
+     "kind": "other"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0x880dB7Dda4407D99508574E680d067D1164B3cFE",
+     "dex": "aero",
+     "liquidityUsd": 1156212,
+     "volume24hUsd": 10588610,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    },
+    {
+     "pool": "0x0bf58fe0FAc935Ac69595c19B12Ba0d75E3F8c0E",
+     "dex": "aerodrome",
+     "liquidityUsd": 119594,
+     "volume24hUsd": 2522,
+     "kind": "v3",
+     "factory": "0xf8f2eb4940cfe7d13603dddd87f123820fc061ef"
+    }
+   ]
+  },
+  {
+   "symbol": "METAc",
+   "token": "0xb2000000000000000000008bC8786B856E61707C",
+   "candidates": [
+    {
+     "pool": "0xd072410fa13D242e1d53721Bcf7AF02e3455DC96",
+     "dex": "aero",
+     "liquidityUsd": 764712,
+     "volume24hUsd": 10108700,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    },
+    {
+     "pool": "0xEAF57753BC382E0324a1D43F72E7027705a2273E",
+     "dex": "aerodrome",
+     "liquidityUsd": 98862,
+     "volume24hUsd": 4267,
+     "kind": "v3",
+     "factory": "0xf8f2eb4940cfe7d13603dddd87f123820fc061ef"
+    },
+    {
+     "pool": "0xfe1072a64a6cc77c366778081b1e2313dab0042975aa925cdf4a6ca056ae3828",
+     "dex": "uniswap v4",
+     "liquidityUsd": 29655,
+     "volume24hUsd": 1568,
+     "kind": "v4",
+     "fee": 8388608,
+     "tickSpacing": 10,
+     "hooks": "0x81f989dcb1677ccea3a4f822aa871c08bd2400c4",
+     "poolManager": "0x498581ff718922c3f8e6a244956af099b2652b2b"
+    },
+    {
+     "pool": "0x583919ec1975a1238C50e1940911894ee6912476",
+     "dex": "uniswap v3",
+     "liquidityUsd": 4266,
+     "volume24hUsd": 406,
+     "kind": "v3",
+     "factory": "0x33128a8fc17869897dce68ed026d694621f6fdfd"
+    },
+    {
+     "pool": "0x6dBf1772aEe6f453C6daFE705bB388685d5DF1EA",
+     "dex": "nami",
+     "liquidityUsd": 1076,
+     "volume24hUsd": 63,
+     "kind": "other"
+    },
+    {
+     "pool": "0xac81669dc9d0a3e6229eb4ce17552b38d9e5d4649baa3ffadafa9a4a21789f23",
+     "dex": "uniswap v4",
+     "liquidityUsd": 525,
+     "volume24hUsd": 6,
+     "kind": "v4"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0xd072410fa13D242e1d53721Bcf7AF02e3455DC96",
+     "dex": "aero",
+     "liquidityUsd": 764712,
+     "volume24hUsd": 10108700,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    },
+    {
+     "pool": "0xEAF57753BC382E0324a1D43F72E7027705a2273E",
+     "dex": "aerodrome",
+     "liquidityUsd": 98862,
+     "volume24hUsd": 4267,
+     "kind": "v3",
+     "factory": "0xf8f2eb4940cfe7d13603dddd87f123820fc061ef"
+    }
+   ]
+  },
+  {
+   "symbol": "AAPLc",
+   "token": "0xb200000000000000000000C2e324d24d7eEcd1fb",
+   "candidates": [
+    {
+     "pool": "0xF5FCB9CDAFcE67d50AfEf298F88E709d2B946BA6",
+     "dex": "aero",
+     "liquidityUsd": 506240,
+     "volume24hUsd": 6610787,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    },
+    {
+     "pool": "0xA3b1E3f9747065e2073722Ff4c9027d3eA4994F0",
+     "dex": "aerodrome",
+     "liquidityUsd": 56574,
+     "volume24hUsd": 2207,
+     "kind": "v3",
+     "factory": "0xf8f2eb4940cfe7d13603dddd87f123820fc061ef"
+    },
+    {
+     "pool": "0xb0b0dd5480874688f210b934c1a5d3f10c2402bfe0c511a293cb77f392113848",
+     "dex": "uniswap v4",
+     "liquidityUsd": 48220,
+     "volume24hUsd": 842,
+     "kind": "v4-plain",
+     "fee": 25000,
+     "tickSpacing": 250,
+     "hooks": "0x0000000000000000000000000000000000000000",
+     "poolManager": "0x498581ff718922c3f8e6a244956af099b2652b2b"
+    },
+    {
+     "pool": "0xe48e5351265960ea686a5c6d23fea9897feb4a976206d2390c135d9ceeeabcbb",
+     "dex": "uniswap v4",
+     "liquidityUsd": 27668,
+     "volume24hUsd": 602,
+     "kind": "v4",
+     "fee": 8388608,
+     "tickSpacing": 10,
+     "hooks": "0x81f989dcb1677ccea3a4f822aa871c08bd2400c4",
+     "poolManager": "0x498581ff718922c3f8e6a244956af099b2652b2b"
+    },
+    {
+     "pool": "0x97F35d1E92795327614BE000cd18cba1Be2c1931",
+     "dex": "uniswap v3",
+     "liquidityUsd": 26517,
+     "volume24hUsd": 480,
+     "kind": "v3",
+     "factory": "0x33128a8fc17869897dce68ed026d694621f6fdfd"
+    },
+    {
+     "pool": "0x6b74fC52Dd84bEb8d2D1BE16732749Dee70C45e7",
+     "dex": "aerodrome",
+     "liquidityUsd": 0,
+     "volume24hUsd": 0,
+     "kind": "other"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0xF5FCB9CDAFcE67d50AfEf298F88E709d2B946BA6",
+     "dex": "aero",
+     "liquidityUsd": 506240,
+     "volume24hUsd": 6610787,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    },
+    {
+     "pool": "0xA3b1E3f9747065e2073722Ff4c9027d3eA4994F0",
+     "dex": "aerodrome",
+     "liquidityUsd": 56574,
+     "volume24hUsd": 2207,
+     "kind": "v3",
+     "factory": "0xf8f2eb4940cfe7d13603dddd87f123820fc061ef"
+    }
+   ]
+  },
+  {
+   "symbol": "MSFTc",
+   "token": "0xB200000000000000000000Ab99cFa739E253872B",
+   "candidates": [
+    {
+     "pool": "0x2740C0faAb738F6e346e545fDE02aEF9B1A01ee7",
+     "dex": "aero",
+     "liquidityUsd": 457926,
+     "volume24hUsd": 4751293,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    },
+    {
+     "pool": "0x38f481173df3c7c5f893cd95aed8731cff192d2406115aedc5f27836f311fa6f",
+     "dex": "uniswap v4",
+     "liquidityUsd": 26174,
+     "volume24hUsd": 1064,
+     "kind": "v4",
+     "fee": 8388608,
+     "tickSpacing": 10,
+     "hooks": "0x81f989dcb1677ccea3a4f822aa871c08bd2400c4",
+     "poolManager": "0x498581ff718922c3f8e6a244956af099b2652b2b"
+    },
+    {
+     "pool": "0x7103eB3c9590d1281f7dc03b2A9EE27C39dF5D54",
+     "dex": "aerodrome",
+     "liquidityUsd": 16356,
+     "volume24hUsd": 1770,
+     "kind": "v3",
+     "factory": "0xf8f2eb4940cfe7d13603dddd87f123820fc061ef"
+    },
+    {
+     "pool": "0xe61a2016e4128a5212bf2de9fc72a1b70a329efece51ab87142d0d44074e7064",
+     "dex": "uniswap v4",
+     "liquidityUsd": 995,
+     "volume24hUsd": 10,
+     "kind": "v4",
+     "fee": 2000,
+     "tickSpacing": 10,
+     "hooks": "0xeeee3da335342996ab288fbcf70fbe5f9ed81040",
+     "poolManager": "0x498581ff718922c3f8e6a244956af099b2652b2b"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0x2740C0faAb738F6e346e545fDE02aEF9B1A01ee7",
+     "dex": "aero",
+     "liquidityUsd": 457926,
+     "volume24hUsd": 4751293,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    }
+   ]
+  },
+  {
+   "symbol": "MSTRc",
+   "token": "0xb2000000000000000000004884b426556b92883d",
+   "candidates": [
+    {
+     "pool": "0x66DCd42E6314B287110922AE36cB2a8bdEECc153",
+     "dex": "aero",
+     "liquidityUsd": 450221,
+     "volume24hUsd": 9722891,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    },
+    {
+     "pool": "0x8b27f626ab668197000BC722A1012022CAeD10E2",
+     "dex": "aerodrome",
+     "liquidityUsd": 113544,
+     "volume24hUsd": 42830,
+     "kind": "v3",
+     "factory": "0xf8f2eb4940cfe7d13603dddd87f123820fc061ef"
+    },
+    {
+     "pool": "0xd7dbb4670730bf337f8d4d257636e75205ffb9245dd4e78a8ae549e66af9690a",
+     "dex": "uniswap v4",
+     "liquidityUsd": 6562,
+     "volume24hUsd": 111,
+     "kind": "v4",
+     "fee": 8388608,
+     "tickSpacing": 10,
+     "hooks": "0x81f989dcb1677ccea3a4f822aa871c08bd2400c4",
+     "poolManager": "0x498581ff718922c3f8e6a244956af099b2652b2b"
+    },
+    {
+     "pool": "0x60B36E1F414f9FA1052C68AB4791Fa4640E6c8A6",
+     "dex": "nami",
+     "liquidityUsd": 1412,
+     "volume24hUsd": 144,
+     "kind": "other"
+    },
+    {
+     "pool": "0x326f2357fc9a991fd1f134c0977d96ae9b3857c4d938083b5944aaeaa2e2e0b7",
+     "dex": "uniswap v4",
+     "liquidityUsd": 844,
+     "volume24hUsd": 281,
+     "kind": "v4"
+    },
+    {
+     "pool": "0xbe120e9a76da71f2e61ae114e7a7cc6e1751f2c2dec8bc10fe6e392b84dce07a",
+     "dex": "uniswap v4",
+     "liquidityUsd": 72,
+     "volume24hUsd": 8,
+     "kind": "v4"
+    },
+    {
+     "pool": "0xCC2cb77d25EFAF5f4516eb1cfC01d876bef27Ca2",
+     "dex": "equalizer",
+     "liquidityUsd": 15,
+     "volume24hUsd": 0,
+     "kind": "other"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0x66DCd42E6314B287110922AE36cB2a8bdEECc153",
+     "dex": "aero",
+     "liquidityUsd": 450221,
+     "volume24hUsd": 9722891,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    },
+    {
+     "pool": "0x8b27f626ab668197000BC722A1012022CAeD10E2",
+     "dex": "aerodrome",
+     "liquidityUsd": 113544,
+     "volume24hUsd": 42830,
+     "kind": "v3",
+     "factory": "0xf8f2eb4940cfe7d13603dddd87f123820fc061ef"
+    }
+   ]
+  },
+  {
+   "symbol": "TSLAc",
+   "token": "0xb2000000000000000000001e800a7f5189430cD0",
+   "candidates": [
+    {
+     "pool": "0x7A33000372f3F028f074182CCb9d16cBEEfBF920",
+     "dex": "aero",
+     "liquidityUsd": 463296,
+     "volume24hUsd": 5497842,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    },
+    {
+     "pool": "0x342af3dc58e331704cd79b187098e43cc7bf76b7938e3bf63aa1b2f3b2d9e965",
+     "dex": "uniswap v4",
+     "liquidityUsd": 43786,
+     "volume24hUsd": 2704,
+     "kind": "v4",
+     "fee": 8388608,
+     "tickSpacing": 10,
+     "hooks": "0x81f989dcb1677ccea3a4f822aa871c08bd2400c4",
+     "poolManager": "0x498581ff718922c3f8e6a244956af099b2652b2b"
+    },
+    {
+     "pool": "0x469337fDcc5E8f38e2E4B670B04F57865D13a7BB",
+     "dex": "aerodrome",
+     "liquidityUsd": 30060,
+     "volume24hUsd": 1127,
+     "kind": "v3",
+     "factory": "0xf8f2eb4940cfe7d13603dddd87f123820fc061ef"
+    },
+    {
+     "pool": "0x53923698aed2fa7c609736c96dad26625270421f57af19b1c81b69865d46c55a",
+     "dex": "uniswap v4",
+     "liquidityUsd": 1023,
+     "volume24hUsd": 3,
+     "kind": "v4",
+     "fee": 2000,
+     "tickSpacing": 10,
+     "hooks": "0xeeee3da335342996ab288fbcf70fbe5f9ed81040",
+     "poolManager": "0x498581ff718922c3f8e6a244956af099b2652b2b"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0x7A33000372f3F028f074182CCb9d16cBEEfBF920",
+     "dex": "aero",
+     "liquidityUsd": 463296,
+     "volume24hUsd": 5497842,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    },
+    {
+     "pool": "0x469337fDcc5E8f38e2E4B670B04F57865D13a7BB",
+     "dex": "aerodrome",
+     "liquidityUsd": 30060,
+     "volume24hUsd": 1127,
+     "kind": "v3",
+     "factory": "0xf8f2eb4940cfe7d13603dddd87f123820fc061ef"
+    }
+   ]
+  },
+  {
+   "symbol": "AMZNc",
+   "token": "0xb200000000000000000000d9192b6B456483C2E8",
+   "candidates": [
+    {
+     "pool": "0x532e0F46d1e528507FC9454d5847C231f23bDDf6",
+     "dex": "aero",
+     "liquidityUsd": 1648419,
+     "volume24hUsd": 12860076,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    },
+    {
+     "pool": "0xd03Bc8C7F2FAedCe2aac81bF0444AEA08Ea06E9b",
+     "dex": "aerodrome",
+     "liquidityUsd": 45613,
+     "volume24hUsd": 31975,
+     "kind": "v3",
+     "factory": "0xf8f2eb4940cfe7d13603dddd87f123820fc061ef"
+    },
+    {
+     "pool": "0x6e2f314be47e82c79adfbf724751d06971921cc3e66758ee65e9da804125fbc6",
+     "dex": "uniswap v4",
+     "liquidityUsd": 28284,
+     "volume24hUsd": 917,
+     "kind": "v4",
+     "fee": 8388608,
+     "tickSpacing": 10,
+     "hooks": "0x81f989dcb1677ccea3a4f822aa871c08bd2400c4",
+     "poolManager": "0x498581ff718922c3f8e6a244956af099b2652b2b"
+    },
+    {
+     "pool": "0x7F030e5fD657795C0937a3e8af2929Fd90DA91C7",
+     "dex": "uniswap v3",
+     "liquidityUsd": 16460,
+     "volume24hUsd": 25,
+     "kind": "v3",
+     "factory": "0x33128a8fc17869897dce68ed026d694621f6fdfd"
+    },
+    {
+     "pool": "0x060acec380a49cd0f6ebd34ad1263052f95a84679a1127801daf3d0dd8e567ac",
+     "dex": "uniswap v4",
+     "liquidityUsd": 1001,
+     "volume24hUsd": 6,
+     "kind": "v4"
+    },
+    {
+     "pool": "0xCa52071738a8E9e0EC820F80cA4B7E709Cf9Cc46",
+     "dex": "nami",
+     "liquidityUsd": 75,
+     "volume24hUsd": 0,
+     "kind": "other"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0x532e0F46d1e528507FC9454d5847C231f23bDDf6",
+     "dex": "aero",
+     "liquidityUsd": 1648419,
+     "volume24hUsd": 12860076,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    },
+    {
+     "pool": "0xd03Bc8C7F2FAedCe2aac81bF0444AEA08Ea06E9b",
+     "dex": "aerodrome",
+     "liquidityUsd": 45613,
+     "volume24hUsd": 31975,
+     "kind": "v3",
+     "factory": "0xf8f2eb4940cfe7d13603dddd87f123820fc061ef"
+    }
+   ]
+  },
+  {
+   "symbol": "INTCc",
+   "token": "0xB2000000000000000000004AFF16039bA04bdFBc",
+   "candidates": [
+    {
+     "pool": "0x3D384288fA79B51De882B06B617aB7989CcAd4f3",
+     "dex": "aero",
+     "liquidityUsd": 229766,
+     "volume24hUsd": 117117,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    },
+    {
+     "pool": "0x8bbba3f364b24581a0c73b9d35f639fe54943b114b045976bb112e058875a7a5",
+     "dex": "uniswap v4",
+     "liquidityUsd": 12519,
+     "volume24hUsd": 399,
+     "kind": "v4",
+     "fee": 8388608,
+     "tickSpacing": 10,
+     "hooks": "0x81f989dcb1677ccea3a4f822aa871c08bd2400c4",
+     "poolManager": "0x498581ff718922c3f8e6a244956af099b2652b2b"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0x3D384288fA79B51De882B06B617aB7989CcAd4f3",
+     "dex": "aero",
+     "liquidityUsd": 229766,
+     "volume24hUsd": 117117,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    }
+   ]
+  },
+  {
+   "symbol": "CRCLc",
+   "token": "0xB20000000000000000000019f6E7C675b73C2e4D",
+   "candidates": [
+    {
+     "pool": "0x294666AD6a415E8C33Af801225c04079BB4f1133",
+     "dex": "aero",
+     "liquidityUsd": 237343,
+     "volume24hUsd": 250838,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    },
+    {
+     "pool": "0xb2dac3cc9466e74a3dcc280c69e698f752fbc853554ad40b15e27847f58cbca4",
+     "dex": "uniswap v4",
+     "liquidityUsd": 10242,
+     "volume24hUsd": 1128,
+     "kind": "v4",
+     "fee": 8388608,
+     "tickSpacing": 10,
+     "hooks": "0x81f989dcb1677ccea3a4f822aa871c08bd2400c4",
+     "poolManager": "0x498581ff718922c3f8e6a244956af099b2652b2b"
+    }
+   ],
+   "routes": [
+    {
+     "pool": "0x294666AD6a415E8C33Af801225c04079BB4f1133",
+     "dex": "aero",
+     "liquidityUsd": 237343,
+     "volume24hUsd": 250838,
+     "kind": "v3",
+     "factory": "0x9cb220581b91b0c83223012fe69688b92ad07a76"
+    }
+   ]
+  }
+ ]
+}

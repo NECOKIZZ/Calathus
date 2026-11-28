@@ -16,7 +16,8 @@
     "robinhood:deploy": "hardhat build && node scripts/deploy-chainlink.mjs robinhood",
     "robinhood:rehearse": "hardhat build && node scripts/deploy-chainlink.mjs robinhood --rehearse && node scripts/rehearse-basket.mjs robinhood && node scripts/rehearse-zap.mjs",
     "base:deploy": "hardhat build && node scripts/deploy-chainlink.mjs base",
-    "base:rehearse": "hardhat build && node scripts/deploy-chainlink.mjs base --rehearse && node scripts/base-probe.mjs"
+    "base:rehearse": "hardhat build && node scripts/deploy-chainlink.mjs base --rehearse && node scripts/base-probe.mjs && node scripts/base-zap-probe.mjs",
+    "probe:base-zap": "hardhat build && node scripts/base-zap-probe.mjs"
   },
   "devDependencies": {
     "@openzeppelin/contracts": "^5.6.1",

@@ -9,9 +9,9 @@
 // basketable and among the chain's 20 most liquid. Re-running with an existing deployments/<chain>.json
 // only reconfigures feeds and the allowlist. Robinhood Stock Tokens carry an oraclePaused() flag (raised
 // during corporate actions), which the adapter checks; B20 tokens on Base have no on-chain flag.
-// On Robinhood it also deploys the ZapRouter (buy and sell baskets with USDG) and gives it each stock's
-// pool from markets/robinhood-pools.json (`node scripts/markets.mjs robinhoodPools`). Zap fees go to
-// FEE_TO (default: OWNER, else the deployer).
+// It also deploys the ZapRouter (buy, sell and create baskets with the chain's dollar: USDG on Robinhood,
+// USDC on Base) and gives it each stock's routes from markets/<chain>-pools.json (`node scripts/markets.mjs
+// robinhoodPools` / `basePools`). Zap fees go to FEE_TO (default: OWNER, else the deployer).
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { getAddress, encodeFunctionData, parseAbi } from "viem";
 import { ROOT, artifact, connect } from "./lib/deployer.mjs";
@@ -68,12 +68,12 @@ writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
 const priced = Object.values(d.markets).filter((x) => x.priced).length;
 console.log(`\n${priced} of ${listed.length} priced right now (a stale or paused feed only blocks new baskets)`);
 
-// ---------------------------------------------------------------- the zap (Robinhood: USDG pools)
-if (chainKey === "robinhood") {
-  const pools = JSON.parse(readFileSync(new URL("markets/robinhood-pools.json", ROOT), "utf8"));
+// ---------------------------------------------------------------- the zap (Robinhood: USDG pools; Base: USDC pools)
+{
+  const pools = JSON.parse(readFileSync(new URL(`markets/${chainKey}-pools.json`, ROOT), "utf8"));
   const feeTo = getAddress(process.env.FEE_TO ?? finalOwner ?? account.address);
   if (!d.zap) {
-    console.log("\nzap router (USDG)");
+    console.log(`\nzap router (${pools.dollar.symbol})`);
     d.zap = await deploy("ZapRouter            ", Zap, [account.address, getAddress(pools.dollar.token), d.factory, getAddress(pools.poolManager), feeTo]);
     await send("factory setZapper (create with USDG)", { address: d.factory, abi: Factory.abi, functionName: "setZapper", args: [d.zap] });
     d.dollar = { symbol: pools.dollar.symbol, token: getAddress(pools.dollar.token), decimals: pools.dollar.decimals };

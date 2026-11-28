@@ -20,7 +20,7 @@ export function TradePanel({ b }: { b: Basket }) {
   const live = b.address ? LIVE.get(b.address.toLowerCase()) : undefined;
   const missing = live ? unzappable(live.tokens).map((t) => stockByToken(t)?.ticker ?? t.slice(0, 6)) : [];
   // the chain's dollar route: live where a router is deployed; shown (disabled) on Robinhood's preview
-  const dollars = !!ZAP || (PREVIEW && CURRENT.key === "robinhood");
+  const dollars = !!ZAP || (PREVIEW && CURRENT.key !== "elysium");
   const zappable = dollars && missing.length === 0;
   const [kind, setKind] = useState(!zappable);
   const [side, setSide] = useState<Side>(zappable ? "Buy" : "Mint");

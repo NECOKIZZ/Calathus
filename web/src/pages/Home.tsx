@@ -267,7 +267,7 @@ export function Builder({ first }: { first?: string }) {
   const [busy, setBusy] = useState(false);
   const seedUsd = parseFloat(seed) || 0;
   // pay the seed in the chain's dollar (bought through the zap pools) or in the stocks themselves
-  const dollars = !!ZAP || (PREVIEW && CURRENT.key === "robinhood");
+  const dollars = !!ZAP || (PREVIEW && CURRENT.key !== "elysium");
   const dollar = ZAP?.dollar.symbol ?? CURRENT.dollar;
   const [withUsd, setWithUsd] = useState(dollars);
   // variations of the same stocks: at most 5 live, the seed doubling for each ($10, $20, $40, $80, $160)
