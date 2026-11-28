@@ -150,6 +150,14 @@ else {
   await shot("5-created");
 }
 
+// 5. the portfolio lists what this wallet holds
+await page.goto(`${APP}/?chain=${CHAIN}#/portfolio`);
+await page.waitForSelector(".pf-row", { timeout: 30000 }).then(
+  async () => step(`portfolio lists ${await page.locator(".pf-row").count()} basket(s) held`),
+  () => fails.push("portfolio: no rows"),
+);
+await shot("6-portfolio");
+
 await browser.close();
 if (fails.length) {
   console.log("\nFAIL\n" + fails.join("\n"));

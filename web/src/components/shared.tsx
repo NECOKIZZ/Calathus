@@ -74,6 +74,7 @@ const LINKS = [
   { href: "#/markets", label: "Markets", key: "markets" },
   { href: "#/stocks", label: "Stocks", key: "stocks" },
   { href: "#/league", label: "League", key: "league" },
+  { href: "#/portfolio", label: "Portfolio", key: "portfolio" },
   { href: "#/learn", label: "Docs", key: "learn" },
 ];
 

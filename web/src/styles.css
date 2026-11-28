@@ -1498,3 +1498,28 @@ img {
   letter-spacing: -0.01em;
   color: var(--text);
 }
+
+/* portfolio rows: hairlines, no boxes */
+.pf-row {
+  display: grid;
+  grid-template-columns: 48px 1fr 140px 140px 110px;
+  gap: 16px;
+  align-items: center;
+  padding: 18px 4px;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+  transition: background 0.2s, padding 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pf-row:hover {
+  background: var(--bg-2);
+  padding-left: 12px;
+}
+@media (max-width: 720px) {
+  .pf-row {
+    grid-template-columns: 40px 1fr 100px;
+  }
+  .pf-row > :nth-child(3),
+  .pf-row > :nth-child(5) {
+    display: none;
+  }
+}

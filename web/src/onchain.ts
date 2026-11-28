@@ -405,3 +405,38 @@ export async function variantsOf(tokens: Address[]): Promise<{ live: number; max
   ]);
   return { live: Number(live), max: Number(max), nextSeedUsd: next > 10n ** 40n ? null : Number(next) / 1e18 };
 }
+
+// ------------------------------------------------------------------ the visitor's positions
+export const owedAbi = parseAbi([
+  "function owed(address receiver, address token) view returns (uint256)",
+  "function claimOwed(address token, address to) returns (uint256)",
+]);
+
+export interface Position {
+  basket: LiveBasket;
+  shares: bigint;
+  owed: { token: Address; amount: bigint }[]; // set aside at a redemption while the token was paused
+}
+
+/** Every live basket the wallet holds shares of, or is owed tokens by: one batched read. */
+export async function readPositions(owner: Address, baskets: LiveBasket[]): Promise<Position[]> {
+  if (!baskets.length) return [];
+  const calls = baskets.flatMap((b) => [
+    { address: b.address, abi: vaultAbi, functionName: "balanceOf" as const, args: [owner] as const },
+    ...b.tokens.map((t) => ({ address: b.address, abi: owedAbi, functionName: "owed" as const, args: [owner, t] as const })),
+  ]);
+  const res = await client.multicall({ contracts: calls, allowFailure: true, batchSize: 64_000 });
+  const out: Position[] = [];
+  let k = 0;
+  for (const b of baskets) {
+    const shares = res[k++];
+    const owed = b.tokens.map((t) => ({ token: t, amount: (res[k++].result as bigint | undefined) ?? 0n })).filter((o) => o.amount > 0n);
+    const sh = (shares.result as bigint | undefined) ?? 0n;
+    if (sh > 0n || owed.length) out.push({ basket: b, shares: sh, owed });
+  }
+  return out;
+}
+
+export async function claimOwed(basket: Address, token: Address, owner: Address, onStep: OnStep) {
+  await run([{ label: "Claim", go: () => walletClient().writeContract({ chain, address: basket, abi: owedAbi, functionName: "claimOwed", args: [token, owner] }) }], onStep);
+}
