@@ -263,7 +263,7 @@ As in the ETF repo:
 - The inputs (prices, stakes, baskets) are **committed by hash and published**, so anyone can recompute the result.
 - **If the keeper doesn't settle within 3 days,** anyone can void the round.
 
-v2 moves scoring on-chain once an on-chain price is verified.
+v2 moves scoring on-chain once an on-chain price is verified. On Elysium that price is Kinetiq's HyperCore precompile (§9.1), so there the League can be scored by the contract itself, with no keeper. The format stays exactly as above.
 
 ---
 
@@ -468,5 +468,114 @@ Steady protects in crashes and costs Alice on dip-and-recover. Offer both, and l
 | 4 | Price check (§9.1), then Rebalancer | Rebalance on a fork within the 0.5% check |
 | 5 | `BoostMarket` (Hearth only, Classic 2x) | All v0.5 invariants + share settlement; a capped pilot |
 | 6 | Steady 2x, then Ember | Turn-on criteria in §6 and §7 |
+| 7 | Dividend dollar (§11) | A fork test where the hedge opens on a fill callback, `backing()` reads both legs, and an epoch nets deposits against redemptions |
+| 8 | Inverse and leveraged basket tokens (§12) | Daily rebalance on a fork; decay shown in the app before anyone buys |
 
 The UI comes from the user and wires onto steps 1–3 first.
+
+---
+
+## 11. The dividend dollar (a basis vault on stock baskets)
+
+**Status:** design, 16 Dec 2026. Nothing built. Written for the Elysium precompiles hackathon.
+
+### 11.1 The product
+
+A vault holds a basket of **dividend-paying stocks** and shorts the **same units** of each stock's perp on Hyperliquid. Price moves cancel. What's left is two kinds of income:
+- **dividends** paid on the stocks the basket holds;
+- **funding**, which leveraged longs pay to shorts while it's positive.
+
+Holders get a vault share whose dollar value grows with that income (like Ported's basis vaults), not a $1 token. A $1 token with a staked version (like Ethena's USDe and sUSDe) can come later; it adds a peg to defend.
+
+**The first basket: Dividend Four.** Microsoft, Apple, Meta and Alphabet at 25% each. All four have a solid token on Elysium (EQMSFT, EQAAPL, EQMETA, EQGOOG) and a perp on Hyperliquid. Other candidates with both: Micron, NVIDIA and SK hynix. SPY and QQQ have no exact perp, only index perps (S&P 500, XYZ100), so they stay out at first.
+
+**Dividends are small on these four; most of the income is funding.** Perps pay no dividends, and the effect of dividends shows up in funding instead.
+
+### 11.2 A worked example (2x short, as in Ported's default)
+
+At 2x, margin is half the short, so 2/3 of a deposit earns. Ada puts in $1,000:
+
+| | Basket shares (Elysium) | Short (Hyperliquid) | Margin | Ada's value |
+|---|---|---|---|---|
+| Start | $667 | short $667 | $333 | $1,000 |
+| Stocks +10% | $733 | −$67 | $266 | $1,000 |
+| Stocks −10% | $600 | +$67 | $400 | $1,000 |
+
+Plus dividends on the $667 of stocks and funding on the $667 short. Ported gives about +43% as the rise a 2x short can take before liquidation risk on crypto; stock perps need their own number from their maximum leverage.
+
+### 11.3 How the two existing basis vaults keep costs down, and what we take
+
+| Practice | Who does it | Calathus version |
+|---|---|---|
+| **Only market makers mint and redeem directly;** everyone else trades the token on a pool. The protocol never pays slippage, and execution cost is in the mint and redeem price | Ethena (whitelisted, KYC'd parties) | Mint **in kind**: depositors bring basket shares, which the basket layer already mints and redeems at 0% (§3.3). The vault only opens the short. Anyone can mint in kind, so no whitelist is needed |
+| **Spread from book depth,** baked into the quote | Ported pTokens | The short's cost on each perp's book is charged to the depositor in the entry price |
+| **Epochs:** deposits and redemptions queue and settle together at one price; deposits pay redemptions directly, so only the net is traded | Ported basis vaults (an epoch lasts up to 7 days; anyone can settle after that) | Same. One epoch a day, settled during US market hours |
+| **Entry and exit fees stay in the vault,** so leavers pay their own trading costs | Ported (cap 2%, default 0%; instant exit 0.30%) | Same, with the fee set to the epoch's real trading cost |
+| **Value as a range:** deposits priced at the high end, redemptions at the low end | Ported (`navRange`) | Same: deposits use the higher of spot and perp oracle prices, redemptions the lower |
+| **Instant exit** from free cash, at a higher fee, within a cap per epoch | Ported (0.30%, cap 2% of value per epoch) | Same, paid in basket shares plus margin cash, so nothing has to trade |
+| **Bounded operator:** orders within 3% of the reference price, legs within 20% of each other, margin floor of 30% of the short, hourly order limits, cooldowns; if the operator stops, anyone can settle | Ported | Same bounds, written into the vault contract |
+| **Reserve fund** for negative weeks; yield paid out in small drips so nobody can time a payout | Ethena (weekly, paid the following week in smaller payments) | A slice of income (proposed 10%) builds a reserve (proposed target: 2% of the vault) |
+| **Step out** to cash when funding stays low | Ported; Ethena moves backing into stablecoins | Last resort only (§11.4): selling thin stock tokens costs more than selling crypto |
+
+### 11.4 Watching funding and reacting
+
+**Before a stock goes in.** Each stock's perp funding history is checked before it's listed for the dollar. Proposed rule: over the last 30 days, average funding is positive, at least 60% of hours paid shorts, and no stretch of negative funding lasted longer than 7 days. The check is written into `markets/elysium.json` with its date; the vault also records funding at each epoch, so an on-chain history builds up.
+
+**While it runs, in this order:**
+1. **Slow mints:** if funding on the basket averages below a floor for 3 days, the mint cap per epoch drops and the entry fee rises.
+2. **Tilt away from stocks whose perps pay longs:** the dollar holds its **own Rebalancer basket**, so changing its weights touches no other holder. Its target weights can move within bounds (proposed: ±10 points per stock, at most once a day, in market hours) toward stocks whose shorts earn. This needs the Rebalancer (§3.2), which waits on a trusted on-chain price; on Elysium the precompile is that price.
+3. **Reserve:** negative weeks are paid from the reserve, and holders' value doesn't drop until it's empty.
+4. **Step out:** unwind both legs of the worst stock to dollars, only if the first three can't hold.
+
+### 11.5 Where the positions live
+
+- **Ported's way, which works today:** each position is held by a contract-owned Hyperliquid account on HyperEVM (a CoreAccount), because HyperEVM's CoreWriter trades from the calling contract's own account. Ported's basis vaults keep the spot coin, the short and the margin all in that one account.
+- **Elysium's CoreWriter is different:** Chainstack's write-up says its orders run on the **user's own** Hyperliquid account, through a trade-only agent. That doesn't fit a pooled vault.
+- **So the plan:**
+  - basket shares stay on Elysium, in the vault;
+  - the shorts and margin sit in a Calathus CoreAccount on HyperEVM, one per stock so a loss on one can't reach another's margin;
+  - the Elysium vault reads that account's positions and margin through the precompile every block, for `backing()`.
+- **The fallback** if the precompile can't read another account: put the whole vault on HyperEVM, holding the stock tokens on HyperCore spot (as Ported does for single stocks). It works, but then it isn't a Calathus basket token on Elysium.
+- **Margin moves slowly one way:** USDC reaches Hyperliquid quickly, but coming back from Elysium waits out the ~24-hour challenge period. So the margin buffer is generous, and when it runs low the vault shrinks both legs rather than wait for cash.
+
+### 11.6 Open, and what won't work as is
+
+1. **Dividends may not reach the basket at all today.** `BasketVault._syncAll` only ever cuts recorded holdings down ("donations are ignored"). A dividend paid as a growing price or multiplier is captured. A dividend paid as **extra tokens** or **cash sent to holders** would sit unclaimed in the vault. Before the dividend dollar, find out how EQX and wrapped xStocks pay dividends (open: believed to pass to holders, not yet confirmed), and if needed add a dividend sweep for allowlisted issuers.
+2. **A contract-owned account on Elysium:** OPEN 1.8 asks Kinetiq. Until answered, the hedge lives on HyperEVM (§11.5).
+3. **Whether the precompile reads any account's positions and margin.** Without it, `backing()` can't be read every block on Elysium.
+4. **Competition:** Ported already lists single-stock basis vaults on HyperEVM (Nvidia, Tesla, Alphabet, Meta, Amazon, Micron, SpaceX, Anthropic, and the S&P 500 and Nasdaq-100 ETFs). Calathus's difference is the basket of dividend payers, the in-kind entry from Calathus baskets, and an Elysium token.
+5. **Weekends and holidays:** perps trade 24/7 and stock tokens trade thinly, so the legs can drift until Monday. Epochs only settle in market hours (§5.6's rule).
+6. **Thin books:** EQX stock tokens carry about $10k of bids (CHAINS.md). That caps the dollar's early size.
+7. **"Verifiable"** means read every block from the precompile, which Elysium's sequencer attests; HyperCore doesn't prove it.
+
+---
+
+## 12. Inverse and leveraged basket tokens (perp-based)
+
+**Status:** design, 16 Dec 2026. Nothing built.
+
+LiquidV offers 1x, 2x and 3x long or short tokens on traders. The same idea on baskets:
+- **Inverse basket (−1x):** USDC margin plus a short of each stock's perp, in the basket's weights.
+- **Leveraged basket (2x or 3x long):** USDC margin plus longs of each stock's perp at 2x or 3x the basket.
+- Both rebalance once a day, in market hours, back to their target leverage.
+
+**Limits:**
+- **Perps decide the menu.** A basket can only be inverse or leveraged if every stock in it has a perp: the Dividend Four, NVIDIA, Micron, SK hynix, Tesla, Amazon, SpaceX. SPY and QQQ only have index perps.
+- **Daily rebalancing decays in choppy markets.** The basket goes +10% then −10% and ends −1%: a 2x token ends −4% (1.2 × 0.8 = 0.96), and an inverse token ends −1% (0.9 × 1.1 = 0.99) when the naive answer is +1%. The app has to show this before anyone buys.
+- **Leveraged longs pay funding,** often the same funding the dividend dollar earns. On stock perps that has been large (BitMEX listed positive rates from about 10% to 62% a year). Show it as a cost, per day.
+- **Not in the League:** leveraged and inverse tokens are banned there (§2.2).
+
+**Netting with the dividend dollar.** A 2x token's long perps and the dollar's short perps on the same stock offset each other, so only the net needs to be on Hyperliquid, which saves fees. But it mixes two products' risk in one account. Start with separate accounts, as Ported does per market, and net later.
+
+**Overlap with Hearth (§5).** Hearth gives 2x on **any** basket, in kind, with no perps, but needs Hearth LPs. The perp version needs no LPs, but only works on perp stocks and pays funding. Both can exist; pick one to build first.
+
+**Fees:** mint and redeem at a spread from book depth, plus an entry or exit fee kept in the token (as in §11.3). LiquidV charges 2% per trade, paid to its pools, and a 10% performance fee.
+
+### Sources for §11 and §12 (read 16 Dec 2026)
+
+- Ported docs: basis vaults, epochs, vault value, fees, operator limits, pToken custody and fees and limits, mark pools design (ported.finance/docs).
+- Ethena docs (docs.ethena.fi): minting, hedging, reserve fund, sUSDe distribution, custody.
+- Chainstack on Elysium's precompiles and CoreWriter (27 Nov information).
+- Hyperdash's list of stock perps on Hyperliquid (28 Nov); BitMEX on equity perp funding.
+- RootData's summary of LiquidV. LiquidV's own docs were not read.
+- A protocol called **Basis Protocol** exists as a Hyperliquid hackathon project: an Ethena-style funding vault on HyperEVM, crypto only, beta, self-reported on its TAIKAI page. Liminal Basis is another live delta-neutral vault on Hyperliquid (about $22M TVL per Oak Research). Neither publishes cost details.
