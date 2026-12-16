@@ -6,15 +6,15 @@ On-chain baskets of tokenized stocks, and then two things built on them:
 - a weekly Funding League;
 - Hearth-only 2x leverage (the Asphodel layer).
 
-**Target chains:** Robinhood Chain, Base and Elysium. The same contracts deploy to each. See [`docs/CHAINS.md`](docs/CHAINS.md).
+**Target chains:** Elysium first (each inverse token's account sits on HyperEVM). Robinhood Chain comes later. See [`docs/CHAINS.md`](docs/CHAINS.md).
 
-The full plan is in [`docs/SPEC.md`](docs/SPEC.md).
+The plan is in two specs: [`docs/SPEC.md`](docs/SPEC.md) for the core (stock tokens, inverse tokens, baskets, seeding and rebalancing) and [`docs/PRIMITIVES.md`](docs/PRIMITIVES.md) for what is built on it.
 
 > "ETF" and "basket" mean an on-chain basket of tokenized stocks, not a regulated fund. Capital is at risk.
 
 ## Status
 
-| Step (spec §10) | What | State |
+| Step | What | State |
 |---|---|---|
 | 1 | Baskets: `BasketFactory`, `BasketVault` (Rider), in-kind mint and redeem, `ChainlinkPriceAdapter` | ✅ built and tested on real stock tokens on Robinhood Chain, Base and BNB Chain |
 | 2 | `ZapRouter` (USDG/USDC in and out) | next |
