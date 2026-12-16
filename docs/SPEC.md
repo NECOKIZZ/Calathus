@@ -4,6 +4,8 @@
 
 The main core only: normal stock tokens (1x long), inverse tokens (1x short), baskets, seeding, pricing and rebalancing. There are no leveraged tokens in the core. The Funding League, Hearth, the yield basket and the rest are in [`PRIMITIVES.md`](PRIMITIVES.md). This file replaces the earlier Asphodel v1 draft of SPEC.md (commit 81e9c36), which covered baskets on Robinhood Chain and Base; that version stays in git history. Section references like “old §11” in either spec mean that version.
 
+**Where it launches:** Elysium first, with each inverse token’s account on HyperEVM (§6). Robinhood Chain comes later, once the Elysium launch shows what works; the earlier Robinhood Chain and Base design is in git history (commit 81e9c36).
+
 ## Two reference designs
 
 The core copies two teams already live on Hyperliquid, and nothing else.
