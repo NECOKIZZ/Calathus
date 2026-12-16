@@ -1,581 +1,393 @@
-# Calathus spec (Asphodel v1, draft): baskets first
+# Calathus core spec v0.1
 
-**Status:** draft spec · step 1 (baskets) built and tested, see `README.md` · **Date:** 2026-11-26
-**Replaces as the plan:** v0.5 (LiquidV trader tokens). v0.5 and the stocks section v0.1 stay in this folder as history; their code stays in the repo, parked.
+**Version:** 0.1, 16 Dec 2026. **Spec 1 of 2.** What is built on the core is in [`PRIMITIVES.md`](PRIMITIVES.md).
 
-> "ETF" and "basket" here mean an on-chain basket of tokenized stocks, not a regulated fund. Capital is at risk.
+The main core only: normal stock tokens (1x long), inverse tokens (1x short), baskets, seeding, pricing and rebalancing. There are no leveraged tokens in the core. The Funding League, Hearth, the yield basket and the rest are in [`PRIMITIVES.md`](PRIMITIVES.md). This file replaces the earlier Asphodel v1 draft of SPEC.md (commit 81e9c36), which covered baskets on Robinhood Chain and Base; that version stays in git history. Section references like “old §11” in either spec mean that version.
 
----
+## Two reference designs
 
-## 0. What changed, and why
+The core copies two teams already live on Hyperliquid, and nothing else.
 
-| | v0.5 | v1 |
-|---|---|---|
-| **What people hold** | LiquidV trader tokens (`$vTRADER`) | **Our own baskets of tokenized stocks** (`$BASKET` shares) |
-| **Cost to buy and sell the base** | ~1.3% round trip (LiquidV's 1% in, 0.3% out), instant only up to LiquidV's spare cash | **0% in kind**, ~0.2–0.5% through a swap; redeeming in kind is always instant |
-| **Leverage pools** | Hearth (hedged) + Ember (bold) | **Hearth only.** Ember moves to the roadmap (§7) with its guardrails |
-| **Hearth's money per $1 of 2x** | $2: the hedge plus the same again in locked cash | **$1: the hedge only**, all in basket shares (§5.3) |
-| **The game** | None | **The Funding League**: stakers pay a small daily funding fee; each week it goes to the people who held the best baskets (§4) |
-| **Chain** | Elysium / HyperEVM | **Robinhood Chain, Base and Elysium** (§2.1) |
+|  | Bounce Tech | LiquidV |
+| --- | --- | --- |
+| What they run | Leveraged and inverse tokens on Hyperliquid perps, stocks included | Seeded tokens backed by a live position, with mint and redeem at NAV |
+| What we take | Rebalancing on a leverage band only, checked all the time; one perp position per token; a trade-only key that can’t withdraw | Seeding (commit, seed, everyone in at one price, refund if it never fills); mint at NAV after seed; a redeem queue when cash is short; a breaker on leverage or tracking error |
+| What we leave | The 2% yearly fee and the 0.3% exit fee | The 1% curve fee, the conviction reward and HYPE as the seed asset |
 
-**Build order:** baskets (§3) → the League (§4) → leverage (§5). Each layer only launches once the one below it is proven. Leverage needs an on-chain price we haven't verified yet (§9), so it comes last.
+**Leverage later.** Leverage stays out of the core. If Calathus wants it later, Bounce Tech already runs leveraged stock tokens on Hyperliquid (NVIDIA, Tesla, the S&P 500 and others), so a basket could hold theirs instead of us building our own. That would need its own review.
 
----
+## 1. The core in plain words
 
-## 1. The three layers in one example
+Calathus lets people hold a basket of stocks as one token.
 
-**Layer 1: the basket.**
-- Kemi creates **AI Kings**: NVDA 30%, MSFT 25%, AVGO 25%, AMD 20%.
-- She seeds it with $100 of those four stock tokens and gets 10 shares at $10.
-- Anyone can mint more, at the share's value, by putting in the same stocks or USDT. Anyone can redeem for the stocks or USDT.
+1. **Normal stock tokens** already exist on Hyperliquid (EQNVDA, NVDAX and so on). Calathus doesn’t make them. Holding one is holding the stock: 1x long, never rebalanced.
+2. **Inverse tokens** are Calathus’s own. iNVDA goes up when NVIDIA goes down, by the same percentage each day. Behind it sit USDC and a short NVIDIA perp on Hyperliquid, in an account that belongs to iNVDA alone. A keeper keeps the short at −1x.
+3. **Baskets** hold any mix of normal stock tokens and inverse tokens, for example 50% NVDA, 30% MSFT, 20% iTSLA. A basket is either a **Rider** (weights drift with prices, never trades) or a **Rebalancer** (trades back to its weights when they drift).
+4. **Seeding:** every new inverse token and every new basket starts empty. People commit money until it reaches its seed target. Then it buys what it needs and everyone gets tokens at the same price. If it never fills, everyone is refunded.
+5. **Pricing:** every price and every NAV is read from Hyperliquid through Elysium’s precompile.
 
-**Layer 2: the League.**
-- Tolu holds 100 AI Kings shares ($1,000) and **stakes** them in the League.
-- He still owns the stocks and keeps their gains. He pays a small daily funding fee (0.02% a day ≈ $1.40 a week).
-- All the funding paid that week goes into a pot. The pot goes to the stakers of the week's best baskets, most of it to the top one.
+So inverse tokens are tokenized first, on their own, and only then can a basket hold them.
 
-**Layer 3: leverage (Hearth only).**
-- Alice wants 2x on AI Kings. Her $1,000 buys 100 shares, which stay **hers**, held for her.
-- Bob, a Hearth LP, puts in 100 AI Kings shares ($1,000) as the other 1x.
-- The basket goes +10%: Alice's ticket is worth $1,200, paid in shares, and Bob still has $1,000. The basket goes −10%: Alice has $800 and Bob still has $1,000.
-- Bob earns a daily carry from Alice, plus fees. Alice gets 2x without borrowing.
+## 2. What can go in
 
----
+### 2.1 Normal stock tokens
 
-## 2. Foundations
+Allowlisted spot stock tokens with real bids: today NVIDIA, Micron, SK hynix, Alphabet, Meta, Tesla, Apple, Amazon, Microsoft, the S&P 500 fund and the Nasdaq-100 fund (SpaceX needs a pre-IPO decision). Pre-IPO tokens, leveraged ETFs and tokens that don’t trade stay banned.
 
-### 2.1 Chains and stock tokens
+### 2.2 Which stocks get an inverse token
 
-**Three target chains: Robinhood Chain, Base and Elysium.** The contracts are the same on all three; only the token allowlist, the price feeds and the dollar token change. Full details and live lists are in [`CHAINS.md`](CHAINS.md) and `markets/*.json` (`node scripts/markets.mjs all`).
+A stock gets one only if its perp:
 
-| | Robinhood Chain | Base | Elysium |
-|---|---|---|---|
-| Stock tokens | 205 Robinhood Stock Tokens | 435 Coinbase B20 tokens | Hyperliquid spot (wrapped xStocks, EQX, SpaceX) |
-| Usable in a basket today (fresh on-chain price) | **35** (Chainlink) | **13** (Chainlink) | 0: waits for Hyperliquid's precompiles |
-| Our contracts tested there | Mainnet fork, real tokens and feeds | Read-only mainnet probe (B20 tokens are precompiles a fork can't run) | Not yet |
+- is on an active dex (xyz, io or para today);
+- is readable through the precompile;
+- has enough depth: proposed open interest of at least $5M and daily volume of at least $1M;
+- isn’t pre-IPO, a leveraged ETF or a commodity.
 
-**Launch order:** Robinhood first (most stocks with prices, plus funds like SPY and QQQ), then Base, then Elysium once its precompiles are live and the backing of Hyperliquid's stock tokens is confirmed.
+At today’s numbers that covers NVIDIA, Micron, SK hynix, Alphabet, Meta, Tesla, Apple, Amazon and Microsoft at least, plus the SP500 and XYZ100 index perps. One inverse token per stock, never two.
 
-BNB Chain (bStocks) was the first test bed and stays in the tests (`test/fork/RealBStocks.fork.t.sol`), but it isn't a target.
+## 3. Inverse tokens
 
-### 2.2 Which tokens a basket may hold
+### 3.1 What it holds
 
-Taken from the ETF repo's tested rules (`src/bsc/tokens.ts`):
-- Allowlisted stock and fund tokens only.
-- **Banned:**
-  - leveraged and inverse funds (TQQQ, SOXL…), which would win the League by volatility alone;
-  - pre-IPO tokens, which have no reliable price;
-  - anything not trading.
-- **Crypto slice:** BNB, BTC and ETH, up to 20% of a basket together. A basket still needs at least 3 stocks or funds. Baskets with a crypto slice can't be leveraged at launch (§5.6).
+- USDC margin and one short perp, sized so the short equals the token’s value (−1x).
+- Its own Hyperliquid account, owned by the token’s contract on HyperEVM and used by nothing else (§6).
+- **Cash on hand:** about 10% of the token’s value kept as plain USDC, not used as margin, so a seller can be paid at once. LiquidV calls this idle cash.
 
-### 2.3 Prices
+### 3.2 NAV
 
-**The basket itself never needs a price to mint or redeem** (§3.3). That's deliberate: the foundation works even if every oracle is down.
+NAV per token = (USDC + unrealized PnL at mark price − funding owed + USDC in transit) ÷ supply.
 
-| Who needs a price | For what | Source |
-|---|---|---|
-| Rider baskets | Nothing on-chain | – |
-| Zaps (USDT in/out) | A safety limit on the swap only | The swap's own output, checked against a reference price |
-| Rebalancer baskets | To see drift and check each trade | An on-chain price, with staleness checks (§3.2) |
-| The League | Weekly scores | **v1:** a keeper posts Binance reference prices × `tokenToShareRatio`, and anyone can recompute them (§4.7). **v2:** an on-chain oracle |
-| Leverage | Every update: stop, max, ticket value | **An on-chain price with staleness and deviation checks. A hard requirement: no leverage launch without it** (§9) |
+Read every block from the account through the precompile. Each reading carries HyperCore’s block time; a reading older than the limit is refused, and mints and redeems pause until a fresh one arrives.
 
----
+### 3.3 Mint and redeem
 
-## 3. Layer 1: the basket
+Selling is copied from LiquidV’s Price and backing and Fees pages (read 16 Dec 2026).
 
-### 3.1 Creating a basket
+- **Mint:** new money adds to the short at exactly −1x of the new money, so existing holders’ leverage doesn’t change. Tokens are issued at NAV. No mint fee (LiquidV’s default is 0% too).
+- **Sell:** a sale is paid at once from cash on hand, at NAV, minus the exit fee.
+- **Exit fee:** 0.1% on every sale, to the treasury. On top, a low-cash fee from 0% to 1%: 0% while cash on hand is still at its target after the sale, rising in a straight line to 1% as the sale empties it. The low-cash fee stays in the token for the holders who remain, up to 0.5% of the sale; anything above that goes to the treasury. The quote shows the fee before the seller signs. LiquidV does the same: 0% base, up to 1% when idle cash is low, kept in the vault up to a cap per sale.
+- **Queue:** a sale bigger than cash on hand waits instead of forcing a rushed sale. The keeper closes that part of the short and the USDC moves from Hyperliquid to the token, which takes seconds (LiquidV’s docs). The seller is then paid the value at the moment the short closed, minus the 0.1% and the closing trade’s fee. No low-cash fee, since the seller waited. They can cancel until then.
+- **Money in transit:** USDC moving between HyperEVM and Hyperliquid still counts in NAV. Instant sales and mints pause until it lands; queuing still works, as on LiquidV.
 
-`createBasket(name, symbol, tokens[], weightsBps[], mode, driftBps)` is open to anyone.
+### 3.4 When it rebalances
 
-| Rule | Value | From |
-|---|---|---|
-| Tokens | 3 to 10, every one allowlisted, at least 3 stocks or funds | ETF repo |
-| Weights | Add to 100%. Every token **≥ 5%** and **≤ 50%** | ETF repo + Gemini |
-| Crypto | ≤ 20% together | ETF repo |
-| Seed | The creator puts in **≥ $10** of the tokens, in the weights (in kind or by zap) | ETF repo |
-| No near-clones | Same set of tokens as a live basket **and** weights less than **10%** apart → refused, with a link to the existing basket | Gemini (the ETF repo merged clones into one team; refusing is simpler for a permanent token) |
-| Name | ≤ 32 bytes | ETF repo |
-| Creator fee | 0–1% on zaps into this basket (§3.4) | ETF repo (was 0–2%) |
+How the main issuers do it:
 
-How the 10% gap is measured: half the sum of |weight difference| across the tokens. Example: AI Kings (30/25/25/20) vs 35/25/25/15 → (5 + 0 + 0 + 5) ÷ 2 = 5%, **refused**. vs 40/20/20/20 → (10 + 5 + 5 + 0) ÷ 2 = 10%, **allowed**.
+| Issuer | Rule | For a 1x short |
+| --- | --- | --- |
+| **Bounce Tech** (Hyperliquid, our reference) | A band only, no schedule. Rebalances as soon as leverage touches either edge | HYPE1S: 0.89x to 1.13x, about a 6% move. Stock tokens get tighter bands than crypto |
+| **FTX** (closed) | Daily at 00:02 UTC, plus intraday if leverage is 33% over target | HEDGE (−1x): intraday only after about a 30% move |
 
-There's no $100 crowdfunding phase (it was in the Gemini draft). One creator and $10 is enough to exist. The League and leverage set their own size minimums.
+**Is daily plus a band right?** Daily alone is safe for a −1x token: liquidation takes about a 90% rise in one day. But it’s loose. After a 20% rise, everyone who buys that day gets a 1.5x short, not 1x. Bounce shows a tighter band is cheap and works on Hyperliquid today, so I’d follow it.
 
-### 3.2 Two kinds of basket
+**The rule, proposed:**
 
-| | **Rider** ("let it run") | **Rebalancer** ("keep the weights") |
-|---|---|---|
-| After creation | Holds the same quantities forever. Weights drift with prices | Trades back to the target weights when any weight drifts more than its threshold (2–25%, set at creation) |
-| Its return | Exactly buy-and-hold of the seed basket | Constant-weight return, after trading costs |
-| Needs a price on-chain | No | Yes, to see drift and check trades |
-| Launches | **First** | After an on-chain price is verified |
+- **Band (the only trigger):** 0.90x to 1.11x. Leverage leaves it after about a 5% move either way. Checked every block, weekends included, because stock perps trade around the clock.
+- **Daily reset:** every day at 21:00 UTC (the US close), weekends included, back to exactly 1.00x, even if leverage is already close. It costs at most about 0.005% a day and means funding never builds up for more than a day, which keeps the tracking check in §3.5 clean.
+- **Hard limit and breaker:** past 1.5x, or if the price reading is stale, anyone can trip the breaker. It brings the short back down, pauses mints and keeps redeems open. 1.5x is reached by a rise of about 20% in one jump, before the band can act.
 
-**Example: AI Kings after NVDA doubles** (everything else flat):
+**What it costs:** after a 5% move the keeper trades about 10% of the token’s value. At Hyperliquid’s base taker fee (0.045%) that is about 0.005% of the token’s value per rebalance. Choppy weeks cost more in compounding than in fees.
 
-| | NVDA weight |
-|---|---|
-| Rider | 30% → **46%**. Nothing trades; the winner keeps running |
-| Rebalancer (5% threshold) | Sells NVDA back to 30% and buys the other three |
+**What holders should see before buying:** the token tracks −1x of each day’s move, not of the move since they bought. In choppy markets it lags (a +10% day then a −10% day ends about −1%); in trends it gains a little.
 
-**The Rebalancer's rules:**
-- `rebalance()` can be called by anyone once a weight is past its threshold.
-- **When:** only during US market hours, at most once every 6 hours.
-- **How much:** each call trades at most 5% of the basket's value, so a big drift takes several calls. That keeps each swap small and harder to sandwich.
-- **Price check:** every leg must come within 0.5% of the on-chain reference price, or the whole call reverts.
-- **Who can be used:** allowlisted routers only, sent privately where the chain allows it.
-- **Caller's tip:** 0.05% of the value traded, paid by the basket. The cost shows in the basket's value, so holders see it.
+### 3.5 Tracking check: does it really move opposite the stock?
 
-### 3.3 Minting and redeeming
-
-**In kind (the default, free).**
-- **Mint:** put in each token in the basket's current proportions. You get shares = the smallest of (your amount ÷ the basket's holding) for each token, × supply. Anything over the proportions comes straight back.
-- **Redeem:** burn shares and get your share of every token.
-- No price, no swap, no fee. It's always instant, because the tokens are right there.
+An inverse token exists to move against its normal stock token, so every inverse token is checked against it all the time.
 
-**Example:**
-- AI Kings has 1,000 shares and holds 3 NVDA, 5 MSFT, 4 AVGO and 15 AMD.
-- To mint 100 shares (10%), you put in 0.3 NVDA, 0.5 MSFT, 0.4 AVGO and 1.5 AMD.
-- Redeeming 100 shares gives you exactly those back.
+**Two ways to decide when to rebalance, and why only one is the trigger.**
 
-**By zap (USDT).**
-- **Zap in:** the router splits your USDT by the basket's current proportions (Rider) or its target weights (Rebalancer, which then rebalances them). It buys each token, then mints **in kind with what was actually bought**. You get what the swaps really delivered, never a quoted number. A `minShares` you set protects you.
-- **Zap out:** redeem in kind, then swap each token to USDT, with a `minOut` you set.
-- **Fees:** protocol 0.20% plus the creator's fee (0–1%), on zaps only.
+- **Leverage band (the trigger):** rebalance when leverage leaves 0.90x to 1.11x (§3.4).
+- **Percentage drift (the check):** compare the token’s move with the opposite of the stock’s move.
 
-**Paused stock tokens.** A token's issuer can pause it.
-- Redemptions pay out every other token straight away. The paused token's part stays claimable for when it's unpaused. A paused token can never block a whole redemption (tested in the ETF repo's escrow).
-- In-kind mints and zaps into that basket wait.
+The second can’t work as a trigger. Between two rebalances the short’s size doesn’t change, so the token moves exactly opposite the stock, percent for percent, from the last rebalance: if NVIDIA rises 4% since then, iNVDA falls 4%, before funding and fees. That’s also why its leverage drifts. So measured from the last rebalance, a token that hasn’t rebalanced for a while still shows no drift, and only the leverage tells you it’s time. Measured over a longer window, the drift is the daily compounding from §3.4, which is expected. What percentage drift is good for is catching real faults, so it’s the monitor.
 
-**Blocklists.** If an issuer blocklists the basket contract itself, that token is frozen inside it. This is a listing risk (§9). Prefer issuers whose rules don't allow it.
+**What the monitor compares.** From the last rebalance to now:
 
-### 3.4 Fees for the basket layer
+- the inverse token’s NAV return, and
+- minus the stock’s return, from the perp’s mark price (the same price that values the short), and separately from the normal stock token’s spot price (for example EQNVDA).
 
-| Action | Fee |
-|---|---|
-| Mint or redeem in kind | 0 |
-| Zap in or out | 0.20% protocol + 0–1% creator (zap in only) |
-| Rebalance | Swap costs + 0.05% caller tip, paid by the basket |
-| Holding | 0. No management fee. Hearth and the leverage market hold baskets too, and must not pay for holding |
+The tracking gap is the difference. If NVIDIA’s perp rises 4% and iNVDA falls 4%, the gap is 0. A real gap can only come from funding, fees, slippage at the last rebalance, or something wrong.
 
-### 3.5 Dividends and splits
+**How big a normal gap is.** Funding at today’s NVIDIA rate is about 0.05% a day, and a stretch lasts a day at most because of the daily reset. Fees and slippage on a rebalance trade of about 10% of the token’s value come to about 0.01%. The mark price can sit about 0.05% to 0.1% off the oracle. Together, under about 0.2%.
 
-- **Ondo** tokens pass dividends through their growing share ratio, so the basket's value includes them automatically.
-- **bStocks:**
-  - Raw balances never change. Dividends and splits go through a `uiMultiplier` on the token, scheduled ahead with `effectiveAt`.
-  - Read on 26 Nov 2026: NVDA 1.000778, AVGO 1.001269, MSFT 1.002667, and TSLA exactly 1.0. Tesla pays no dividend, which points to the multiplier carrying reinvested dividends.
-  - So a raw token's value = share price × multiplier. The basket counts raw tokens, and its value includes dividends automatically. Every price we read must be per raw token.
-- **Splits:** the basket only counts token quantities and token prices, never a raw share price.
-  - Any single token moving over 30% in one update pauses that basket's Rebalancer and leverage until checked against a second price.
-  - The League marks it for review.
+**Limits, proposed:**
 
----
+| Check, from the last rebalance | Against | Warning | Breaker |
+| --- | --- | --- | --- |
+| Inverse token vs stock | Perp mark price | 0.25% | 0.5% |
+| Inverse token vs stock | Normal spot token | 1.5% | None, warning only |
 
-## 4. Layer 2: the Funding League
+Why these numbers: 0.25% sits just above the roughly 0.2% that funding, fees and price noise can explain, so a warning means something unusual. 0.5% is double that, which only happens if a fill went badly, a price was stale, funding spiked or the account holds the wrong position. The spot-token check only warns, because a thin spot book can drift from the perp, more so at weekends, without anything being wrong with the inverse token.
 
-### 4.1 The idea
+**What happens.**
 
-Basket holders who want to play **stake** their shares. Staked shares:
-- **keep everything:** the stocks, their gains, dividends, and the right to unstake;
-- **pay a small funding fee every day;**
-- **win** if their basket is one of the week's best.
+- At each rebalance the contract records the mark price, the spot price and the NAV. That record is the new starting point for the check.
+- Anyone can call `checkTracking()` at any time. Past the warning limit it emits a warning. Past the breaker limit it trips the breaker (§3.4): the position is brought back, mints pause, redeems stay open.
+- The spot-token check runs on US trading days only.
 
-All the funding paid in a week goes into the week's pot. The pot goes to the stakers of the best baskets, by stake × how close their basket came to the top. **No tickets.** You just pay to stay in, like funding on a perp.
+**What the app shows, kept apart.**
 
-### 4.2 Why staking is opt-in, not a fee on every holder
+- **Tracking gap since the last rebalance:** should sit near 0. This is the health number.
+- **Since you bought, versus the opposite of the stock’s move:** this gap grows with daily compounding and is expected, not an error. The page explains it next to the number, for example: NVIDIA −10% then +10% over two days, iNVDA −1%, not 0%.
+- **Since you bought, versus the chained −1x of each stretch:** should sit near 0 after funding and fees. This is the one to look at over weeks.
 
-The draft idea was to tax every basket holder. Three reasons not to:
-1. **Hearth's hedge and Alice's leveraged base are basket shares.** Taxing them would drain the leverage layer for a game they're not playing.
-2. **A plain holder** who just wants AI Kings would pay a hidden fee for a lottery they never entered. The basket would then be worse than holding the stocks directly.
-3. **A fee on everyone looks like a gambling tax on an investment product.** An opt-in contest is easier to explain and to defend (§9, legal).
+### 3.6 Buying late
 
-### 4.3 The week
+Every buy after seed mints at the current NAV, exactly as LiquidV does after seed. So a late buyer gets the same exposure as everyone else from the moment they buy, and none of the gains or losses from before.
 
-| | |
-|---|---|
-| **Round** | Monday at the US open (13:30 UTC; 14:30 in winter) → the next Monday's open |
-| **Score** | The basket's % change in value per share. Each end is a 30-minute average price after the open (ETF repo rule) |
-| **Joining** | Stake at any time. **Your stake starts counting from the next round.** Nobody can join once a winner is visible |
-| **Funding** | 0.02% a day on staked shares (≈ 0.14% a week, ≈ 7.3% a year), charged every second while counted |
-| **Leaving** | Unstake at any time. Funding stops at once. You give up any prize for the round in progress, and your share of it goes to the others in your basket |
+**An inverse token.**
 
-**How the funding fee is taken.** Staked shares shrink slowly: 100 shares are 99.86 shares after a week. The shares taken go to the pot. At settlement, the pot's shares are zapped out to USDT in one batch per basket, during market hours, and winners claim USDT.
+|  | NVIDIA | iNVDA NAV | Early holder (bought at seed) | Late buyer |
+| --- | --- | --- | --- | --- |
+| Seed | $100 | $1.00 | Buys 100 for $100 | — |
+| NVIDIA falls 10% | $90 | $1.10 | Worth $110, up 10% | Buys 100 for $110 |
+| NVIDIA rises 5% | $94.50 | $1.045 | Worth $104.50, up 4.5% overall | Worth $104.50, down 5% |
 
-### 4.4 Who wins
+When the late buyer’s $110 comes in, the keeper adds $110 to the short, so the token stays at −1x. The earlier 10% gain stays with the early holder. Both get the same −5% from the last move.
 
-We reuse the tested scoring from the ETF repo (`src/engine/league.ts`). It was stress-tested with exploits and 20,000 random rounds. The only change is the pot: it's funding, not $5 tickets.
+**A basket (Rider).**
 
-1. **Which baskets count:**
-   - staked value at the start of the round ≥ **max($500, 1% of all staked value)**;
-   - at least one full round old;
-   - no leveraged funds (§2.2).
-2. **Distance:** D = best return − this basket's return.
-3. **Top half wins:** with n baskets, k = n // 2 + 1 and m = the k-th smallest D. A basket wins if D < m. Boundary ties lose.
-4. **Accuracy:** a = (1 / (1 + D/m))⁶. The best basket has a = 1. A basket halfway to the cut-off has a ≈ 0.09. That's what makes the **top basket take most of the pot**.
-5. **The pot, after the take,** is split across winning baskets by **staked value × accuracy**, then inside each basket by stake.
-6. **Creators** get 5% of their basket's stakers' winnings (not of their own). The ETF prototype used 10% and found backers paid creators about 1.5 points on top of the house edge, so it's halved.
-7. **Take:** 10% of the pot: 5% protocol, 5% season pot (season prizes are still to design).
-8. **The round is void, and the funding refunded in shares,** if there are fewer than 4 eligible baskets, every return is equal, a scored token is paused or has a stale price at a snapshot, or the keeper misses settlement for 3 days.
+|  | NVDA | MSFT | Basket holds | Shares | NAV per share |
+| --- | --- | --- | --- | --- | --- |
+| Seed | $100 | $400 | 5 NVDA + 1.25 MSFT ($500 + $500) | 1,000 | $1.00 |
+| NVIDIA rises 50% | $150 | $400 | Same tokens, now $750 + $500, so 60/40 | 1,000 | $1.25 |
+| Late buyer zaps $125 |  |  | Router buys 0.5 NVDA ($75) and 0.125 MSFT ($50), the basket’s current 60/40 mix | 1,100 | $1.25 |
+| NVIDIA falls back to $100 | $100 | $400 | 5.5 NVDA + 1.375 MSFT ($550 + $550) | 1,100 | $1.00 |
 
-### 4.5 A week in numbers
+The late buyer paid $1.25 a share and now holds $1.00 a share, down 20%, because 60% of what they bought was NVIDIA and it fell a third. The early holder is back where they started. Nobody’s earlier gain moved to anyone else.
 
-$100,000 is staked across four eligible baskets, so the pot is $100,000 × 0.14% = **$140**. After the 10% take, **$126** goes to winners.
+In a Rebalancer, a late buyer’s money buys the target weights instead of the current mix; otherwise it’s the same.
 
-| Basket | Staked | Return | Funding paid | D | Wins? | Accuracy | Weight | Prize | Stakers' net from the League |
-|---|---|---|---|---|---|---|---|---|---|
-| AI Kings | $40,000 | +4.0% | $56 | 0 | ✅ | 1.000 | 40,000 | **$120.70** | **+$64.70** |
-| Chips | $20,000 | +2.5% | $28 | 1.5 | ✅ | 0.088 | 1,756 | $5.30 | −$22.70 |
-| Big Tech | $30,000 | +1.0% | $42 | 3.0 | ❌ (D = m) | – | – | $0 | −$42 |
-| Value | $10,000 | −1.5% | $14 | 5.5 | ❌ | – | – | $0 | −$14 |
+## 4. Baskets
 
-Here n = 4, so k = 3 and m = the 3rd smallest D = 3.0. Each basket's stakers also keep its real return: AI Kings' +4% on $40,000 is +$1,600 of stock gains, separate from the League.
+### 4.1 Creating one
 
-**What it costs a player.**
-- Funding is ~7.3% a year, and on average ~90% of it comes back as prizes.
-- So a player with **no skill** loses about the take, ~0.7% a year: about what an ETF charges.
-- A player who picks better than average comes out ahead.
+As in the current spec: 3 to 10 tokens, each 5% to 50%, no near-clones, plus a short thesis. New: tokens may be normal stock tokens or seeded inverse tokens.
 
-### 4.6 Why not "winner takes all"?
+### 4.2 Rider and Rebalancer
 
-The plain version is that the whole pot goes to the stakers of the single best basket. The trouble is that **anyone can make lots of small, wild baskets:**
-- Someone creates 20 concentrated two-stock baskets with $1,000 each.
-- One of 20 wild baskets is very likely to top the table in any given week.
-- Under winner-takes-all, $1,000 of stake would collect the whole pot, paid by everyone else's funding.
+|  | Rider | Rebalancer |
+| --- | --- | --- |
+| After seed | Holds the same quantities forever; weights drift | Trades back to target weights past a threshold (2% to 25%) |
+| When | Never trades | US market hours, at most every 6 hours, at most 5% of value per call |
+| Price needed | No | Yes, from the precompile |
 
-Weighting by **staked value × accuracy** removes that edge:
-- A $1,000 basket at the top gets a weight of 1,000, against AI Kings' 40,000.
-- The minimum size (1% of all staked value) also means 20 baskets need 20% of the whole League staked.
+### 4.3 Two layers of rebalancing
 
-The top basket still takes most of the pot (95.8% in the example above), so the spirit of "highest PnL wins" stays.
-
-**Other attacks checked in the ETF prototype:**
-- **Junk baskets to move the cut-off:** net −$24 to −$98, unprofitable.
-- **Fake wallets backing your own basket:** just more stake at the same odds.
+- **Token level:** an inverse token keeps itself at −1x (§3.4), wherever it is held.
+- **Basket level:** a Rebalancer keeps its weights. A Rider never does.
 
-### 4.7 Settlement and trust (v1)
+They never mix. A Rider basket holding iTSLA never trades, but iTSLA still rebalances its own short underneath, so its price is always a true −1x of Tesla. A Rebalancer holding NVDA and iNVDA trades between them when the weights drift, while iNVDA keeps its own leverage.
 
-As in the ETF repo:
-- A **keeper** computes the result off-chain with the open-source engine and submits it.
-- **On-chain, the contract enforces:**
-  - conservation: Σ prizes + take = Σ funding collected;
-  - no prize above the cap;
-  - staked shares always go back to their owners.
-- The inputs (prices, stakes, baskets) are **committed by hash and published**, so anyone can recompute the result.
-- **If the keeper doesn't settle within 3 days,** anyone can void the round.
+### 4.4 Mint and redeem
 
-v2 moves scoring on-chain once an on-chain price is verified. On Elysium that price is Kinetiq's HyperCore precompile (§9.1), so there the League can be scored by the contract itself, with no keeper. The format stays exactly as above.
-
----
+- **In kind (free):** put in every token in the basket’s proportions, get shares; redeem and get every token back. Free so that anyone can keep the basket’s price close to its value.
+- **Zap (after seed):** money in through Relay, the router buys each token, then mints in kind with what it got (§7). It costs 0.20% to the treasury plus the creator’s fee of 0% to 1%, both on the way in and on the way out.
 
-## 5. Layer 3: leverage with Hearth
+## 5. Seeding
 
-### 5.1 The product
+For every new inverse token and every new basket, following LiquidV.
 
-**Classic 2x** on a basket. The pricing is unchanged from v0.5:
-- **Ticket price** = 1 + B × (x − 1), where x = the basket's share value now ÷ at the series start. It starts at $1.
-- **The stop:** $0.25 on 2 updates in a row (basket −37.5% at 2x). The series ends, and holders keep what's left.
-- **The max:** $2 for stock baskets (basket +50% at 2x), on 2 updates. The series ends and pays out.
-  - v0.5 used $3, but a stock basket can take years to double.
-  - A lower max ends the series sooner, so holders roll into a fresh 2x.
-- **One common zero per series;** new series open as old ones end.
+- **Open.** Anyone creates it. It starts in Seeding and holds nothing.
+- **Commit.** Anyone commits, in one go or many. Commitments only go in until seed or expiry.
+- **Target.** Enough to place every first order above Hyperliquid’s $10 minimum: for a basket, $10 ÷ its smallest weight, at least $100; for an inverse token, $100. Variations of a basket double the target each time.
+- **Seed.** When the target is met, it buys what it needs in one batch and issues tokens in proportion to each commitment. Everyone enters at the same price.
+- **Seed alone.** A creator can commit the whole target at once; the page shows they hold most of the supply.
+- **Expiry.** Proposed 7 days (LiquidV states no deadline). After that anyone can trigger refunds, paid in full.
+- **Seed fee.** 1% of each commitment, taken only when the seed fills. For a basket, half goes to its creator and half to the treasury; for an inverse token, all goes to the treasury. No zap fee on top. LiquidV charges 1% on every buy before seed and splits it between its early-backer pot, itself and the trader.
+- **No early-backer reward in v1.** LiquidV pays one from a slice of that 1%. Calathus can add it later the same way, from the seed fee.
 
-### 5.2 Where the money sits
+A basket can only add an inverse token that has already seeded.
 
-| | Holds | Whose |
-|---|---|---|
-| **Alice's base** | The basket shares her own money bought | **Hers.** Held for her and never lent out. It's her real exposure and her margin |
-| **Hearth's hedge** | (B − 1) shares per ticket at the series start, so 1 share per ticket at 2x | Hearth's. It's both the hedge and the collateral |
-| **Cash** | None needed (§5.3) | – |
+## 6. Accounts: one per inverse token
 
-### 5.3 Why Hearth needs only $1 per $1, all in shares
+**Spot stock tokens need no Hyperliquid account.** A basket’s stock tokens sit in the basket’s own contract as ordinary tokens.
 
-At 2x, the market holds 2 shares per ticket: 1 of Alice's and 1 of Hearth's. Alice is owed 1 + 2(x − 1) = 2x − 1 per ticket. Whatever x does:
+This is the design, not a fallback: each inverse token’s contract lives on HyperEVM and owns its own Hyperliquid account.
 
-> 2 shares × x − (2x − 1) = **$1 per ticket, always Hearth's**
+- **Why HyperEVM.** A HyperEVM contract that calls CoreWriter acts as its own Hyperliquid user: the contract’s address is the account. It holds its own USDC, places its own perp orders and moves USDC between its spot and perp balances. Orders land a few seconds after the call (Chainstack’s CoreWriter docs).
+- **Why not Elysium.** Kinetiq’s planned ElysiumCoreWriter only turns a contract’s request into an order that a keeper signs on a user’s own account, using money already in that account. No contract owns an account there. It isn’t live yet either (Chainstack, 27 Nov 2026).
+- **Reading it.** On HyperEVM the token reads its own position, balances and prices through HyperEVM’s read precompiles, which are live. Baskets on Elysium would read it through Kinetiq’s market-data precompile, which is planned to read balances and positions but isn’t live (open question 1).
+- **No trading key.** Orders come from the token contract itself, so there is no key to leak. The keeper can only call what the contract allows.
 
-Everything is **paid in basket shares**, so the market never has to sell anything to pay someone. It just moves shares. A seller who wants USDT zaps out (§3.3).
+Why one account per token, not one shared:
 
-**Alice $1,000 at 2x on AI Kings, share price $10.** Alice has 100 shares and Bob (Hearth) has 100 shares.
+|  | One account per token | One shared account |
+| --- | --- | --- |
+| A bad move or bug on one stock | Can only hurt that token | Can eat the others’ margin under cross margin. Isolated margin limits a liquidation, but which USDC belongs to which token becomes our own bookkeeping |
+| Cost to open | About $1 activation each (Hyperliquid’s fee for a new account) | One account |
+| Trading fee tier | Each starts at the base tier | One tier for all, slightly cheaper at volume |
+| Cash on hand | Each token keeps its own | One shared pot |
+| Limit | None: each is its own contract | None |
 
-| AI Kings moves | Share price | Alice's ticket | Alice gets | Bob keeps | Bob's value |
-|---|---|---|---|---|---|
-| +10% | $11.00 | $1,200 | 109.09 shares | 90.91 shares | **$1,000** |
-| −10% | $9.00 | $800 | 88.89 shares | 111.11 shares | **$1,000** |
-| +50% (the max) | $15.00 | $2,000 | 133.33 shares | 66.67 shares | **$1,000** |
-| −37.5% (the stop) | $6.25 | $250 | 40 shares | 160 shares | **$1,000** |
-| **−60% in one jump** | $4.00 | $0 | 0 shares | 200 shares | **$800 (−$200)** |
+At our size the costs of separate accounts are small, and they’re the only way to keep the golden rule: one token’s trouble never reaches another’s money.
 
-v0.5 asked Hearth for $2 per $1: the hedge plus as much again in cash, so LiquidV's limited spare cash couldn't delay payouts. With our own baskets, shares move instantly, so the cash isn't needed. **The same fees and carry earn Hearth twice the return.**
+## 7. Deposits and routing
 
-### 5.4 What Hearth earns
+Users don’t need USDC. Money comes in through **Relay** by default, from any asset on any chain Relay supports.
 
-| Source | Rate (illustrative) | Example: Bob's $1,000 backing Alice's $1,000 |
-|---|---|---|
-| **Carry:** Alice pays on the boosted part, every second, in shares | T-bill + 2% ≈ **6% a year** | ≈ $60 a year |
-| **Fees:** 60% of the 0.30% buy and sell fee | Per trade | ≈ $3.60 per round trip |
-| **Basket gains** | 0: Hearth is market-neutral | – |
+- **Inverse tokens:** the money arrives as USDC on HyperEVM, at the token’s contract, which moves it to its own Hyperliquid account in seconds.
+- **Baskets:** Relay brings the money; the zap router buys the tokens.
+- **Relay and Elysium:** Relay announced on X that it is live on Elysium and settles into HYPE, USDC or other Elysium assets, and it has an Elysium bridge page. Its chain list, as far as I could read it, shows HyperEVM and Hyperliquid; I couldn’t see the Elysium entry, and neither page gives a transfer time.
+- **Relay’s fees (its docs, 16 Dec):** 0% to bridge the same token, 0.01% for a stablecoin swap, 0.06% for a major token, 0.15% for a minor one, plus $0.02 and gas, plus DEX costs when it swaps.
+- **Kinetiq’s own bridge:** HyperEVM is the only source chain. HYPE moves 1:1 both ways; other HyperEVM tokens, such as an inverse token, are locked on HyperEVM and a 1:1 copy is minted on Elysium. Into Elysium is quick. Back to HyperEVM waits out a challenge period that Kinetiq hasn’t published for mainnet: 10 seconds on testnet, and one guide says about 5.5 days, which Kinetiq hasn’t confirmed. No fee is published (Titan Locker guide, 9 Nov 2026).
+- **Hyperliquid:** $1 on a new account’s first deposit. HyperEVM to Hyperliquid and back takes seconds.
+- Refunds after a failed seed are paid in the settled asset, not the one the user started with.
 
-Hearth is a **lender of exposure**. It doesn't care which way the basket goes. It loses only on a jump past the stop (§5.6).
+The deposit asset stays an open choice; Relay is the default route.
 
-### 5.5 Rules carried over from v0.5 (unchanged)
+## 8. Pricing
 
-- **Fills:**
-  - Fill at the next update: orders queue and settle at a later price, never one already seen.
-  - Orders expire after `maxOrderAge`; cancelling is only allowed after that.
-- **Hearth and its withdrawals:**
-  - Hearth withdrawals come from **free shares only** (those not backing a live ticket). The rest waits in the queue.
-  - Hearth's hedge is fixed per ticket at mint: (B − 1) shares at the series start.
-- **The stop and the max:**
-  - The stop and the max each need 2 updates in a row.
-  - At the max, Hearth pays exactly the max boost.
-- **Limits on new tickets:**
-  - Mint limit: no new tickets once the live boost is above 4x (after a fall).
-  - Gap guard: no new tickets when the distance to the stop is smaller than the basket's biggest recent move.
-- **Fees:**
-  - Fees only on the holder's own part near the stop, and a fee can never be bigger than what a seller is owed.
-- **Pull payments:** `claimable` / `claim()`.
-- **Sells are paused only by stale prices.** Every other guardrail pauses buys.
+- **Stock token:** spot mid from the precompile, checked against its perp’s oracle where one exists, refused if stale or the spread is over 1%.
+- **Inverse token:** its NAV (§3.2).
+- **Basket:** the sum of each holding’s units times its price.
+- Moving from the current keeper-pushed prices to the precompile stays one `setReader` call.
 
-### 5.6 New rules for stocks (from the stocks section v0.1, adapted)
+## 9. The keeper
 
-| Rule | Why |
-|---|---|
-| **Weekend and holiday orders fill at Monday's first price** (buys and sells) | The real market is shut. A Sunday seller who knows bad news would otherwise exit at Friday's price at Hearth's cost |
-| **Stop and max paused while the market is shut** | A thin 24/7 token price shouldn't end a series the real market will reprice on Monday |
-| **The stop confirms by time while the market is open,** and never carries a half-confirmed stop into a close | Otherwise the holder carries the whole night's gap |
-| **No new tickets in the hour before earnings** of any stock over 10% of the basket | Earnings gaps are the main one-jump risk for stocks |
-| **Which baskets can be leveraged:** ≥ 5 stocks, none over 25%, no crypto slice, ≥ $50,000 in the basket, ≥ 4 weeks old | Diversified baskets gap less. The crypto slice moves at weekends while the stop is paused |
-| **2x only at launch** | Higher boosts come after real data |
-| **Any single stock moving > 30% in one update pauses the basket** until a second price agrees | Splits and bad prints |
-
-### 5.7 The jump problem (still open)
-
-A one-update fall past −50% at 2x costs Hearth (the −60% row in §5.3). For stocks, the risky moment is the **Monday open after bad weekend news** or an **earnings gap**. Diversified baskets make a −50% gap very rare. The fixes being discussed are in `docs/OPEN-PROBLEMS.md` §1 (on the main branch):
-- a gap reserve funded by a slice of fees;
-- an exit notice for Hearth;
-- listing rules;
-- **Steady 2x** (§6).
-
-### 5.8 Fees for the leverage layer
-
-| | Fee |
-|---|---|
-| Buy and sell | 0.30%: 60% to Hearth, 40% to the protocol |
-| Carry | ≈ T-bill + 2% a year on the boosted part, to Hearth |
-| Hedge cost | ≈ 0: Hearth deposits shares in kind |
-| Zap (if paying in or out in USDT) | As §3.4 |
-
----
-
-## 6. Roadmap: Steady 2x (rebalanced leverage)
-
-Classic 2x lets leverage drift (1.5x at the max, 4.2x near the stop). **Steady 2x** sells shares on the way down to stay near 2x, and buys them back on the way up with that cash, **never with new Hearth money**.
-
-- **Band:** rebalance when leverage leaves 1.6x–2.5x.
-- **Down, above 2.5x:** sell some shares to cash, held in the box.
-- **Up, below 1.6x:** buy shares back, but only with that spare cash. When there's none left, it drifts like Classic.
-- **Hearth never adds money.** Bob stays at $1,000 throughout.
-
-Alice puts in $1,000, and the basket moves 10% a step (the trade-offs were worked through in the design discussion):
-
-| | Classic 2x | Steady 2x (both ways) |
-|---|---|---|
-| After 4 falls (basket 0.66) | $312, at 4.2x | $384, at 2x |
-| **Path A:** a 5th fall (0.59) | **Stopped at $181** | $307, still alive |
-| **Path B:** instead, 4 rises back to 1.00 | **$1,000** | $819 |
-| A jump that hurts Hearth | > 20% near the stop | > 40% |
-
-Steady protects in crashes and costs Alice on dip-and-recover. Offer both, and let buyers choose. Hearth is hedged either way. **This waits for an on-chain price and swap-depth data.**
+One rebalance keeper does both layers: the token-level short adjustments and the basket-level `rebalance()` calls. Contracts set every limit (band, size per trade, price checks), so the keeper can only act inside them, and anyone can call a rebalance that the contract says is due. A future agent for the economic side would sit above this keeper and tune its settings within on-chain limits. It isn’t specced here.
 
----
+## 10. Revenue
 
-## 7. Roadmap: Ember (the bold pool)
+Every fee Calathus charges, adapted from LiquidV’s fee table (read 16 Dec 2026). Calathus has no trader, so the share LiquidV pays its trader goes to the basket’s creator or to the treasury. Fees are taken in USDC, never in a Calathus token.
 
-**Off at launch.** Ember takes the other side of holders' boost without a hedge. On stock baskets it loses on average, because stocks rise: −11.5¢ per $1 ticket a year on the S&P at 2x, −33¢ on AI-heavy baskets (stocks section v0.1 §7). It only turns on once these guardrails are built and a capped pilot shows it's fair.
+| Fee | Rate | Who pays | Who gets it | When |
+| --- | --- | --- | --- | --- |
+| Seed fee | 1% of each commitment | Everyone who commits before seed | Basket: half its creator, half the treasury. Inverse token: the treasury | At seed. Nothing if the seed fails |
+| Zap fee | 0.20% | Anyone zapping into or out of a basket after seed | Treasury | Each zap, in and out |
+| Creator fee | 0% to 1%, set by the creator | The same zappers | The basket’s creator | Each zap, in and out |
+| Exit fee | 0.1% | Anyone selling an inverse token | Treasury | Each sale |
+| Low-cash fee | 0% to 1%, rising as cash on hand runs low | Sellers paid at once while cash on hand is low | Stays in the token for the holders who remain, up to 0.5% of the sale; the rest to the treasury | Sales paid at once |
+| Performance fee | 10% of new gains above the basket’s previous high, on Rebalancer baskets only | A Rebalancer basket, so every holder, through new shares. Rider baskets pay none | Half its creator, half the treasury, released over 30 days | Checked daily at 21:00 UTC |
 
-**Guardrails already designed (from v0.5 and the open problems):**
+- **Free:** minting an inverse token, minting and redeeming a basket in kind (so anyone can keep its price close to its value), and a queued sale beyond its 0.1%.
+- **No yearly fee.** LiquidV charges none; Bounce charges 2% a year.
+- **Paid away, not revenue:** Relay, Hyperliquid’s trading fees (perp 0.045%, spot 0.07%), slippage, $1 activation per account, gas, and the 0.05% tip to whoever calls a basket rebalance that is due.
 
-| Guardrail | Rule |
-|---|---|
-| Coverage per pool | Ember locks its share of the max boost per ticket, in cash, before a ticket can mint |
-| Fixed split at mint | Each ticket's Hearth/Ember split is set when minted |
-| Free-capital withdrawals | Only cash not backing a live ticket can leave. The rest queues |
-| Fill at the next update | No buying or LPing on a price already seen |
-| Per-basket Ember cap | Ember backs at most a set share of each basket's tickets (e.g. 30%); Hearth takes the rest |
-| Short-hold fee | A higher sell fee within minutes of buying (e.g. +0.5% within 10 minutes), to Ember. Stops pure flipping |
-| Funding-like carry | Rises when Ember is mostly locked or losing (e.g. 4% a year base, 8% at 80% locked) |
-| Gap protection | A gap holdback on LP exits, an exit notice, or a gap reserve (open problems §1) |
-| Capacity cap | Ember's total size per basket is capped, so it's a side bet, not the main counterparty |
+The performance fee is charged on Rebalancer baskets only (decided 16 Dec). LiquidV charges it because a trader earned the gain. A Rebalancer basket is managed: its weights are traded back on a schedule, so a share of new gains pays for that. A Rider basket has no trader and is never traded back, so its gain is just the stocks rising, and it pays no performance fee.
 
-**Turn-on criteria (proposed):**
-- a pilot of Hearth-only leverage with no unpaid holder;
-- flipper data from real buyers;
-- the jump fix chosen.
+In the simulation, $10,500 went in and the fees over 26 days came to $44.50 for the treasury and $40.18 for creators (§12.7).
 
----
+## 11. Open before building
 
-## 8. Contracts
+Everything still open on the core. The first four need an answer from Kinetiq, Relay or a test on chain; the rest are our own decisions. Settled since the last version: an inverse token’s account is owned by its HyperEVM contract (§6), fees are in §10, and selling when cash is short follows LiquidV (§3.3).
 
-| Contract | Layer | Based on |
-|---|---|---|
-| `BasketFactory` | 1 | New: allowlist, rules (§3.1), the near-clone check, deploys `BasketVault` clones |
-| `BasketVault` | 1 | New: an ERC-20 share; Rider/Rebalancer; in-kind mint and redeem; paused-token handling |
-| `ZapRouter` | 1 | New: USDT in/out through allowlisted routers; mints on what was actually bought; protocol and creator fees |
-| `PriceAdapter` | 1–3 | New: one interface over the on-chain price (staleness, deviation vs a second source, pause). Same shape as `IPriceFeed` in `contracts/interfaces` |
-| `FundingLeague` | 2 | `LeagueEscrow.sol` from the ETF repo (conservation, void, keeper trust model) + a funding index per basket + next-round activation |
-| `league.ts` engine | 2 | The ETF repo engine as is, with the pot = funding |
-| `BoostMarket` | 3 | `AsphodelLiquidVMarket.sol` on main, with the LiquidV vault swapped for `BasketVault` shares, Ember removed, no cash lock, settlement in shares, and the stock hours from `MarketCalendar.sol` |
+1. **Reading the token from Elysium.** Kinetiq’s planned market-data precompile reads balances and positions, but it isn’t live, and nothing published says whether it can read any account or only one registered with an app. Can a basket on Elysium read a HyperEVM token’s account? If not, baskets that hold inverse tokens live on HyperEVM too.
+2. **Builder-dex margin.** Does HyperEVM’s own read precompile return positions and margin on xyz, io and para? The CoreWriter docs I read don’t cover these dexes.
+3. **Funding.** Can the precompile read funding owed? NAV needs it (§3.2).
+4. **Getting back from Elysium.** Kinetiq hasn’t published how long its bridge takes from Elysium back to HyperEVM on mainnet. If it’s days, someone holding an inverse token on Elysium waits days to cash it out, or sells it on Elysium. And does Relay’s Elysium route carry USDC, and how fast? One small test transfer each way answers both.
+5. **Which price values a basket at night.** Spot stock tokens trade around the clock, but thinly (about $3,900 a day on EQNVDA on 16 Dec), and their issuers only create and redeem them in US hours. So outside those hours a spot token’s price can wander from the real stock while the perp stays close to it. Should a basket’s spot legs be valued from the spot book or the perp at night, and should zaps pause then?
+6. **Zap fee level.** A zap in and out still costs about 1% before any price move, the biggest cost for every buyer who zaps. Is that the level we want? (The performance fee is settled: Rebalancer baskets only, §10.)
+7. **A backup keeper.** The band handles big moves because prices pass through every level: Tesla’s 18% hour meant three rebalances, never above 1.12x. The real risk is the keeper being down. Then a 20% rise reaches the 1.5x breaker. Who runs a second keeper, and is the caller tip enough for others to step in?
+8. **Spot depth.** Slippage on spot stock tokens was assumed at 0.10% for $1,000 orders. On 16 Dec the EQNVDA book was 0.23% wide with about $13,700 of bids within 0.5% of the price, so $1,000 orders fit, but bigger zaps and rebalances would cost more.
+9. **SpaceX.** Listed stock or pre-IPO? Today §2.2 bans it; the simulation ran it anyway.
+10. **The deposit asset,** with Relay as the route.
 
-**Parked, not deleted:** the LiquidV build (`contracts/liquidv/`) and the Hyperliquid stocks build (`AsphodelMarket.sol`, `hypercore/`) on main.
+## 12. Simulation: launch with 10 buyers
 
-**Invariants to fuzz** (as before):
-- Basket: shares × holdings always add up, and a redemption never pays more than the basket's share.
-- League: conservation, and stakes always returned.
-- Boost: Alice's base + Hearth's shares ≥ what's owed between the stop and the max; Hearth's free shares never include shares backing a ticket.
+A script runs this spec minute by minute for 26 days, from a Monday launch to a Friday close four weeks later. The script (sim.py) and its full output are kept outside this repo. Ten buyers each bring $1,000 and the team brings $500. This is the third run: it charges every fee in §10, with the performance fee on Rebalancer baskets only, sells inverse tokens the LiquidV way (§3.3), and checks every minute that every dollar adds up (12.6). The prices are the same random draws as the second run.
 
----
+### 12.1 What is assumed
 
-## 9. Must check before building (open questions)
+- **Stocks:** NVIDIA, SpaceX, Microsoft, Alphabet and Tesla, each with an inverse token. SpaceX is pre-IPO and banned by §2.2 today; it runs here anyway as asked.
+- **Starting prices:** NVIDIA $123.77, the xyz perp’s mark on 16 Dec. The rest are assumed round numbers: SpaceX $250, Microsoft $480, Alphabet $300, Tesla $420.
+- **Moves:** random daily moves sized like each stock (assumed: NVIDIA 2.8% a day, SpaceX 4%, Microsoft 1.4%, Alphabet 1.8%, Tesla 3.5%), mostly in US market hours. Three planned shocks, each spread over one hour as real trading would: SpaceX −8% on a Saturday, NVIDIA −15% after the close on earnings, Tesla +18% in a trading hour.
+- **Spot tokens trade around the clock,** close to the perp in US hours and looser outside them (EQNVDA traded after the US close and on Sunday, checked 16 Dec).
+- **The band is checked every minute.** On chain it is every block, which is finer still.
+- **Funding:** NVIDIA 0.0021% an hour, read live on 16 Dec; the others Hyperliquid’s 0.00125% baseline. Positive the whole time, so shorts earn it (assumed).
+- **Fees:** all of §10, with the performance fee on the two Rebalancer baskets only and a 0.25% creator fee on every basket (assumed). Costs paid away: Relay 0.01% + $0.12 each way, perp trades 0.045%, spot buys 0.07% plus 0.10% slippage (assumed).
+- **Selling inverse tokens:** 10% kept as cash on hand; a sale bigger than that queues and is paid 5 minutes later (assumed; LiquidV says the money moves in seconds).
 
-1. **An on-chain price:** ✅ answered for Robinhood (35 tokens) and Base (13 tokens): Chainlink tokenized-equity feeds, total return, 24/5. `ChainlinkPriceAdapter` reads them and is tested on both chains' real feeds. **Still open for Elysium:** a price from Hyperliquid's precompile that isn't just the spot order book.
-2. **bStock dividends:** ✅ mostly answered (§3.5): through `uiMultiplier`, with raw balances fixed. Still to confirm with the issuer: that the multiplier is the *reinvested* dividend, and how splits are scheduled.
-3. **Issuer controls:** ✅ answered for bStocks by reading the deployed contracts and testing on a fork.
-   - **Upgradeable:** bStocks are beacon proxies, so the issuer can change their code.
-   - **Pausing:** a `PauseManager` can pause one token or all of them.
-   - **Blocking:** a `Compliance` contract keeps a sanctions list and a per-token blocklist, and it **can block the basket contract itself**.
-   - **What our vault does** (tested on real bStocks):
-     - A paused token, or a token whose holder is blocked, is set aside at redemption and claimed later.
-     - If the vault itself is blocked, only that one stock is frozen inside; the others still redeem.
-     - Mints wait until the token can move again.
-   - **Ondo:** not checked yet.
-4. **Swap depth at size:** price impact for $1k–$100k zaps and rebalances (measured so far only at $5–10).
-5. **Who may hold them:** stock tokens are restricted for some users (e.g. US persons). Does that pass through to basket shares?
-6. **Legal:**
-   - The League is a contest with a house take, so present it as a skill contest and get advice before real launch.
-   - Leveraged exposure to stocks may be regulated as a derivative in some regions.
-7. **League numbers:** funding rate (0.02% a day?), minimum stake, creator share and season prizes.
-8. **Steady 2x band** (1.6x–2.5x?) and whether to offer it at launch.
+### 12.2 Launch day (Monday)
 
----
+- 15:00 The team seeds iNVDA, iSPCX, iMSFT, iGOOGL and iTSLA with $100 each, alone. Each pays a $1 seed fee to the treasury and Hyperliquid’s $1 activation.
+- 16:00 b1 creates AI Core (Rider: 40% NVIDIA, 30% Microsoft, 30% Alphabet) and seeds it alone with $999.78 after Relay. The $10 seed fee goes half to b1 as creator, half to the treasury. b3 opens Space & Cars (Rider: 50% SpaceX, 50% Tesla) with $50; it sits at $50 of $100.
+- 17:00 b2 zaps into AI Core at NAV. b5 opens Hedged NVIDIA (Rebalancer: 50% NVIDIA, 50% iNVDA) with $150 of a $200 target.
+- 18:00 b4’s $1,000 fills Space & Cars; b3 and b4 get shares pro rata at $1.00. b6’s $1,000 fills Hedged NVIDIA the same way. b7 creates and seeds Big Tech vs Tesla (Rebalancer: 35% Microsoft, 35% Alphabet, 30% iTSLA).
+- 19:00 b3 and b5 add the rest of their $1,000 at NAV. b8 seeds Bear basket (Rider: 40% iNVDA, 30% iTSLA, 30% iSPCX).
+- 20:00 b9 mints iNVDA directly at $0.9958, with no mint fee.
 
-## 10. Build plan
+### 12.3 The weeks after
 
-| Step | What | Done when |
-|---|---|---|
-| 1 | `BasketFactory` + `BasketVault` (Rider) + in-kind mint/redeem + `ChainlinkPriceAdapter` | ✅ Fuzz-tested; real baskets on Robinhood (fork), Base (mainnet probe) and BNB Chain (fork) |
-| 2 | `ZapRouter` | A real $10 zap in and out on mainnet with a creator fee |
-| 3 | `FundingLeague` + engine (keeper settlement) | A live round with ≥ 4 baskets settles, verifies and pays |
-| 4 | Price check (§9.1), then Rebalancer | Rebalance on a fork within the 0.5% check |
-| 5 | `BoostMarket` (Hearth only, Classic 2x) | All v0.5 invariants + share settlement; a capped pilot |
-| 6 | Steady 2x, then Ember | Turn-on criteria in §6 and §7 |
-| 7 | Dividend dollar (§11) | A fork test where the hedge opens on a fill callback, `backing()` reads both legs, and an epoch nets deposits against redemptions |
-| 8 | Inverse and leveraged basket tokens (§12) | Daily rebalance on a fork; decay shown in the app before anyone buys |
+- **Day 5, Saturday:** SpaceX falls 8% over an hour. 42 minutes in, iSPCX reaches 0.898x and rebalances once.
+- **Day 8:** Hedged NVIDIA has drifted to 45/55 and trades back to 50/50, its first basket rebalance. Its iNVDA sale is paid from cash on hand with a small low-cash fee.
+- **Day 9, Wednesday after the close:** NVIDIA falls 15% over an hour on earnings. iNVDA rebalances at 22:20 and 22:40, each time at about 0.90x. Hedged NVIDIA trades back to 50/50 when US hours open on Thursday.
+- **Day 14, Monday:** b10 zaps $1,000 into AI Core late, at $0.9574 a share. Their money buys the basket’s current mix, so nothing moves between them and the earlier holders.
+- **Day 16:** Tesla rises 18% over an hour. iTSLA rebalances three times on the way up (16:20, 16:36, 16:56), each time at about 1.11x.
+- **Day 22:** b9 sells all their iNVDA, worth $1,037.89. That’s bigger than cash on hand, so it queues and is paid $1,038.46 five minutes later, when that part of the short is closed. b6 zaps out of Hedged NVIDIA; its iNVDA part queues the same way and is paid $476.14.
 
-The UI comes from the user and wires onto steps 1–3 first.
+### 12.4 The inverse tokens
 
----
+|  | Stock move | Inverse token | Band rebalances | Highest leverage |
+| --- | --- | --- | --- | --- |
+| NVIDIA | −4.7% | iNVDA +3.2% | 6 | 1.111x |
+| SpaceX | +36.2% | iSPCX −29.0% | 11 | 1.117x |
+| Microsoft | −10.5% | iMSFT +12.2% | 0 | 1.098x |
+| Alphabet | +6.8% | iGOOGL −6.5% | 0 | 1.082x |
+| Tesla | +11.7% | iTSLA −11.8% | 5 | 1.113x |
 
-## 11. The dividend dollar (a basis vault on stock baskets)
+- Each also did 26 daily resets. Hyperliquid trading fees came to $0.07 to $3.44 per token over the whole run.
+- **Tracking:** against the perp, the biggest gap was 0.08% (iNVDA), under the 0.25% warning. Against the spot token, the biggest was 0.94% (iTSLA), under the 1.5% warning.
+- **Compounding:** the inverse tokens track −1x of each day, not of the whole month. In a steady trend that helps (iMSFT +12.2% while Microsoft fell 10.5%); in a choppy month it costs a little.
+- **Funding:** iNVDA earned $29.85 of funding, because longs paid shorts the whole time. That can flip.
 
-**Status:** design, 16 Dec 2026. Nothing built. Written for the Elysium precompiles hackathon.
+### 12.5 Where each buyer ended
 
-### 11.1 The product
+| Buyer | What they did | End value | Change |
+| --- | --- | --- | --- |
+| b1 | Created AI Core, seeded it alone | $966.27 | −3.4% |
+| b2 | AI Core, an hour after seed | $972.18 | −2.8% |
+| b3 | Space & Cars, $50 at seed and the rest after | $1,204.09 | +20.4% |
+| b4 | Space & Cars, filled the seed | $1,201.27 | +20.1% |
+| b5 | Hedged NVIDIA, $150 at seed and the rest after | $1,002.49 | +0.2% |
+| b6 | Hedged NVIDIA, filled the seed, cashed out on day 22 | $990.84 | −0.9% |
+| b7 | Created Big Tech vs Tesla, seeded it alone | $947.61 | −5.2% |
+| b8 | Created Bear basket | $890.89 | −10.9% |
+| b9 | iNVDA on its own, sold on day 22 | $1,038.24 | +3.8% |
+| b10 | AI Core, late on day 14 | $1,013.22 | +1.3% |
 
-A vault holds a basket of **dividend-paying stocks** and shorts the **same units** of each stock's perp on Hyperliquid. Price moves cancel. What's left is two kinds of income:
-- **dividends** paid on the stocks the basket holds;
-- **funding**, which leveraged longs pay to shorts while it's positive.
+Values are at the Friday close, after Relay in, and after Relay and fees out for b6 and b9. Creators’ performance-fee shares are included; their cash fees are not: b1 $10.00, b3 $7.62, b5 $10.36, b7 $5.00, b8 $5.00. The three Rider baskets (AI Core, Space & Cars, Bear basket) paid no performance fee, so their holders kept all of their gains. The prices are random, so these numbers show how the parts behave, not what anyone would earn.
 
-Holders get a vault share whose dollar value grows with that income (like Ported's basis vaults), not a $1 token. A $1 token with a staked version (like Ethena's USDe and sUSDe) can come later; it adds a peg to defend.
+### 12.6 The dollar check
 
-**The first basket: Dividend Four.** Microsoft, Apple, Meta and Alphabet at 25% each. All four have a solid token on Elysium (EQMSFT, EQAAPL, EQMETA, EQGOOG) and a perp on Hyperliquid. Other candidates with both: Micron, NVIDIA and SK hynix. SPY and QQQ have no exact perp, only index perps (S&P 500, XYZ100), so they stay out at first.
+Every minute the script adds up all the money two ways and stops if either is off by more than a millionth of a dollar.
 
-**Dividends are small on these four; most of the income is funding.** Perps pay no dividends, and the effect of dividends shows up in funding instead.
+- **Where the money is:** wallets, each inverse token’s account, the spot tokens in baskets, seeds not yet filled, the treasury, creators, and everything paid away (Relay, Hyperliquid fees, slippage, activation, tips). This must equal the $10,500 put in plus what the market added: −$99.04 on the shorts, +$39.14 of funding and +$353.79 on spot prices.
+- **Who owns it:** each person’s tokens and shares at their value, plus the same treasury, creator and paid-away amounts. Inverse tokens held inside a basket are counted only once, through the basket’s shares. If they were counted directly as well, the money would be counted twice.
+- **Tokens:** every inverse token and basket share must belong to someone, and the holdings must add up to the supply.
 
-### 11.2 A worked example (2x short, as in Ported's default)
+Result: it passed all 37,441 checks; the largest gap was a rounding error under a billionth of a dollar. I also planted two mistakes on purpose (counting basket-held inverse tokens twice, and losing the 0.1% exit fee), and the check stopped on each one. The second run had nowhere for fees to go (the zap fee simply vanished from the books), and a queued seller’s closing trade fee was paid by the holders who stayed; both are fixed.
 
-At 2x, margin is half the short, so 2/3 of a deposit earns. Ada puts in $1,000:
+### 12.7 Revenue in the run
 
-| | Basket shares (Elysium) | Short (Hyperliquid) | Margin | Ada's value |
-|---|---|---|---|---|
-| Start | $667 | short $667 | $333 | $1,000 |
-| Stocks +10% | $733 | −$67 | $266 | $1,000 |
-| Stocks −10% | $600 | +$67 | $400 | $1,000 |
+| Fee | Treasury | Creators |
+| --- | --- | --- |
+| Seed fee | $30.99 | $25.99 |
+| Zap fee | $9.59 | — |
+| Creator fee | — | $11.99 |
+| Performance fee (Rebalancers only) | $2.20 | $2.20 |
+| Exit fee | $1.72 | — |
+| Total | $44.50 | $40.18 |
 
-Plus dividends on the $667 of stocks and funding on the $667 short. Ported gives about +43% as the rise a 2x short can take before liquidation risk on crypto; stock perps need their own number from their maximum leverage.
+The low-cash fee kept $0.73 inside iNVDA for its remaining holders. Paid away: $12.70 of spot trading costs and slippage, $4.78 of Hyperliquid perp fees, $5.00 of activation, $3.00 to Relay and $0.15 of rebalance tips.
 
-### 11.3 How the two existing basis vaults keep costs down, and what we take
+### 12.8 What it shows
 
-| Practice | Who does it | Calathus version |
-|---|---|---|
-| **Only market makers mint and redeem directly;** everyone else trades the token on a pool. The protocol never pays slippage, and execution cost is in the mint and redeem price | Ethena (whitelisted, KYC'd parties) | Mint **in kind**: depositors bring basket shares, which the basket layer already mints and redeems at 0% (§3.3). The vault only opens the short. Anyone can mint in kind, so no whitelist is needed |
-| **Spread from book depth,** baked into the quote | Ported pTokens | The short's cost on each perp's book is charged to the depositor in the entry price |
-| **Epochs:** deposits and redemptions queue and settle together at one price; deposits pay redemptions directly, so only the net is traded | Ported basis vaults (an epoch lasts up to 7 days; anyone can settle after that) | Same. One epoch a day, settled during US market hours |
-| **Entry and exit fees stay in the vault,** so leavers pay their own trading costs | Ported (cap 2%, default 0%; instant exit 0.30%) | Same, with the fee set to the epoch's real trading cost |
-| **Value as a range:** deposits priced at the high end, redemptions at the low end | Ported (`navRange`) | Same: deposits use the higher of spot and perp oracle prices, redemptions the lower |
-| **Instant exit** from free cash, at a higher fee, within a cap per epoch | Ported (0.30%, cap 2% of value per epoch) | Same, paid in basket shares plus margin cash, so nothing has to trade |
-| **Bounded operator:** orders within 3% of the reference price, legs within 20% of each other, margin floor of 30% of the short, hourly order limits, cooldowns; if the operator stops, anyone can settle | Ported | Same bounds, written into the vault contract |
-| **Reserve fund** for negative weeks; yield paid out in small drips so nobody can time a payout | Ethena (weekly, paid the following week in smaller payments) | A slice of income (proposed 10%) builds a reserve (proposed target: 2% of the vault) |
-| **Step out** to cash when funding stays low | Ported; Ethena moves backing into stablecoins | Last resort only (§11.4): selling thin stock tokens costs more than selling crypto |
+- The core works end to end with fees: seeding, minting at NAV, band rebalances, daily resets, basket rebalances, selling from cash on hand, the queue and late buyers all behaved as the spec says, and no dollar went missing or was counted twice.
+- The band handles big moves. Because prices pass through every level on the way, an 18% rise just means three rebalances an hour. Leverage never went above 1.12x.
+- The hedge does its job. Hedged NVIDIA ended within 1% of where it started through a 15% NVIDIA earnings drop.
+- **The seed fee brings most of the revenue:** $30.99 of the treasury’s $44.50. With the performance fee on Rebalancers only, Space & Cars kept its gains, and b4 ended at +20.1% instead of +17.6%.
+- A zap in and out still costs buyers about 1% before any price move, far more than rebalancing.
 
-### 11.4 Watching funding and reacting
+## Sources
 
-**Before a stock goes in.** Each stock's perp funding history is checked before it's listed for the dollar. Proposed rule: over the last 30 days, average funding is positive, at least 60% of hours paid shorts, and no stretch of negative funding lasted longer than 7 days. The check is written into `markets/elysium.json` with its date; the vault also records funding at each epoch, so an on-chain history builds up.
-
-**While it runs, in this order:**
-1. **Slow mints:** if funding on the basket averages below a floor for 3 days, the mint cap per epoch drops and the entry fee rises.
-2. **Tilt away from stocks whose perps pay longs:** the dollar holds its **own Rebalancer basket**, so changing its weights touches no other holder. Its target weights can move within bounds (proposed: ±10 points per stock, at most once a day, in market hours) toward stocks whose shorts earn. This needs the Rebalancer (§3.2), which waits on a trusted on-chain price; on Elysium the precompile is that price.
-3. **Reserve:** negative weeks are paid from the reserve, and holders' value doesn't drop until it's empty.
-4. **Step out:** unwind both legs of the worst stock to dollars, only if the first three can't hold.
-
-### 11.5 Where the positions live
-
-- **Ported's way, which works today:** each position is held by a contract-owned Hyperliquid account on HyperEVM (a CoreAccount), because HyperEVM's CoreWriter trades from the calling contract's own account. Ported's basis vaults keep the spot coin, the short and the margin all in that one account.
-- **Elysium's CoreWriter is different:** Chainstack's write-up says its orders run on the **user's own** Hyperliquid account, through a trade-only agent. That doesn't fit a pooled vault.
-- **So the plan:**
-  - basket shares stay on Elysium, in the vault;
-  - the shorts and margin sit in a Calathus CoreAccount on HyperEVM, one per stock so a loss on one can't reach another's margin;
-  - the Elysium vault reads that account's positions and margin through the precompile every block, for `backing()`.
-- **The fallback** if the precompile can't read another account: put the whole vault on HyperEVM, holding the stock tokens on HyperCore spot (as Ported does for single stocks). It works, but then it isn't a Calathus basket token on Elysium.
-- **Margin moves slowly one way:** USDC reaches Hyperliquid quickly, but coming back from Elysium waits out the ~24-hour challenge period. So the margin buffer is generous, and when it runs low the vault shrinks both legs rather than wait for cash.
-
-### 11.6 Open, and what won't work as is
-
-1. **Dividends may not reach the basket at all today.** `BasketVault._syncAll` only ever cuts recorded holdings down ("donations are ignored"). A dividend paid as a growing price or multiplier is captured. A dividend paid as **extra tokens** or **cash sent to holders** would sit unclaimed in the vault. Before the dividend dollar, find out how EQX and wrapped xStocks pay dividends (open: believed to pass to holders, not yet confirmed), and if needed add a dividend sweep for allowlisted issuers.
-2. **A contract-owned account on Elysium:** OPEN 1.8 asks Kinetiq. Until answered, the hedge lives on HyperEVM (§11.5).
-3. **Whether the precompile reads any account's positions and margin.** Without it, `backing()` can't be read every block on Elysium.
-4. **Competition:** Ported already lists single-stock basis vaults on HyperEVM (Nvidia, Tesla, Alphabet, Meta, Amazon, Micron, SpaceX, Anthropic, and the S&P 500 and Nasdaq-100 ETFs). Calathus's difference is the basket of dividend payers, the in-kind entry from Calathus baskets, and an Elysium token.
-5. **Weekends and holidays:** perps trade 24/7 and stock tokens trade thinly, so the legs can drift until Monday. Epochs only settle in market hours (§5.6's rule).
-6. **Thin books:** EQX stock tokens carry about $10k of bids (CHAINS.md). That caps the dollar's early size.
-7. **"Verifiable"** means read every block from the precompile, which Elysium's sequencer attests; HyperCore doesn't prove it.
-
----
-
-## 12. Inverse and leveraged basket tokens (perp-based)
-
-**Status:** design, 16 Dec 2026. Nothing built.
-
-LiquidV offers 1x, 2x and 3x long or short tokens on traders. The same idea on baskets:
-- **Inverse basket (−1x):** USDC margin plus a short of each stock's perp, in the basket's weights.
-- **Leveraged basket (2x or 3x long):** USDC margin plus longs of each stock's perp at 2x or 3x the basket.
-- Both rebalance once a day, in market hours, back to their target leverage.
-
-**Limits:**
-- **Perps decide the menu.** A basket can only be inverse or leveraged if every stock in it has a perp: the Dividend Four, NVIDIA, Micron, SK hynix, Tesla, Amazon, SpaceX. SPY and QQQ only have index perps.
-- **Daily rebalancing decays in choppy markets.** The basket goes +10% then −10% and ends −1%: a 2x token ends −4% (1.2 × 0.8 = 0.96), and an inverse token ends −1% (0.9 × 1.1 = 0.99) when the naive answer is +1%. The app has to show this before anyone buys.
-- **Leveraged longs pay funding,** often the same funding the dividend dollar earns. On stock perps that has been large (BitMEX listed positive rates from about 10% to 62% a year). Show it as a cost, per day.
-- **Not in the League:** leveraged and inverse tokens are banned there (§2.2).
-
-**Netting with the dividend dollar.** A 2x token's long perps and the dollar's short perps on the same stock offset each other, so only the net needs to be on Hyperliquid, which saves fees. But it mixes two products' risk in one account. Start with separate accounts, as Ported does per market, and net later.
-
-**Overlap with Hearth (§5).** Hearth gives 2x on **any** basket, in kind, with no perps, but needs Hearth LPs. The perp version needs no LPs, but only works on perp stocks and pays funding. Both can exist; pick one to build first.
-
-**Fees:** mint and redeem at a spread from book depth, plus an entry or exit fee kept in the token (as in §11.3). LiquidV charges 2% per trade, paid to its pools, and a 10% performance fee.
-
-### Sources for §11 and §12 (read 16 Dec 2026)
-
-- Ported docs: basis vaults, epochs, vault value, fees, operator limits, pToken custody and fees and limits, mark pools design (ported.finance/docs).
-- Ethena docs (docs.ethena.fi): minting, hedging, reserve fund, sUSDe distribution, custody.
-- Chainstack on Elysium's precompiles and CoreWriter (27 Nov information).
-- Hyperdash's list of stock perps on Hyperliquid (28 Nov); BitMEX on equity perp funding.
-- RootData's summary of LiquidV. LiquidV's own docs were not read.
-- A protocol called **Basis Protocol** exists as a Hyperliquid hackathon project: an Ethena-style funding vault on HyperEVM, crypto only, beta, self-reported on its TAIKAI page. Liminal Basis is another live delta-neutral vault on Hyperliquid (about $22M TVL per Oak Research). Neither publishes cost details.
+- Bounce Tech docs, read 16 Dec 2026: Rebalancing, Hyperliquid, Fees.
+- FTX: Leveraged Token Walkthrough (stored copy).
+- Gate: 3x ETF rebalancing rules, March 2025.
+- Binance: Your Essential Guide To Binance Leveraged Tokens.
+- Relay docs, read 16 Dec 2026: Fees, Hyperliquid support; Relay’s chain list (stored copy); Relay’s Elysium bridge page; Relay’s post on X that it is live on Elysium (seen as a search result; X wouldn’t open).
+- Hyperliquid docs: Sub-accounts.
+- LiquidV docs, read 16 Dec 2026: Start here, How it works, Price and backing, Conviction reward, Mirror engine, Fees.
+- Chainstack: Hyperliquid CoreWriter docs; Elysium tooling docs; Elysium and HyperCore article (note dated 27 Nov 2026).
+- Titan Locker: How to bridge HYPE to Elysium (updated 9 Nov 2026).
+- Calathus repo at commit 81e9c36: SPEC.md §2.2, §3, §11.5, §12; CHAINS.md.
