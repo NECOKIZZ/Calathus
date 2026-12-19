@@ -20,7 +20,7 @@ const RPC = testnet ? "https://rpc.hyperliquid-testnet.xyz/evm" : "https://rpc.h
 const API = testnet ? "https://api.hyperliquid-testnet.xyz/info" : "https://api.hyperliquid.xyz/info";
 
 // xyz:NVDA example market (config/README.md). Read index, not asset id: reads revert on 110002.
-const READ_INDEX = 10002n, DEX_INDEX = 1n, PERP_SZ_DEC = 3, SPOT_PAIR = 702n, SPOT_SZ_DEC = 2;
+const READ_INDEX = 10002n, DEX_INDEX = 1n, PERP_SZ_DEC = 3, SPOT_PAIR = 702n, SPOT_SZ_DEC = 2, SPOT_BASE = "NVDAX";
 
 const pad = (v) => v.toString(16).padStart(64, "0");
 const encAddr = (a) => a.slice(2).padStart(64, "0");
@@ -112,6 +112,24 @@ console.log(`  perpAccountValue ${usd6(perpAccountValueUsd)}, spotUsdc ${usd6(sp
 console.log(`  l1Block ${l1Block}, coreUserExists ${exists}\n`);
 
 check("verifyMarket coin/szDecimals", coin === "xyz:NVDA" && szDecimals === PERP_SZ_DEC, `${coin} sz${szDecimals}`);
+
+// Spot pair metadata, as verifyMarket checks it: spotInfo(702) tokens [base, quote],
+// quote must be USDC (token 0), tokenInfo(base) must name NVDAX with szDecimals 2.
+// Both return one dynamic struct with a leading offset word, like perpAssetInfo.
+const strField = (hex) => {
+  const at = (Number(word(hex, 0)) + Number(word(hex, 1))) * 2;
+  const len = Number(BigInt("0x" + hex.slice(at, at + 64)));
+  return Buffer.from(hex.slice(at + 64, at + 64 + len * 2), "hex").toString();
+};
+const spotInfoHex = await ethCall("0x000000000000000000000000000000000000080b", "0x" + pad(SPOT_PAIR));
+const spotName = strField(spotInfoHex);
+const [baseToken, quoteToken] = [word(spotInfoHex, 2), word(spotInfoHex, 3)];
+const baseInfoHex = await ethCall("0x000000000000000000000000000000000000080c", "0x" + pad(baseToken));
+const baseName = strField(baseInfoHex);
+const baseSzDecimals = Number(word(baseInfoHex, 6));
+console.log(`  spotInfo(${SPOT_PAIR}) name=${spotName} tokens=[${baseToken}, ${quoteToken}], tokenInfo(${baseToken}) name=${baseName} szDecimals=${baseSzDecimals}`);
+check("verifyMarket spot pair quote is USDC", quoteToken === 0n, `quote token ${quoteToken}`);
+check("verifyMarket spot base name/szDecimals", baseName === SPOT_BASE && baseSzDecimals === SPOT_SZ_DEC, `${baseName} sz${baseSzDecimals}`);
 check("coreUserExists", exists, String(exists));
 
 // --- cross-check vs info API ---
