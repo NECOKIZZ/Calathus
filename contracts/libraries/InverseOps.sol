@@ -52,6 +52,10 @@ library InverseOps {
     uint256 internal constant PENDING_TRADE_DEADLINE = 1 hours;
     uint256 internal constant RESOLVE_DELAY = 1 hours; // guardian order-resolution timelock
     uint256 internal constant MAX_ORDER_FAILURES = 3; // consecutive failed trade IOCs before breaker
+    // Most queue entries one crank call may inspect, skipped ones included, so
+    // queue-then-cancel spam can never push a call past the block gas limit
+    // (audit finding 3). Head progress persists, so repeated calls get through.
+    uint256 internal constant MAX_QUEUE_SCAN = 256;
 
     enum TransitKind { None, ToCore, FromCore }
     enum OrderKind { None, Trade, QueueDecrease, Rebalance, DailyReset, BreakerCut, SeedIncrease }
@@ -394,8 +398,12 @@ library InverseOps {
         S.transit =
             Transit(TransitKind.FromCore, amount, s.coreCashUsd, int256(cashUsd(S, cfg)), block.timestamp);
         // Production reverse of the ToCore warning above: move perp margin
-        // back to spot with the matching CoreWriter action, then withdraw via
-        // the USDC system address. Never expect USDC from CoreWriter itself.
+        // back to spot with the matching CoreWriter action as its own step,
+        // and start this transit only once spot (coreCashUsd) already holds
+        // the USDC, then withdraw via the USDC system address. Measuring the
+        // drop on spot keeps realised PnL and funding, which settle in the
+        // perp balance, out of the arrival proof (audit finding 2). Never
+        // expect USDC from CoreWriter itself.
         _sendCoreAction(cfg, CoreWriterActions.encodeUsdTransfer(false, amount));
         emit TransitStarted(TransitKind.FromCore, amount);
     }
@@ -475,7 +483,13 @@ library InverseOps {
             worst = markPx * (10000 + PRICE_LIMIT_BPS) / 10000;
             if (callerLimit != 0 && (callerLimit > worst || callerLimit < markPx)) revert BadPriceLimit();
         }
-        return callerLimit == 0 ? worst : callerLimit;
+        // The order is pooled: it nets every holder's flows, and its fill cost
+        // lands on all holders. So the contract always sets the limit itself
+        // (0.15% of fresh mark). A caller's limit is only checked, never used:
+        // a limit that can't fill would let anyone expire orders on purpose,
+        // trip the breaker after three failures, or hold rebalances off.
+        // LiquidV and Bounce let no user set their vault's order limits either.
+        return worst;
     }
 
 
@@ -909,11 +923,13 @@ library InverseOps {
 
 
     function _advanceQueueHead(State storage S) internal {
+        uint256 steps;
         while (
-            S.queueHead < S.redeemQueue.length
+            steps < MAX_QUEUE_SCAN && S.queueHead < S.redeemQueue.length
                 && (S.redeemQueue[S.queueHead].done || S.redeemQueue[S.queueHead].cancelled)
         ) {
             S.queueHead++;
+            steps++;
         }
     }
 
@@ -989,7 +1005,9 @@ library InverseOps {
         if (n == 0) revert Zero();
         _advanceQueueHead(S);
         // Pay anything already crystallised and funded first.
-        for (uint256 i = S.queueHead; i < S.redeemQueue.length && paid < n; ++i) {
+        uint256 end = S.queueHead + MAX_QUEUE_SCAN;
+        if (end > S.redeemQueue.length) end = S.redeemQueue.length;
+        for (uint256 i = S.queueHead; i < end && paid < n; ++i) {
             if (S.redeemQueue[i].cancelled || S.redeemQueue[i].done) continue;
             if (S.redeemQueue[i].crystallised) {
                 if (_payCrystallised(S, cfg, i)) paid++;
@@ -1008,7 +1026,9 @@ library InverseOps {
         uint256 count;
         uint256 grossTotal;
         uint256[] memory ids = new uint256[](n);
-        for (uint256 i = S.queueHead; i < S.redeemQueue.length && count < n; ++i) {
+        end = S.queueHead + MAX_QUEUE_SCAN;
+        if (end > S.redeemQueue.length) end = S.redeemQueue.length;
+        for (uint256 i = S.queueHead; i < end && count < n; ++i) {
             RedeemRequest storage r = S.redeemQueue[i];
             if (r.cancelled || r.done || r.crystallised || r.locked) continue;
             ids[count++] = i;

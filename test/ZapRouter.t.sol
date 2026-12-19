@@ -332,18 +332,18 @@ contract ZapRouterTest is ZapFixture {
 
     function test_basket_fee_lower_instant_raise_timelocked_and_capped() public {
         assertEq(zap.basketFeeBps(), 25, "starts at 0.25%");
-        // Cap: 1% each way is the hard maximum.
+        // Cap: 0.5% each way is the hard maximum (1% for a round trip).
         vm.expectRevert(ZapRouter.BadFee.selector);
-        zap.queueRaise(101);
+        zap.queueRaise(51);
         // Raise queues for 72 hours and does not apply early.
-        zap.queueRaise(100);
+        zap.queueRaise(50);
         assertEq(zap.basketFeeBps(), 25);
-        assertEq(zap.pendingBasketFeeBps(), 100);
+        assertEq(zap.pendingBasketFeeBps(), 50);
         vm.expectRevert(ZapRouter.FeeRaiseNotDue.selector);
         zap.executeRaise();
         vm.warp(block.timestamp + 72 hours);
         zap.executeRaise();
-        assertEq(zap.basketFeeBps(), 100);
+        assertEq(zap.basketFeeBps(), 50);
         // Lowering is instant and cancels any queued raise.
         zap.lowerFee(10);
         assertEq(zap.basketFeeBps(), 10);

@@ -329,6 +329,26 @@ contract InverseTokenTest is Test {
         assertApproxEqAbs(token.navUsd(), 490 * USD, USD);
     }
 
+    /// Audit 3: queue-then-cancel spam can't stall the crank. Each call inspects
+    /// a bounded number of entries and head progress persists between calls.
+    function test_queue_cancel_spam_cannot_stall_crank() public {
+        seed(1000 * USD);
+        vm.startPrank(alice);
+        for (uint256 i = 0; i < 300; ++i) {
+            uint256 spam = token.requestRedeem(10e18, alice);
+            token.cancelRedeem(spam);
+        }
+        token.requestRedeem(10e18, bob);
+        vm.stopPrank();
+        uint256 before = usdc.balanceOf(bob);
+        uint256 paid;
+        for (uint256 i = 0; i < 3 && paid == 0; ++i) {
+            paid += token.processRedemptions(1);
+        }
+        assertEq(paid, 1, "the real sale behind the spam gets paid");
+        assertGt(usdc.balanceOf(bob), before);
+    }
+
     function test_queue_cancel_returns_shares() public {
         seed(1000 * USD);
         vm.prank(alice);
@@ -701,7 +721,8 @@ contract InverseTokenTest is Test {
         assertGt(token.totalSupply(), 250e18);
     }
 
-    /// G: caller price limit beyond 0.15% of mark is rejected, inside accepted.
+    /// G: caller price limit beyond 0.15% of mark is rejected; inside it is
+    /// accepted but the pooled order always uses the contract's own limit.
     function test_caller_price_limit_beyond_bound_rejected() public {
         seed(1000 * USD);
         vm.prank(bob);
@@ -709,7 +730,7 @@ contract InverseTokenTest is Test {
         token.mint(100 * USD, 0, bob, 99.8e18); // 0.2% under mark, past the bound
         vm.prank(bob);
         token.mint(100 * USD, 0, bob, 99.9e18); // 0.1% under mark, inside
-        assertEq(writer.lastPriceLimit(), 99.9e18, "caller's tighter limit honoured");
+        assertEq(writer.lastPriceLimit(), 99.85e18, "contract limit used, caller's limit ignored");
     }
 
     /// Low: seed window starts at first commitment; guardian reopens once.
