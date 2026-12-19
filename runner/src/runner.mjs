@@ -1,0 +1,505 @@
+// One-cycle orchestration for the agent runner.
+//
+// Cycle: kill switch -> read state -> frozen/not-seeded wait -> breaker and
+// tracking watch -> queue payout or one cash move -> hedge -> checkpoint ->
+// queue payout -> heartbeat file. At most one money move per cycle: every
+// move freezes the token while it settles, and a runner that keeps moving
+// money keeps the token frozen.
+//
+// Dry-run prints intended actions and sends nothing: contract writes and
+// exchange orders short-circuit inside their clients, and this module never
+// records dry-run trades against the daily cap.
+
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  planHedge,
+  planCash,
+  resetDue,
+  heartbeatDue,
+  checkpointInRange,
+  DEFAULTS,
+} from "./planner.mjs";
+import { redactedConfig } from "./config.mjs";
+
+const MONEY_MOVES = new Set(["bridgeToCore", "bridgeToEvm", "moveToPerp", "moveToSpot"]);
+
+/**
+ * @param {object} deps
+ * @param {object} deps.config validated config from loadConfig()
+ * @param {object} deps.contract createContractClient() result (or a mock)
+ * @param {object} deps.hyperliquid createHyperliquidClient() result (or a mock)
+ * @param {(line:object)=>void} [deps.logger] structured JSON log sink
+ * @param {()=>number} [deps.nowFn] epoch ms
+ * @param {(path:string)=>boolean} [deps.fileExists]
+ * @param {(path:string)=>string} [deps.readFile]
+ * @param {(path:string,body:string)=>void} [deps.writeFile]
+ * @param {typeof fetch} [deps.fetchImpl] alert webhook
+ * @param {(ms:number)=>Promise<void>} [deps.sleep]
+ */
+export function createRunner(deps) {
+  const { config, contract, hyperliquid } = deps;
+  const nowFn = deps.nowFn ?? (() => Date.now());
+  const fileExists = deps.fileExists ?? existsSync;
+  const readFile = deps.readFile ?? ((p) => readFileSync(p, "utf8"));
+  const writeFile = deps.writeFile ?? ((p, body) => writeFileSync(p, body));
+  const fetchImpl = deps.fetchImpl ?? fetch;
+  const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const logger =
+    deps.logger ??
+    ((line) => process.stdout.write(`${JSON.stringify(line)}\n`));
+
+  let stopped = false;
+  let daily = loadDaily();
+  // Orders that failed in a row; an alert goes out every orderFailAlertCount.
+  let consecutiveOrderFailures = 0;
+  // Last non-frozen reading, for the unexplained NAV drop check.
+  let lastSeen = null;
+
+  function log(level, event, fields = {}) {
+    logger({
+      ts: new Date(nowFn()).toISOString(),
+      level,
+      event,
+      network: config.network,
+      dryRun: config.dryRun,
+      coin: config.coin,
+      ...fields,
+    });
+  }
+
+  async function alert(event, fields = {}) {
+    log("alert", event, fields);
+    if (!config.alertWebhookUrl) return;
+    try {
+      await fetchImpl(config.alertWebhookUrl, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ event, coin: config.coin, network: config.network, ...fields }),
+      });
+    } catch (err) {
+      log("warn", "alert-webhook-failed", { error: String(err?.message ?? err) });
+    }
+  }
+
+  function utcDay(ms) {
+    return new Date(ms).toISOString().slice(0, 10);
+  }
+
+  function loadDaily() {
+    try {
+      if (fileExists(config.stateFile)) {
+        const parsed = JSON.parse(readFile(config.stateFile));
+        if (parsed && typeof parsed.notionalUsd === "number") return parsed;
+      }
+    } catch {
+      // Corrupt state file: start fresh but say so. The per-trade cap still
+      // bounds any single order.
+      log("warn", "state-file-unreadable", { stateFile: config.stateFile });
+    }
+    return { day: utcDay(nowFn()), notionalUsd: 0, trades: 0 };
+  }
+
+  function dailyRemainingUsd() {
+    const today = utcDay(nowFn());
+    if (daily.day !== today) daily = { day: today, notionalUsd: 0, trades: 0 };
+    return Math.max(0, config.maxDailyNotionalUsd - daily.notionalUsd);
+  }
+
+  function recordTrade(notionalUsd) {
+    if (config.dryRun) return; // dry-run sends nothing and spends no cap
+    dailyRemainingUsd(); // roll the day if needed
+    daily.notionalUsd += notionalUsd;
+    daily.trades += 1;
+    try {
+      writeFile(config.stateFile, `${JSON.stringify(daily, null, 2)}\n`);
+    } catch (err) {
+      log("warn", "state-file-write-failed", { error: String(err?.message ?? err) });
+    }
+  }
+
+  function writeHeartbeat(status, state) {
+    const body = {
+      ts: new Date(nowFn()).toISOString(),
+      status,
+      network: config.network,
+      dryRun: config.dryRun,
+      coin: config.coin,
+      tokenAddress: config.tokenAddress,
+      agentAddress: config.agentAddress,
+      navUsd: state?.navUsd ?? null,
+      leverageBps: state?.leverageBps ?? null,
+      breakerTripped: state?.breakerTripped ?? null,
+      lastCheckpointAt: state?.lastCheckpointAt ?? null,
+      dailyNotionalUsd: daily.notionalUsd,
+      dailyCapUsd: config.maxDailyNotionalUsd,
+    };
+    try {
+      writeFile(config.heartbeatFile, `${JSON.stringify(body, null, 2)}\n`);
+    } catch (err) {
+      log("warn", "heartbeat-write-failed", { error: String(err?.message ?? err) });
+    }
+  }
+
+  /**
+   * Startup validation, fail closed: market config against Hyperliquid meta,
+   * market config against the token's immutables, and (live) that the agent
+   * address is an approved operator. Reads only; safe in dry-run.
+   */
+  async function startup() {
+    log("info", "startup", { config: redactedConfig(config) });
+    const market = await hyperliquid.validateMarket();
+    log("info", "market-validated", market);
+    const onChain = await contract.validateOnChainConfig();
+    log("info", "contract-config-validated", onChain);
+    const state = await contract.readState();
+    if (!config.dryRun) {
+      if (state.isOperator !== true) {
+        throw new Error(
+          `agent ${config.agentAddress} is not an operator on ${config.tokenAddress}; ` +
+            "guardian must setAgent(slot, agent) first",
+        );
+      }
+    } else if (config.agentAddress && state.isOperator !== true) {
+      log("warn", "agent-not-operator-yet", { agentAddress: config.agentAddress });
+    }
+    log("info", "startup-state", summarize(state));
+    return { market, onChain, state };
+  }
+
+  function summarize(state) {
+    return {
+      navUsd: round2(state.navUsd),
+      idleUsd: round2(state.idleUsd),
+      spotUsdcUsd: round2(state.spotUsdcUsd),
+      perpAccountValueUsd: round2(state.perpAccountValueUsd),
+      signedNotionalUsd: round2(state.signedNotionalUsd),
+      markPx: state.markPx,
+      leverageBps: state.leverageBps,
+      queuedGrossUsd: state.queuedGrossUsd === null ? null : round2(state.queuedGrossUsd),
+      isFrozen: state.isFrozen,
+      seeded: state.seeded,
+      breakerTripped: state.breakerTripped,
+      rebalanceDue: state.rebalanceDue,
+      trackingGapBps: state.trackingGapBps,
+      lastCheckpointAt: state.lastCheckpointAt,
+      lastResetDay: state.lastResetDay,
+    };
+  }
+
+  async function maybeCheckpoint(state, { tradedNotionalUsd = 0, estimatedLeverageBps }) {
+    const now = nowFn();
+    const reset = resetDue(now, state.lastResetDay);
+    const heartbeat = heartbeatDue(state.lastCheckpointAt, now, estimatedLeverageBps, state.navUsd);
+    const bigHedge = tradedNotionalUsd >= config.bigHedgeUsd;
+    const inRange = checkpointInRange(estimatedLeverageBps, state.navUsd);
+    if (!inRange) return { checkpointed: false, reason: "leverage-out-of-checkpoint-range" };
+    if (!reset && !bigHedge && heartbeat.level === "ok") {
+      return { checkpointed: false, reason: "not-due" };
+    }
+    try {
+      const result = await contract.checkpoint();
+      log("info", config.dryRun ? "dry-run-checkpoint" : "checkpoint", {
+        reset,
+        bigHedge,
+        heartbeatLevel: heartbeat.level,
+        result: result.status,
+        hash: result.hash ?? null,
+      });
+      return { checkpointed: true, reset };
+    } catch (err) {
+      // Fill lag or partial fill can leave leverage outside 0.99-1.01 on
+      // chain; the reset stays due and the next cycle retries.
+      log("warn", "checkpoint-failed", { error: String(err?.shortMessage ?? err?.message ?? err) });
+      return { checkpointed: false, reason: "checkpoint-reverted" };
+    }
+  }
+
+  async function runCycle() {
+    // Kill switch first, before any read or action.
+    if (fileExists(config.killSwitchFile)) {
+      await alert("kill-switch-active", { killSwitchFile: config.killSwitchFile });
+      writeHeartbeat("halted-kill-switch", null);
+      return { status: "halted-kill-switch", actions: [] };
+    }
+
+    const state = await contract.readState();
+    const actions = [];
+    log("info", "cycle-state", summarize(state));
+
+    if (!state.seeded) {
+      log("warn", "not-seeded", {});
+      writeHeartbeat("not-seeded", state);
+      return { status: "not-seeded", actions, state: summarize(state) };
+    }
+    if (state.isFrozen) {
+      // A money move is settling; NAV reads can lag. No moves, no trades,
+      // no checkpoint until the freeze lifts.
+      log("info", "frozen-wait", {});
+      writeHeartbeat("frozen", state);
+      return { status: "frozen", actions, state: summarize(state) };
+    }
+
+    // Unexplained NAV drop. The agent key cannot withdraw, but it can trade at bad
+    // prices (into someone's resting orders on a thin book) if it is stolen, and
+    // the runner's own caps do not bind a thief. That shows up as NAV per share
+    // falling more than the mark explains: token return + mark return x leverage
+    // should be about zero for a -1x token. Alert so the guardian can revoke.
+    if (lastSeen && state.navPerShare !== null && lastSeen.navPerShare > 0 && lastSeen.markPx > 0) {
+      const tokenRet = state.navPerShare / lastSeen.navPerShare - 1;
+      const markRet = state.markPx / lastSeen.markPx - 1;
+      const unexplainedBps = (tokenRet + markRet * (lastSeen.leverageBps / 10000)) * 10000;
+      if (unexplainedBps < -config.navDropAlertBps) {
+        await alert("unexplained-nav-drop", {
+          unexplainedBps: Math.round(unexplainedBps),
+          navPerShare: state.navPerShare,
+          previousNavPerShare: lastSeen.navPerShare,
+          note: "NAV fell more than the stock moved; check fills, and revoke the agent if unexpected",
+        });
+      }
+    }
+    if (state.navPerShare !== null) {
+      lastSeen = { navPerShare: state.navPerShare, markPx: state.markPx, leverageBps: state.leverageBps };
+    }
+
+    // Breaker / tracking watch.
+    const heartbeat = heartbeatDue(state.lastCheckpointAt, nowFn(), state.leverageBps, state.navUsd);
+    if (heartbeat.level === "critical") {
+      await alert("heartbeat-critical", {
+        ageHours: heartbeat.ageHours,
+        note: "no checkpoint for >26h; mints are paused on chain",
+      });
+    } else if (heartbeat.level === "warn") {
+      log("warn", "heartbeat-warn", { ageHours: heartbeat.ageHours });
+    }
+    if (state.trackingGapBps !== null && Math.abs(state.trackingGapBps) > 50) {
+      await alert("tracking-gap-breaker-range", { trackingGapBps: state.trackingGapBps });
+    } else if (state.trackingGapBps !== null && Math.abs(state.trackingGapBps) > 25) {
+      log("warn", "tracking-gap-warn", { trackingGapBps: state.trackingGapBps });
+    }
+    if (state.breakerTripped) {
+      await alert("breaker-tripped", { leverageBps: state.leverageBps });
+    } else if (
+      config.tripBreakerOnLeverage &&
+      state.leverageBps > DEFAULTS.breakerBps
+    ) {
+      const result = await contract.tripBreaker();
+      actions.push({ action: "tripBreaker", result: result.status });
+      log("warn", config.dryRun ? "dry-run-trip-breaker" : "trip-breaker", {
+        leverageBps: state.leverageBps,
+      });
+    }
+
+    const queuedGrossUsd = state.queuedGrossUsd ?? 0;
+    const queuePayable = queuedGrossUsd > 0 && state.idleUsd >= queuedGrossUsd;
+
+    // Queue payout first when cash already covers it; then hedge below.
+    // Cash planning is skipped this cycle because NAV is about to change.
+    let cashPlan = null;
+    if (queuePayable) {
+      const result = await contract.processRedemptions(config.processRedemptionsN);
+      actions.push({ action: "processRedemptions", result: result.status });
+      log("info", config.dryRun ? "dry-run-process-redemptions" : "process-redemptions", {
+        queuedGrossUsd: round2(queuedGrossUsd),
+        idleUsd: round2(state.idleUsd),
+        hash: result.hash ?? null,
+      });
+    } else {
+      cashPlan = planCash({
+        navUsd: state.navUsd,
+        idleUsd: state.idleUsd,
+        spotUsdcUsd: state.spotUsdcUsd,
+        perpAccountValueUsd: state.perpAccountValueUsd,
+        signedNotionalUsd: state.signedNotionalUsd,
+        queuedGrossUsd,
+        cashTargetBps: config.cashTargetBps,
+        toleranceBps: config.cashToleranceBps,
+      });
+      if (cashPlan.steps.length > 0) {
+        const step = cashPlan.steps[0]; // one money move per cycle, then freeze
+        if (!MONEY_MOVES.has(step.action)) throw new Error(`unknown cash step ${step.action}`);
+        const result = await contract[step.action](step.usd);
+        actions.push({ action: step.action, usd: round2(step.usd), result: result.status });
+        log("info", config.dryRun ? "dry-run-cash-move" : "cash-move", {
+          step: step.action,
+          usd: round2(step.usd),
+          reason: step.reason,
+          direction: cashPlan.direction,
+          queuePriority: cashPlan.queuePriority,
+          plannedSteps: cashPlan.steps.map((s) => s.action),
+          hash: result.hash ?? null,
+        });
+        if (cashPlan.shortfallUsd > 0) {
+          await alert("cash-refill-shortfall", { shortfallUsd: round2(cashPlan.shortfallUsd) });
+        }
+        writeHeartbeat("cash-move", state);
+        return { status: "cash-move", actions, cashPlan, state: summarize(state) };
+      }
+      if (cashPlan.queuePriority && cashPlan.shortfallUsd > 0) {
+        await alert("queue-refill-blocked", { shortfallUsd: round2(cashPlan.shortfallUsd) });
+      }
+    }
+
+    // Hedge.
+    const remaining = dailyRemainingUsd();
+    const hedge = planHedge({
+      navUsd: state.navUsd,
+      signedNotionalUsd: state.signedNotionalUsd,
+      markPx: state.markPx,
+      szDecimals: config.szDecimals,
+      resetDue: resetDue(nowFn(), state.lastResetDay),
+      bandLowBps: config.bandLowBps,
+      bandHighBps: config.bandHighBps,
+      maxTradeUsd: Math.min(config.maxTradeUsd, remaining),
+      slippageBps: config.slippageBps,
+    });
+
+    let tradedNotionalUsd = 0;
+    let estimatedLeverageBps = state.leverageBps;
+    if (hedge.action === "trade") {
+      if (remaining < DEFAULTS.minTradeUsd) {
+        await alert("daily-cap-reached", { dailyCapUsd: config.maxDailyNotionalUsd });
+      } else {
+        let order;
+        try {
+          order = await hyperliquid.placeIocOrder({
+            assetId: config.perpAssetId,
+            isBuy: hedge.side === "buy",
+            price: hedge.price,
+            size: hedge.size,
+          });
+        } catch (err) {
+          // An IOC that finds no liquidity comes back as an error. One is routine on a
+          // thin stock book; several in a row mean the token is drifting unhedged, so
+          // alert instead of only logging, and still finish the cycle (heartbeat file).
+          consecutiveOrderFailures += 1;
+          log("warn", "order-failed", {
+            consecutiveOrderFailures,
+            error: String(err?.message ?? err),
+          });
+          if (consecutiveOrderFailures % config.orderFailAlertCount === 0) {
+            await alert("orders-failing", {
+              consecutiveOrderFailures,
+              leverageBps: state.leverageBps,
+              lastError: String(err?.message ?? err).slice(0, 200),
+            });
+          }
+          actions.push({ action: "order", side: hedge.side, size: hedge.size, result: "failed" });
+          writeHeartbeat("order-failed", state);
+          return {
+            status: "order-failed",
+            actions,
+            hedge: { action: hedge.action, reason: hedge.reason },
+            state: summarize(state),
+          };
+        }
+        if (order.status === "filled" && order.filledSize > 0) consecutiveOrderFailures = 0;
+        else if (order.status !== "dry-run") consecutiveOrderFailures += 1;
+        const filledNotional =
+          order.status === "filled" && order.avgPx
+            ? order.filledSize * order.avgPx
+            : hedge.notionalUsd; // conservative: count planned notional
+        tradedNotionalUsd = filledNotional;
+        recordTrade(filledNotional);
+        const signedDelta = (hedge.side === "buy" ? 1 : -1) * filledNotional;
+        const estimatedNotional = state.signedNotionalUsd + signedDelta;
+        estimatedLeverageBps =
+          state.navUsd > 0 ? (Math.abs(estimatedNotional) / state.navUsd) * 10000 : 0;
+        actions.push({
+          action: "order",
+          side: hedge.side,
+          size: hedge.size,
+          price: hedge.price,
+          notionalUsd: round2(hedge.notionalUsd),
+          result: order.status,
+        });
+        log("info", config.dryRun ? "dry-run-order" : "order", {
+          reason: hedge.reason,
+          side: hedge.side,
+          size: hedge.size,
+          price: hedge.price,
+          notionalUsd: round2(hedge.notionalUsd),
+          capped: hedge.capped,
+          orderStatus: order.status,
+          filledSize: order.filledSize ?? null,
+          avgPx: order.avgPx ?? null,
+          oid: order.oid ?? null,
+        });
+        if (order.status === "resting") {
+          await alert("ioc-order-resting", { oid: order.oid });
+        }
+      }
+    } else {
+      if (
+        remaining < DEFAULTS.minTradeUsd &&
+        (hedge.wrongSign || resetDue(nowFn(), state.lastResetDay) ||
+          hedge.leverageBps < config.bandLowBps ||
+          hedge.leverageBps > config.bandHighBps)
+      ) {
+        await alert("daily-cap-reached", { dailyCapUsd: config.maxDailyNotionalUsd });
+      }
+      log("info", "hedge-hold", {
+        reason: hedge.reason,
+        leverageBps: Math.round(hedge.leverageBps),
+        deltaUsd: round2(hedge.deltaUsd),
+      });
+    }
+
+    // Checkpoint after a hedge that lands at ~1x, on the daily reset, or
+    // when the heartbeat needs it. Also fires with no trade when already
+    // at 1x at 21:00 UTC, which is what marks the reset done.
+    const checkpoint = await maybeCheckpoint(state, {
+      tradedNotionalUsd,
+      estimatedLeverageBps,
+    });
+    if (checkpoint.checkpointed) actions.push({ action: "checkpoint" });
+
+    writeHeartbeat("ok", state);
+    return {
+      status: "ok",
+      actions,
+      hedge: { action: hedge.action, reason: hedge.reason },
+      checkpoint,
+      state: summarize(state),
+    };
+  }
+
+  async function runLoop({ once = false } = {}) {
+    if (fileExists(config.killSwitchFile)) {
+      // Halt before startup validation too: a kill switch must work even
+      // when the network or config would fail validation.
+      return runCycle();
+    }
+    await startup();
+    for (;;) {
+      try {
+        const result = await runCycle();
+        if (once) return result;
+      } catch (err) {
+        log("error", "cycle-failed", { error: String(err?.shortMessage ?? err?.message ?? err) });
+        if (once) throw err;
+      }
+      if (stopped) return { status: "stopped" };
+      await sleep(config.pollSeconds * 1000);
+      if (stopped) return { status: "stopped" };
+    }
+  }
+
+  return {
+    startup,
+    runCycle,
+    runLoop,
+    stop() {
+      stopped = true;
+    },
+    get daily() {
+      return { ...daily };
+    },
+    get consecutiveOrderFailures() {
+      return consecutiveOrderFailures;
+    },
+  };
+}
+
+function round2(n) {
+  return Math.round(n * 100) / 100;
+}

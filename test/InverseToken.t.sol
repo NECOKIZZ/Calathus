@@ -112,15 +112,15 @@ contract InverseTokenTest is Test {
 
     function test_seed_pro_rata_and_commit_for() public {
         vm.prank(alice);
-        token.commitSeed(60 * USD);
+        token.commitSeed(120 * USD);
         vm.prank(bob);
-        token.commitSeedFor(alice, 20 * USD);
+        token.commitSeedFor(alice, 40 * USD);
         vm.prank(bob);
-        token.commitSeed(20 * USD);
+        token.commitSeed(40 * USD);
         assertEq(token.seedCommitterCount(), 2);
         token.executeSeed();
-        assertEq(token.balanceOf(alice), 79.2e18);
-        assertEq(token.balanceOf(bob), 19.8e18);
+        assertEq(token.balanceOf(alice), 158.4e18);
+        assertEq(token.balanceOf(bob), 39.6e18);
     }
 
     function test_seed_needs_target_and_commit_minimum() public {
@@ -163,7 +163,7 @@ contract InverseTokenTest is Test {
         vm.expectRevert(InverseToken.SeedClosed.selector);
         token.reopenSeedWindow();
         vm.prank(bob);
-        token.commitSeed(100 * USD);
+        token.commitSeed(200 * USD);
         token.executeSeed();
         assertTrue(token.seeded());
     }
@@ -594,6 +594,46 @@ contract InverseTokenTest is Test {
         vm.prank(agent);
         vm.expectRevert(InverseToken.NotDue.selector);
         token.checkpoint();
+    }
+
+    /// A $200 token cannot get within 1% ($2) with Hyperliquid's $10 minimum order, so
+    /// the checkpoint also accepts a gap of up to $12; past that it still refuses.
+    function test_small_token_checkpoints_within_twelve_dollars() public {
+        seed(200 * USD);
+        core.setPrices(105e18, 105e18); // short now ~$208 against NAV ~$188: $20 off
+        vm.warp(block.timestamp + 60);
+        core.advance(1);
+        vm.prank(agent);
+        vm.expectRevert(InverseToken.NotDue.selector);
+        token.checkpoint();
+        core.setPrices(1025e17, 1025e17); // short ~$203 against NAV ~$193: $10 off
+        core.advance(1);
+        assertGt(token.leverageBps(), 10100, "outside the 1% window");
+        uint256 before = token.lastCheckpointAt();
+        vm.prank(agent);
+        token.checkpoint();
+        assertGt(token.lastCheckpointAt(), before, "accepted under the $12 rule");
+        assertEq(token.checkpointMarkPx(), 1025e17);
+        core.setPrices(108e18, 108e18); // ~$32 off: too far
+        core.advance(1);
+        vm.prank(agent);
+        vm.expectRevert(InverseToken.NotDue.selector);
+        token.checkpoint();
+    }
+
+    /// No size floor on buys (as on LiquidV and Bounce): a token that has shrunk below its
+    /// $200 seed still takes small buys, and sales stay open. Trades under Hyperliquid's
+    /// $10 minimum simply wait in the runner until they add up.
+    function test_small_token_still_takes_buys_and_sales() public {
+        seed(200 * USD);
+        hedge();
+        core.setPrices(110e18, 110e18); // stock +10%: NAV falls to about $178
+        core.advance(1);
+        assertLt(token.navUsd(), 200 * USD);
+        vm.prank(bob);
+        token.mint(2 * USD, 0, bob);
+        vm.prank(alice);
+        token.redeem(5e18, 0, alice);
     }
 
     function test_daily_reset_marked_after_21_utc() public {

@@ -1,0 +1,367 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { loadConfig } from "../src/config.mjs";
+import { createRunner } from "../src/runner.mjs";
+import { createHyperliquidClient } from "../src/hyperliquid.mjs";
+import { createContractClient } from "../src/contract.mjs";
+
+const TEST_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
+const NOW_MS = Date.UTC(2026, 11, 19, 12, 0, 0); // midday UTC, no reset due
+const NOW_SEC = NOW_MS / 1000;
+const TODAY = Math.floor(NOW_SEC / 86400);
+
+function makeConfig(envOverrides = {}) {
+  return loadConfig({
+    TOKEN_ADDRESS: "0x1111111111111111111111111111111111111111",
+    COIN: "xyz:NVDA",
+    PERP_DEX_INDEX: "1",
+    PERP_ASSET_ID: "110002",
+    SZ_DECIMALS: "3",
+    ...envOverrides,
+  });
+}
+
+function makeState(overrides = {}) {
+  return {
+    signedNotionalUsd: -1000,
+    perpAccountValueUsd: 900,
+    spotUsdcUsd: 0,
+    markPx: 150,
+    spotPx: 150,
+    coreTime: NOW_SEC,
+    l1Block: 12345,
+    idleUsd: 100,
+    navUsd: 1000,
+    navPerShare: 1,
+    leverageBps: 10000,
+    rebalanceDue: false,
+    trackingGapBps: 0,
+    queuedGrossUsd: 0,
+    isFrozen: false,
+    seeded: true,
+    breakerTripped: false,
+    lastCheckpointAt: NOW_SEC - 3600,
+    lastResetDay: TODAY,
+    agents: ["0x2222222222222222222222222222222222222222", "0x0", "0x0"],
+    isOperator: true,
+    readErrors: {},
+    ...overrides,
+  };
+}
+
+function makeHarness({ config = makeConfig(), state = makeState(), nowMs = NOW_MS, files = {}, placeIocOrder } = {}) {
+  const calls = [];
+  const logs = [];
+  const fileStore = { ...files };
+  const record = (name) => async (...args) => {
+    calls.push([name, ...args]);
+    return { status: config.dryRun ? "dry-run" : "sent", hash: config.dryRun ? null : "0xabc" };
+  };
+  const contract = {
+    readState: async () => {
+      calls.push(["readState"]);
+      return state;
+    },
+    validateOnChainConfig: async () => ({ perpAsset: 10002, perpDexIndex: 1 }),
+    bridgeToCore: record("bridgeToCore"),
+    bridgeToEvm: record("bridgeToEvm"),
+    moveToPerp: record("moveToPerp"),
+    moveToSpot: record("moveToSpot"),
+    checkpoint: record("checkpoint"),
+    processRedemptions: record("processRedemptions"),
+    tripBreaker: record("tripBreaker"),
+  };
+  const hyperliquid = {
+    validateMarket: async () => ({ coin: config.coin, assetId: 110002, szDecimals: 3, markPx: 150 }),
+    placeIocOrder: placeIocOrder ?? (async (order) => {
+      calls.push(["placeIocOrder", order]);
+      return config.dryRun
+        ? { status: "dry-run", filledSize: 0, avgPx: null, oid: null }
+        : { status: "filled", filledSize: Number(order.size), avgPx: 150, oid: 7 };
+    }),
+  };
+  const runner = createRunner({
+    config,
+    contract,
+    hyperliquid,
+    logger: (line) => logs.push(line),
+    nowFn: () => nowMs,
+    fileExists: (p) => p in fileStore,
+    readFile: (p) => fileStore[p],
+    writeFile: (p, body) => {
+      fileStore[p] = body;
+    },
+    fetchImpl: async () => ({ ok: true }),
+    sleep: async () => {},
+  });
+  return { runner, calls, logs, fileStore, config };
+}
+
+const callNames = (calls) => calls.map((c) => c[0]);
+
+test("runner: in-band cycle does nothing but heartbeat", async () => {
+  const { runner, calls, fileStore } = makeHarness();
+  const result = await runner.runCycle();
+  assert.equal(result.status, "ok");
+  assert.deepEqual(callNames(calls), ["readState"]);
+  assert.ok(fileStore["heartbeat.json"].includes('"status": "ok"'));
+});
+
+test("runner: dry-run hedge logs intended order, spends no daily cap", async () => {
+  const state = makeState({ signedNotionalUsd: -800, leverageBps: 8000 });
+  const { runner, calls, logs, fileStore } = makeHarness({ state });
+  const result = await runner.runCycle();
+  assert.equal(result.status, "ok");
+  assert.ok(callNames(calls).includes("placeIocOrder"));
+  const order = calls.find((c) => c[0] === "placeIocOrder")[1];
+  assert.equal(order.isBuy, false);
+  assert.equal(order.size, "1.333");
+  assert.ok(logs.some((l) => l.event === "dry-run-order"));
+  assert.equal(runner.daily.notionalUsd, 0);
+  assert.equal(fileStore["runner-state.json"], undefined);
+});
+
+test("runner: frozen skips moves, trades and checkpoint", async () => {
+  const state = makeState({
+    isFrozen: true,
+    idleUsd: 900,
+    signedNotionalUsd: -100,
+    leverageBps: 1000,
+  });
+  const { runner, calls } = makeHarness({ state });
+  const result = await runner.runCycle();
+  assert.equal(result.status, "frozen");
+  assert.deepEqual(callNames(calls), ["readState"]);
+});
+
+test("runner: kill switch halts before any read", async () => {
+  const { runner, calls, logs } = makeHarness({ files: { "kill-switch": "" } });
+  const result = await runner.runCycle();
+  assert.equal(result.status, "halted-kill-switch");
+  assert.deepEqual(calls, []);
+  assert.ok(logs.some((l) => l.level === "alert" && l.event === "kill-switch-active"));
+});
+
+test("runner: one cash move per cycle, hedge waits for the freeze", async () => {
+  const state = makeState({ idleUsd: 400, signedNotionalUsd: -800, leverageBps: 8000 });
+  const { runner, calls } = makeHarness({ state });
+  const result = await runner.runCycle();
+  assert.equal(result.status, "cash-move");
+  assert.deepEqual(callNames(calls), ["readState", "bridgeToCore"]);
+  assert.equal(calls[1][1], 300);
+});
+
+test("runner: queue payable processes redemptions before any bridge", async () => {
+  const state = makeState({ idleUsd: 300, queuedGrossUsd: 200 });
+  const { runner, calls } = makeHarness({ state });
+  const result = await runner.runCycle();
+  assert.equal(result.status, "ok");
+  assert.ok(callNames(calls).includes("processRedemptions"));
+  assert.ok(!callNames(calls).includes("bridgeToCore"));
+});
+
+test("runner: queue refill moves perp to spot first, one step only", async () => {
+  const state = makeState({ idleUsd: 90, queuedGrossUsd: 300, perpAccountValueUsd: 910 });
+  const { runner, calls } = makeHarness({ state });
+  const result = await runner.runCycle();
+  assert.equal(result.status, "cash-move");
+  assert.deepEqual(callNames(calls), ["readState", "moveToSpot"]);
+  assert.equal(calls[1][1], 210);
+});
+
+test("runner: daily reset trades to 1x then checkpoints", async () => {
+  const nowMs = Date.UTC(2026, 11, 19, 21, 30, 0);
+  const state = makeState({
+    signedNotionalUsd: -950,
+    leverageBps: 9500,
+    lastResetDay: TODAY - 1,
+    lastCheckpointAt: NOW_SEC - 3600,
+  });
+  const { runner, calls } = makeHarness({ state, nowMs });
+  const result = await runner.runCycle();
+  assert.equal(result.status, "ok");
+  assert.deepEqual(callNames(calls), ["readState", "placeIocOrder", "checkpoint"]);
+});
+
+test("runner: reset checkpoint fires even when already at 1x (no trade)", async () => {
+  const nowMs = Date.UTC(2026, 11, 19, 21, 5, 0);
+  const state = makeState({ lastResetDay: TODAY - 1 });
+  const { runner, calls } = makeHarness({ state, nowMs });
+  await runner.runCycle();
+  assert.deepEqual(callNames(calls), ["readState", "checkpoint"]);
+});
+
+test("runner: big hedge checkpoints when it lands at 1x", async () => {
+  const config = makeConfig({ BIG_HEDGE_USD: "100" });
+  const state = makeState({ signedNotionalUsd: -800, leverageBps: 8000 });
+  const { runner, calls } = makeHarness({ config, state });
+  await runner.runCycle();
+  assert.deepEqual(callNames(calls), ["readState", "placeIocOrder", "checkpoint"]);
+});
+
+test("runner: daily cap blocks the order and alerts", async () => {
+  const state = makeState({ signedNotionalUsd: -800, leverageBps: 8000 });
+  const files = {
+    "runner-state.json": JSON.stringify({
+      day: new Date(NOW_MS).toISOString().slice(0, 10),
+      notionalUsd: 4995,
+      trades: 9,
+    }),
+  };
+  const { runner, calls, logs } = makeHarness({ state, files });
+  await runner.runCycle();
+  assert.ok(!callNames(calls).includes("placeIocOrder"));
+  assert.ok(logs.some((l) => l.event === "daily-cap-reached"));
+});
+
+test("runner: live order records daily notional and persists it", async () => {
+  const config = makeConfig({ DRY_RUN: "false", AGENT_PRIVATE_KEY: TEST_KEY });
+  const state = makeState({ signedNotionalUsd: -800, leverageBps: 8000 });
+  const { runner, fileStore } = makeHarness({ config, state });
+  await runner.runCycle();
+  assert.ok(runner.daily.notionalUsd > 199 && runner.daily.notionalUsd < 201);
+  const persisted = JSON.parse(fileStore["runner-state.json"]);
+  assert.equal(persisted.trades, 1);
+});
+
+test("runner: startup fails closed when agent is not an operator (live)", async () => {
+  const config = makeConfig({ DRY_RUN: "false", AGENT_PRIVATE_KEY: TEST_KEY });
+  const state = makeState({ isOperator: false });
+  const { runner } = makeHarness({ config, state });
+  await assert.rejects(() => runner.startup(), /not an operator/);
+});
+
+test("clients: dry-run hyperliquid order sends nothing", async () => {
+  const config = makeConfig({ AGENT_PRIVATE_KEY: TEST_KEY });
+  let fetchCalls = 0;
+  const hl = createHyperliquidClient(config, {
+    fetchImpl: async () => {
+      fetchCalls++;
+      throw new Error("must not be called");
+    },
+  });
+  const result = await hl.placeIocOrder({
+    assetId: 110002,
+    isBuy: true,
+    price: "150.23",
+    size: "1.333",
+  });
+  assert.equal(result.status, "dry-run");
+  assert.equal(fetchCalls, 0);
+});
+
+test("clients: dry-run contract write sends nothing", async () => {
+  const config = makeConfig({ AGENT_PRIVATE_KEY: TEST_KEY });
+  const contract = createContractClient(config, {
+    publicClient: {
+      simulateContract: async () => {
+        throw new Error("must not simulate in dry-run");
+      },
+      readContract: async () => {
+        throw new Error("unused");
+      },
+    },
+    walletClient: {
+      writeContract: async () => {
+        throw new Error("must not send in dry-run");
+      },
+    },
+  });
+  const result = await contract.bridgeToCore(123.456789);
+  assert.equal(result.status, "dry-run");
+  assert.equal(result.functionName, "bridgeToCore");
+  assert.deepEqual(result.args, ["123456789"]); // floored 6-decimal units
+});
+
+test("clients: validateMarket fails closed on asset id mismatch", async () => {
+  const config = makeConfig();
+  const hl = createHyperliquidClient(config, {
+    fetchImpl: async () => ({
+      ok: true,
+      text: async () =>
+        JSON.stringify([
+          {
+            universe: [
+              { name: "xyz:TSLA", szDecimals: 3 },
+              { name: "xyz:AAPL", szDecimals: 3 },
+              { name: "xyz:NVDA", szDecimals: 3 },
+              { name: "xyz:MSFT", szDecimals: 3 },
+            ],
+          },
+          [{}, {}, { markPx: "150.0" }, {}],
+        ]),
+    }),
+  });
+  // NVDA is index 2 here, matching config: passes.
+  const ok = await hl.validateMarket();
+  assert.equal(ok.assetId, 110002);
+  assert.equal(ok.markPx, 150);
+
+  const wrong = createHyperliquidClient(makeConfig({ PERP_ASSET_ID: "110003" }), {
+    fetchImpl: async () => ({
+      ok: true,
+      text: async () =>
+        JSON.stringify([
+          { universe: [{ name: "xyz:NVDA", szDecimals: 3 }] },
+          [{ markPx: "150.0" }],
+        ]),
+    }),
+  });
+  await assert.rejects(() => wrong.validateMarket(), /PERP_ASSET_ID/);
+});
+
+test("runner: alerts after three failed orders in a row and still writes the heartbeat", async () => {
+  const config = makeConfig({ DRY_RUN: "false", AGENT_PRIVATE_KEY: TEST_KEY });
+  const state = makeState({ signedNotionalUsd: -800, leverageBps: 8000 });
+  const placeIocOrder = async () => {
+    throw new Error("exchange order error: Order could not immediately match");
+  };
+  const { runner, logs, fileStore } = makeHarness({ config, state, placeIocOrder });
+  for (let i = 0; i < 2; i++) {
+    const r = await runner.runCycle();
+    assert.equal(r.status, "order-failed");
+  }
+  assert.ok(!logs.some((l) => l.event === "orders-failing"), "no alert for one or two");
+  await runner.runCycle();
+  assert.ok(logs.some((l) => l.event === "orders-failing" && l.level === "alert"));
+  assert.equal(runner.consecutiveOrderFailures, 3);
+  assert.ok(fileStore["heartbeat.json"].includes('"status": "order-failed"'));
+  assert.equal(runner.daily.notionalUsd, 0, "failed orders spend no cap");
+});
+
+test("runner: a filled order resets the failure count", async () => {
+  const config = makeConfig({ DRY_RUN: "false", AGENT_PRIVATE_KEY: TEST_KEY });
+  const state = makeState({ signedNotionalUsd: -800, leverageBps: 8000 });
+  let fail = true;
+  const placeIocOrder = async (order) => {
+    if (fail) throw new Error("no liquidity");
+    return { status: "filled", filledSize: Number(order.size), avgPx: 150, oid: 1 };
+  };
+  const { runner } = makeHarness({ config, state, placeIocOrder });
+  await runner.runCycle();
+  await runner.runCycle();
+  fail = false;
+  await runner.runCycle();
+  assert.equal(runner.consecutiveOrderFailures, 0);
+});
+
+test("runner: alerts on a NAV drop the stock move does not explain", async () => {
+  const state = makeState();
+  const { runner, logs } = makeHarness({ state });
+  await runner.runCycle();
+  // Stock flat, NAV per share down 2%: bad fills or a stolen key.
+  state.navPerShare = 0.98;
+  await runner.runCycle();
+  assert.ok(logs.some((l) => l.event === "unexplained-nav-drop" && l.level === "alert"));
+});
+
+test("runner: no NAV alert when the stock move explains the drop", async () => {
+  const state = makeState();
+  const { runner, logs } = makeHarness({ state });
+  await runner.runCycle();
+  // Stock +3%, token -3% at 1x: tracking as designed.
+  state.markPx = 150 * 1.03;
+  state.navPerShare = 0.97;
+  await runner.runCycle();
+  assert.ok(!logs.some((l) => l.event === "unexplained-nav-drop"));
+});

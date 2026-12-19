@@ -5,6 +5,9 @@ import { createPublicClient, defineChain, http, parseAbi, maxUint256, type Addre
 import { CURRENT, DEPLOYMENT, LOCAL_FORK, TARGET } from "./chains";
 import { walletClient } from "./wallet";
 
+/** Creator fee a new basket gets unless its creator picks another (0 to 0.5% on chain). */
+export const DEFAULT_CREATOR_FEE_BPS = 25;
+
 export const chain = defineChain({
   id: TARGET.id,
   name: LOCAL_FORK ? `${CURRENT.name} (local fork)` : CURRENT.name,
@@ -212,7 +215,7 @@ export async function createBasket(p: { name: string; symbol: string; thesis: st
   const bals = await Promise.all(legs.map((l) => balanceOf(l.token, p.owner)));
   const short = legs.filter((_, i) => bals[i] < amounts[i]).map((l) => l.symbol);
   if (short.length) throw new Error(`Not enough ${short.join(", ")} in your wallet for the seed.`);
-  const args = { name: p.name, symbol: p.symbol, tokens: legs.map((l) => l.token), weightsBps: legs.map((l) => l.weightBps), seedAmounts: amounts, creatorFeeBps: 0, mode: 0, thesis: p.thesis } as const;
+  const args = { name: p.name, symbol: p.symbol, tokens: legs.map((l) => l.token), weightsBps: legs.map((l) => l.weightBps), seedAmounts: amounts, creatorFeeBps: DEFAULT_CREATOR_FEE_BPS, mode: 0, thesis: p.thesis } as const;
   let basket: Address | null = null;
   await run(
     [
@@ -373,7 +376,7 @@ export async function quoteZap(b: LiveBasket, side: "buy" | "sell", amount: bigi
 export async function zapCreate(p: { name: string; symbol: string; thesis: string; legs: Leg[]; usdIn: bigint; owner: Address }, slippage: number, onStep: OnStep): Promise<Address> {
   if (!ZAP) throw new Error("No zap on this chain.");
   const legs = [...p.legs].sort((a, b) => (BigInt(a.token) < BigInt(b.token) ? -1 : 1));
-  const args = { name: p.name, symbol: p.symbol, tokens: legs.map((l) => l.token), weightsBps: legs.map((l) => l.weightBps), seedAmounts: legs.map(() => 0n), creatorFeeBps: 0, mode: 0, thesis: p.thesis } as const;
+  const args = { name: p.name, symbol: p.symbol, tokens: legs.map((l) => l.token), weightsBps: legs.map((l) => l.weightBps), seedAmounts: legs.map(() => 0n), creatorFeeBps: DEFAULT_CREATOR_FEE_BPS, mode: 0, thesis: p.thesis } as const;
   let basket: Address | null = null;
   await run(
     [

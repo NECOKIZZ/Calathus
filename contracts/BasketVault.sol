@@ -41,7 +41,7 @@ contract BasketVault is ERC20, ReentrancyGuard {
     address public immutable factory;
     address public immutable creator;
     Mode public immutable mode;
-    uint16 public immutable creatorFeeBps; // charged by the zap router on zaps in (0–100 bps)
+    uint16 public immutable creatorFeeBps; // charged by the zap router on zaps in (0–50 bps)
     /// @notice The creator's case for this basket, in their own words, written once at creation.
     string public thesis;
 

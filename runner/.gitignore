@@ -1,0 +1,6 @@
+.env
+*.key
+kill-switch
+heartbeat.json
+runner-state.json
+node_modules/

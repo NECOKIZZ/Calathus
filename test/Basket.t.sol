@@ -271,9 +271,9 @@ contract BasketTest is Test {
         factory.createBasket(p);
 
         p = aiKings(100e18);
-        p.creatorFeeBps = 101;
+        p.creatorFeeBps = 51;
         vm.prank(kemi);
-        vm.expectRevert(abi.encodeWithSelector(BasketFactory.CreatorFeeTooHigh.selector, 101));
+        vm.expectRevert(abi.encodeWithSelector(BasketFactory.CreatorFeeTooHigh.selector, 51));
         factory.createBasket(p);
 
         p = aiKings(100e18);
