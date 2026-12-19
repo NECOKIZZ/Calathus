@@ -189,7 +189,7 @@ They never mix. A Rider basket holding iTSLA never trades, but iTSLA still rebal
 
 - **In kind (free):** put in every token in the basket’s proportions, get shares; redeem and get every token back. Free so that anyone can keep the basket’s price close to its value.
 - **Zap (after seed):** money in through Relay, the router buys each token, then mints in kind with what it got (§7). It costs a 0.25% basket fee to Calathus plus the creator’s fee (0.25% by default, at most 0.5%) on the way in, and the 0.25% basket fee on the way out. The basket fee is fixed at 0.25% (owner’s decision, 19 Dec 2026): it can be cut at once, and raised again only back to 0.25%, after 72 hours on chain. So a round trip costs 0.75% in fees by default and at most 1%.
-- **Inverse legs in a zap:** an inverse-token leg mints at NAV on the way in and redeems at NAV on the way out, cutting the short in the same step (or accruing the cut to the pending trade obligation while an earlier order is outstanding, so zap-ins do not revert on a busy inverse leg), with any part cash cannot cover queued for the seller. When cash covers the whole leg it redeems in full with no haircut; a remainder under the $10 queue minimum is handed back to the seller as inverse shares, never stranded in the router. The leg’s 0.05% trade-cost charge stays inside the inverse token, so the whole 0.25% basket fee goes to Calathus. The basket fee is taken once, on the instant proceeds; the queued remainder is the seller’s claim.
+- **Inverse legs in a zap:** an inverse-token leg mints at NAV on the way in and redeems at NAV on the way out. No order is placed in either call: the token's trade-only agents adjust the short back to −1x afterwards (§3.2), so a zap never reverts on a busy inverse leg and there is no pending trade obligation. Any part cash cannot cover is queued for the seller. When cash covers the whole leg it redeems in full with no haircut; a remainder under the $10 queue minimum is handed back to the seller as inverse shares, never stranded in the router. The leg’s 0.05% trade-cost charge stays inside the inverse token, so the whole 0.25% basket fee goes to Calathus. The basket fee is taken once, on the instant proceeds; the queued remainder is the seller’s claim.
 
 ## 5. Seeding
 
@@ -311,7 +311,7 @@ Built since, still to prove before production: the production reader (`HyperCore
 
 ## 12. Simulation: launch with 10 buyers
 
-A script runs this spec minute by minute for 26 days, from a Monday launch to a Friday close four weeks later. The script (sim.py) and its full output are kept outside this repo. Ten buyers each bring $1,000 and the team brings $500. This is the third run: it charges every fee in §10, with the performance fee on Rebalancer baskets only, sells inverse tokens the LiquidV way (§3.3), and checks every minute that every dollar adds up (12.6). The prices are the same random draws as the second run.
+A script runs this spec minute by minute for 26 days, from a Monday launch to a Friday close four weeks later. The script (sim.py) and its full output are kept outside this repo. Ten buyers each bring $1,000 and the team brings $500. The run predates the owner's 19 Dec 2026 decision that every inverse token seeds at $200 (§5): it seeds them at $100 each, and the figures below are that run's, not a rerun at $200. This is the third run: it charges every fee in §10, with the performance fee on Rebalancer baskets only, sells inverse tokens the LiquidV way (§3.3), and checks every minute that every dollar adds up (12.6). The prices are the same random draws as the second run.
 
 ### 12.1 What is assumed
 
@@ -326,7 +326,7 @@ A script runs this spec minute by minute for 26 days, from a Monday launch to a 
 
 ### 12.2 Launch day (Monday)
 
-- 15:00 The team seeds iNVDA, iSPCX, iMSFT, iGOOGL and iTSLA with $100 each, alone. Each pays a $1 seed fee to the treasury and Hyperliquid’s $1 activation.
+- 15:00 The team seeds iNVDA, iSPCX, iMSFT, iGOOGL and iTSLA with $100 each, alone (the seed target then; it is $200 now, §5). Each pays a $1 seed fee to the treasury and Hyperliquid’s $1 activation.
 - 16:00 b1 creates AI Core (Rider: 40% NVIDIA, 30% Microsoft, 30% Alphabet) and seeds it alone with $999.78 after Relay. The $10 seed fee goes half to b1 as creator, half to the treasury. b3 opens Space & Cars (Rider: 50% SpaceX, 50% Tesla) with $50; it sits at $50 of $100.
 - 17:00 b2 zaps into AI Core at NAV. b5 opens Hedged NVIDIA (Rebalancer: 50% NVIDIA, 50% iNVDA) with $150 of a $200 target.
 - 18:00 b4’s $1,000 fills Space & Cars; b3 and b4 get shares pro rata at $1.00. b6’s $1,000 fills Hedged NVIDIA the same way. b7 creates and seeds Big Tech vs Tesla (Rebalancer: 35% Microsoft, 35% Alphabet, 30% iTSLA).
