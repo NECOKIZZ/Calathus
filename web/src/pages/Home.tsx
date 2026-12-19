@@ -120,8 +120,8 @@ function Desk({ children }: { children: React.ReactNode }) {
 function Hero() {
   return (
     <Desk>
-    <section className="wrap" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 24, minHeight: "calc(100vh - 108px)", padding: "72px 32px 48px", position: "relative", zIndex: 2 }}>
-      <div style={{ maxWidth: 640, position: "relative", zIndex: 35 }}>
+    <section className="wrap hero" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 24, minHeight: "calc(100vh - 108px)", padding: "72px 32px 48px", position: "relative", zIndex: 2 }}>
+      <div className="hero-copy" style={{ maxWidth: 640, position: "relative", zIndex: 35 }}>
         <motion.h1 className="display h1" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.1, ease: [0.2, 0.8, 0.2, 1] }}>
           The market,
           <br />

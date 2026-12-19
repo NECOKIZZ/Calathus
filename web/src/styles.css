@@ -2,7 +2,9 @@
    metal buttons with a lit top edge, tiny mono labels, editorial serif for big words.
    Type: PP Editorial New (display; Instrument Serif stands in until the licence is bought),
    Inter (text), JetBrains Mono (labels, numbers in tables).
-   Four brand colours: black, white, lime, forest. Greys are black or white at lower strength. */
+   Brand (approved 19 Dec 2026): forest is the room, lime is the voltage (one accent per view),
+   paper carries the words. Dark pages sit on night, forest pushed almost to black; light pages
+   keep the site's cream #fafaf7 with ink and forest. The landing hero keeps the woven-basket photo. */
 
 :root {
   --black: #000000;
@@ -10,37 +12,41 @@
   --forest: #123e2b;
   --lime: #d2e39a;
 
-  --bg: #050505;
-  --bg-1: #0a0a0a;
-  --bg-2: #101010;
-  --text: #f2f2f2;
-  --text-2: #a3a3a3;
-  --text-3: #6b6b6b;
-  --faint: #444444;
-  --line: #1f1f1f;
-  --line-2: #2c2c2c;
-  --hover: rgba(255, 255, 255, 0.03);
-  --field: #0a0a0a;
+  --paper: #f3efe4;
+  --night: #07120c;
+  --ink: #0b0c0e;
+
+  --bg: #07120c;
+  --bg-1: #0a1710;
+  --bg-2: #0f1f16;
+  --text: #f3efe4;
+  --text-2: #b9b4a6;
+  --text-3: #7f8a80;
+  --faint: #3d4a42;
+  --line: #17271e;
+  --line-2: #223429;
+  --hover: rgba(243, 239, 228, 0.03);
+  --field: #0a1710;
   --accent: #d2e39a;
   --up: #d2e39a;
-  --down: #a3a3a3;
-  --nav-bg: rgba(5, 5, 5, 0.82);
+  --down: #b9b4a6;
+  --nav-bg: rgba(7, 18, 12, 0.82);
 
   /* metal: the primary button, lit from above */
-  --metal: linear-gradient(180deg, #ffffff 0%, #ececec 55%, #d4d4d4 100%);
-  --metal-ink: #050505;
-  --metal-edge: inset 0 1px #ffffff, inset 0 -1px rgba(0, 0, 0, 0.35);
+  --metal: linear-gradient(180deg, #fbf8f0 0%, #f3efe4 55%, #dcd6c6 100%);
+  --metal-ink: #07120c;
+  --metal-edge: inset 0 1px #fffdf6, inset 0 -1px rgba(0, 0, 0, 0.35);
   --metal-lime: linear-gradient(180deg, #eef6cf 0%, #d2e39a 55%, #b3c578 100%);
   --metal-lime-edge: inset 0 1px #f8fde6, inset 0 -1px rgba(0, 0, 0, 0.35);
   /* sheen: a faint diagonal catch on dark surfaces */
-  --sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.02) 42%, rgba(255, 255, 255, 0.05) 100%);
-  --sheen-soft: linear-gradient(135deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.01) 45%, rgba(255, 255, 255, 0.03) 100%);
+  --sheen: linear-gradient(135deg, rgba(243, 239, 228, 0.07) 0%, rgba(243, 239, 228, 0.02) 42%, rgba(243, 239, 228, 0.05) 100%);
+  --sheen-soft: linear-gradient(135deg, rgba(243, 239, 228, 0.045) 0%, rgba(243, 239, 228, 0.01) 45%, rgba(243, 239, 228, 0.03) 100%);
   --field-edge: inset 0 1px rgba(0, 0, 0, 0.6);
   --card-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
   /* the woven basket behind the hero */
   --basket: url("./assets/basket/basket-dark.jpg");
-  --scrim: rgba(5, 5, 5, 0.55);
-  --basket-fade: linear-gradient(180deg, rgba(5, 5, 5, 0.12) 0%, rgba(5, 5, 5, 0.18) 62%, #050505 100%);
+  --scrim: rgba(7, 18, 12, 0.55);
+  --basket-fade: linear-gradient(180deg, rgba(7, 18, 12, 0.12) 0%, rgba(7, 18, 12, 0.18) 62%, #07120c 100%);
 
   --f-display: "PP Editorial New", "Instrument Serif", "Iowan Old Style", Georgia, serif;
   --f-serif: var(--f-display);
@@ -304,7 +310,7 @@ img {
 }
 
 .btn-lime {
-  color: #050505;
+  color: #07120c;
   background-image: var(--metal-lime);
   box-shadow: var(--metal-lime-edge);
 }
@@ -800,12 +806,12 @@ img {
   min-height: 86px;
   padding: 12px 14px 14px;
   border-radius: 2px;
-  background: rgba(5, 5, 5, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(7, 18, 12, 0.82);
+  border: 1px solid rgba(243, 239, 228, 0.18);
   box-shadow: inset 0 1px rgba(255, 255, 255, 0.12), 0 18px 40px rgba(0, 0, 0, 0.5);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
-  color: #f2f2f2;
+  color: #f3efe4;
   text-align: left;
 }
 
@@ -1212,6 +1218,36 @@ img {
   color: var(--text);
 }
 
+/* ------------------------------------------------------------ the hand sits on the basket's centre
+   The weave's centre is at 70% across and 49% down the photo. These keep that point under the
+   middle card at every width, instead of at a fixed 70% of the screen. */
+@media (min-width: 1101px) {
+  .basket-bg::before {
+    /* the fan's centre: the right edge of the content box, less half the 738px fan */
+    --fan-x: min(50vw + 215px, 100vw - 401px);
+    --bw: max(100vw, (100vh - 108px) * 1.846, (100vw - var(--fan-x)) * 3.34, var(--fan-x) * 1.43);
+    background-size: cover, var(--bw) auto;
+    background-position: center, calc(var(--fan-x) - var(--bw) * 0.7) 50%;
+  }
+}
+
+@media (max-width: 1100px) {
+  /* one column, centred, sitting on the hero's floor so the small hand's place is known */
+  .hero {
+    justify-content: center !important;
+    align-items: flex-end !important;
+  }
+  .hero-copy {
+    width: 100%;
+    margin: 0 auto;
+  }
+  /* the small hand's centre is about 241px above the hero's foot (48px padding + 193px) */
+  .basket-bg::before {
+    background-size: cover, auto 1400px;
+    background-position: center, left calc(50vw - 1809px) bottom -470px;
+  }
+}
+
 /* ------------------------------------------------------------ responsive: desktop first */
 .show-md {
   display: none;
@@ -1521,5 +1557,32 @@ img {
   .pf-row > :nth-child(3),
   .pf-row > :nth-child(5) {
     display: none;
+  }
+}
+
+/* a staked position in the live league: name, shares, owed, actions */
+.pf-row.pf-stake {
+  grid-template-columns: 1fr 120px 110px 170px;
+}
+/* a basket's holdings: name, weight, value */
+.hold-row {
+  grid-template-columns: 1fr 90px 140px;
+}
+@media (max-width: 720px) {
+  .pf-row.pf-stake {
+    grid-template-columns: 1fr auto;
+  }
+  .pf-row.pf-stake > :nth-child(2) {
+    display: none;
+  }
+  .pf-row.pf-stake > :nth-child(3) {
+    display: block;
+  }
+  .pf-row.pf-stake > :nth-child(4) {
+    grid-column: 1 / -1;
+  }
+  .hold-row {
+    grid-template-columns: 1fr 56px 96px;
+    gap: 10px !important;
   }
 }
