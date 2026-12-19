@@ -58,6 +58,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     uint16 public constant MAX_CREATOR_FEE_BPS = 50; //    0.5%; the app defaults to 0.25%
     uint256 public constant MIN_SEED_USD = 10e18; //       $10
     uint256 public constant INVERSE_SEED_USD = 200e18; //  every new inverse token's seed
+    uint16 public constant SHARED_SEED_MIN_BPS = 9700; //  a shared seed must arrive worth 97% of its target
     uint256 public constant INITIAL_SHARE_USD = 10e18; //  a new basket's share starts at $10
     uint256 public constant MAX_VARIANTS = 5; //           live baskets with the same token set
     uint256 public constant MIN_THESIS_BYTES = 40;
@@ -226,7 +227,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
 
     // ------------------------------------------------------------------ create
     function createBasket(NewBasket calldata p) external nonReentrant returns (address basket) {
-        basket = _create(p, msg.sender);
+        basket = _create(p, msg.sender, msg.sender, 0);
     }
 
     /// @notice Create a basket for `creator`, with the seed paid by the caller: the zap router, which
@@ -234,7 +235,46 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     /// and the seed check are exactly those of `createBasket`, and the creator gets the shares.
     function createBasketFor(NewBasket calldata p, address creator) external nonReentrant returns (address basket) {
         if (msg.sender != zapper || creator == address(0)) revert NotZapper();
-        basket = _create(p, creator);
+        basket = _create(p, creator, creator, 0);
+    }
+
+    /// @notice Create a basket from a shared seed (SPEC section 5): the zap router calls this for the
+    /// shared-seeding contract. `creator` is whoever opened the seed; the shares go to `sharesTo` (the
+    /// seeding contract), which splits them among the committers. `fixedRequiredUsd18` is the seed
+    /// target fixed when the seed opened, so a later HYPE move cannot strand a filled seed; the
+    /// variant-doubling minimum still applies at fill.
+    function createSeededBasket(NewBasket calldata p, address creator, address sharesTo, uint256 fixedRequiredUsd18)
+        external
+        nonReentrant
+        returns (address basket)
+    {
+        if (msg.sender != zapper || creator == address(0) || sharesTo == address(0) || fixedRequiredUsd18 == 0) {
+            revert NotZapper();
+        }
+        basket = _create(p, creator, sharesTo, fixedRequiredUsd18);
+    }
+
+    /// @notice Check a basket against every creation rule without creating it, and return the seed it
+    /// needs (USD, 18 decimals). The shared-seeding contract calls this when a seed opens, so a basket
+    /// that could never be created never collects money. `p.seedAmounts` must have one entry per token
+    /// (values are ignored).
+    function previewCreate(NewBasket calldata p) external view returns (uint256 requiredUsd18) {
+        if (p.mode == BasketVault.Mode.REBALANCER && !rebalancerLive) revert ModeNotLive();
+        _checkRules(p);
+        if (hypePriceUsd18 == 0 || block.timestamp > hypePriceUpdatedAt + 1 days) revert HypePriceStale();
+        address[] storage same = _byComposition[compositionOf(p.tokens)];
+        uint256 live;
+        for (uint256 i; i < same.length; ++i) {
+            BasketVault b = BasketVault(same[i]);
+            if (b.totalSupply() <= b.DEAD_SHARES()) continue;
+            uint256 gap = weightGap(p.weightsBps, b.weights());
+            if (gap < MIN_GAP_BPS) revert BasketTooSimilar(same[i], gap);
+            ++live;
+        }
+        if (live >= MAX_VARIANTS) revert TooManyVariants();
+        uint256 target = seedTargetFor(p.tokens, p.weightsBps);
+        uint256 variantMin = minSeedFor(live);
+        requiredUsd18 = target > variantMin ? target : variantMin;
     }
 
     function setZapper(address zapper_) external onlyOwner {
@@ -243,14 +283,25 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     }
 
     /// The seed comes from msg.sender (the creator, or the zap router paying for them).
-    function _create(NewBasket calldata p, address creator) internal returns (address basket) {
+    function _create(NewBasket calldata p, address creator, address sharesTo, uint256 fixedRequiredUsd18)
+        internal
+        returns (address basket)
+    {
         if (p.mode == BasketVault.Mode.REBALANCER && !rebalancerLive) revert ModeNotLive();
         _checkRules(p);
-        if (hypePriceUsd18 == 0 || block.timestamp > hypePriceUpdatedAt + 1 days) revert HypePriceStale();
+        uint256 seedTarget = fixedRequiredUsd18;
+        if (seedTarget == 0) {
+            if (hypePriceUsd18 == 0 || block.timestamp > hypePriceUpdatedAt + 1 days) revert HypePriceStale();
+            seedTarget = seedTargetFor(p.tokens, p.weightsBps);
+        }
         bytes32 composition = compositionOf(p.tokens);
         uint256 live = _checkNotClone(composition, p.weightsBps);
-        uint256 seedTarget = seedTargetFor(p.tokens, p.weightsBps);
         uint256 required = seedTarget > minSeedFor(live) ? seedTarget : minSeedFor(live);
+        // A shared seed's target is the money committed; the 1% seed fee comes out of it and the
+        // legs are bought at market, so what arrives is a little less. The seeding contract already
+        // refuses a fill worth under 98% of the dollars it spent; here a shared seed must reach 97%
+        // of its target (1% fee plus 2% for prices), so a filled seed is never stranded by its fee.
+        if (fixedRequiredUsd18 != 0) required = required * SHARED_SEED_MIN_BPS / 10_000;
         uint256 seedUsd = _checkSeed(p.tokens, p.weightsBps, p.seedAmounts, required);
 
         BasketVault vault =
@@ -263,7 +314,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
             uint256 got = t.balanceOf(basket) - before;
             if (got != p.seedAmounts[i]) revert BadTransfer(p.tokens[i], p.seedAmounts[i], got);
         }
-        vault.seed(p.seedAmounts, Math.mulDiv(seedUsd, 1e18, INITIAL_SHARE_USD));
+        vault.seed(p.seedAmounts, Math.mulDiv(seedUsd, 1e18, INITIAL_SHARE_USD), sharesTo);
 
         baskets.push(basket);
         isBasket[basket] = true;

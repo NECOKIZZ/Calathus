@@ -206,7 +206,14 @@ For every new inverse token and every new basket, following LiquidV.
 - **Seed fee.** 1% of each commitment, taken only when the seed fills. For a basket, half goes to its creator and half to the treasury; for an inverse token, all goes to the treasury. No zap fee on top. LiquidV charges 1% on every buy before seed and splits it between its early-backer pot, itself and the trader.
 - **No early-backer reward in v1.** LiquidV pays one from a slice of that 1%. Calathus can add it later the same way, from the seed fee.
 
-A basket normally adds an inverse token that has already seeded; the basket-fills-it case above is the exception, and only when the slice is at least $200. That coordinator is deferred: the seed-target rule keeps the $200 slice term, but zap-create does not yet call commitSeedFor for a not-yet-live leg or finish the basket once that seed fills, so today the inverse token must seed first.
+**Shared basket seeding (`BasketSeeder`).** A basket can be seeded by one person in one go (`createBasket`, or `zapCreate` with dollars) or by several people together:
+
+- **Open.** Whoever opens the seed is the basket’s creator. The basket is checked against every creation rule first (`factory.previewCreate`), and its target is fixed in dollars then. The creator’s opening commitment must be at least 10% of the target and stays locked until the seed fills or is refunded (owner’s rule, 19 Dec 2026); anything the creator adds above that can be taken back.
+- **Commit and leave.** Anyone commits dollars, at least $1 each, up to 256 committers. Other committers can take their money back before the seed fills, which frees their place.
+- **Fill.** Once the target is met anyone can fill it. Each not-yet-live inverse token in the basket is seeded first from its slice of the money (at least $200 by the target rule), paying that i token’s own 1% seed fee, and those i token shares become the basket’s leg. The rest pays the basket’s 1% seed fee, half to the creator and half to the treasury, and the router buys the other legs. Everyone gets shares in proportion to what they put in. A fill reverts if the seed comes out worth less than 98% of the dollars spent at the factory’s prices, so nobody can fill it at a bad price; a shared seed must arrive worth at least 97% of its target (1% fee plus 2% for prices).
+- **Refund.** If it hasn’t filled 7 days after it opened, everyone, the creator included, takes back exactly what they put in.
+
+This is also how a basket fills a new inverse token from its own seed: `zapCreate` alone still needs every inverse leg live.
 
 ## 6. Accounts: one per inverse token
 

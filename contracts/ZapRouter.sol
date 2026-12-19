@@ -92,6 +92,8 @@ contract ZapRouter is Ownable, ReentrancyGuard {
     address public immutable factory;
     IPoolManager public immutable poolManager; // address(0) on a chain without Uniswap v4
     address public feeTo;
+    /// The shared-seeding contract (BasketSeeder), the only caller of seedCreate.
+    address public seeder;
 
     struct Route {
         bool v4;
@@ -114,6 +116,8 @@ contract ZapRouter is Ownable, ReentrancyGuard {
     event ZappedIn(address indexed basket, address indexed by, address indexed receiver, uint256 usdIn, uint256 protocolFee, uint256 creatorFee, uint256 shares);
     event ZappedOut(address indexed basket, address indexed by, address indexed receiver, uint256 shares, uint256 usdOut, uint256 protocolFee);
     event ZappedCreate(address indexed basket, address indexed creator, uint256 usdIn, uint256 protocolFee);
+    event SeederSet(address seeder);
+    event SeedCreated(address indexed basket, address indexed creator, uint256 usdIn);
 
     error NotBasket(address basket);
     error BadRoute(address token);
@@ -127,6 +131,7 @@ contract ZapRouter is Ownable, ReentrancyGuard {
     error BadFee();
     error FeeRaiseNotDue();
     error ZeroAddress();
+    error NotSeeder();
 
     constructor(address owner_, IERC20 usd_, address factory_, IPoolManager poolManager_, address feeTo_) Ownable(owner_) {
         if (address(usd_) == address(0) || factory_ == address(0) || feeTo_ == address(0)) revert ZeroAddress();
@@ -320,6 +325,59 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         uint256 shares = IERC20(basket).balanceOf(msg.sender);
         if (shares < minShares) revert TooFewShares(shares, minShares);
         emit ZappedCreate(basket, msg.sender, usdIn, protocolFee);
+    }
+
+    function setSeeder(address seeder_) external onlyOwner {
+        seeder = seeder_;
+        emit SeederSet(seeder_);
+    }
+
+    /// @notice Shared seeding (SPEC section 5): the seeding contract hands over the committed dollars
+    /// (after it took the seed fee) plus any legs it already holds (`preBought`: shares of a new inverse
+    /// token it just seeded from the basket's slice). The router buys the other legs at the declared
+    /// weights and creates the basket for `creator`, with the shares going to the seeding contract to
+    /// split. No fee here: the seeding contract took the 1% seed fee. Only the seeding contract may call.
+    function seedCreate(
+        BasketFactory.NewBasket calldata p,
+        uint256 usdIn,
+        uint16[] calldata firstBps,
+        uint256 minShares,
+        address creator,
+        uint256[] calldata preBought,
+        uint256 fixedRequiredUsd18
+    ) external nonReentrant returns (address basket) {
+        if (msg.sender != seeder || seeder == address(0)) revert NotSeeder();
+        uint256 n = p.tokens.length;
+        if (p.weightsBps.length != n || firstBps.length != n || preBought.length != n) revert BadSplit();
+        if (usdIn != 0) usd.safeTransferFrom(msg.sender, address(this), usdIn);
+        uint256[] memory amounts = new uint256[](n);
+        uint256[] memory split = new uint256[](n);
+        uint256 splitSum;
+        for (uint256 i; i < n; ++i) {
+            if (preBought[i] != 0) {
+                IERC20 t = IERC20(p.tokens[i]);
+                uint256 before = t.balanceOf(address(this));
+                t.safeTransferFrom(msg.sender, address(this), preBought[i]);
+                amounts[i] = t.balanceOf(address(this)) - before;
+            } else {
+                split[i] = p.weightsBps[i];
+                splitSum += split[i];
+            }
+        }
+        if (splitSum != 0 && usdIn != 0) {
+            uint256[] memory bought = _buyAll(p.tokens, split, firstBps, usdIn);
+            for (uint256 i; i < n; ++i) amounts[i] += bought[i];
+        } else if (usdIn != 0) {
+            usd.safeTransfer(msg.sender, usdIn); // every leg was pre-bought: rounding dust goes back
+        }
+        BasketFactory.NewBasket memory q = p;
+        q.seedAmounts = amounts;
+        for (uint256 i; i < n; ++i) IERC20(p.tokens[i]).forceApprove(factory, amounts[i]);
+        basket = BasketFactory(factory).createSeededBasket(q, creator, msg.sender, fixedRequiredUsd18);
+        for (uint256 i; i < n; ++i) IERC20(p.tokens[i]).forceApprove(factory, 0);
+        uint256 shares = IERC20(basket).balanceOf(msg.sender);
+        if (shares < minShares) revert TooFewShares(shares, minShares);
+        emit SeedCreated(basket, creator, usdIn);
     }
 
     // ------------------------------------------------------------------ swaps

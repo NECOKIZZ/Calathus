@@ -535,7 +535,7 @@ contract BasketTest is Test {
     function test_only_factory_seeds_once() public {
         BasketVault v = create(aiKings(100e18));
         vm.expectRevert(BasketVault.NotFactory.selector);
-        v.seed(zeros(4), 1e18);
+        v.seed(zeros(4), 1e18, address(this));
     }
 
     function test_zero_and_length_checks() public {
