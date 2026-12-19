@@ -360,8 +360,8 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         if (total < minSeed) revert SeedTooSmall(total);
         for (uint256 i = 0; i < n; ++i) {
             // A basket may fill a new inverse token from its own seed only when
-            // that slice is at least the inverse token's $100 seed.
-            if (tokenInfo[tokens_[i]].kind == Kind.INVERSE && !inverseLive(tokens_[i]) && values[i] < 100e18) {
+            // that slice is at least the inverse token's $200 seed.
+            if (tokenInfo[tokens_[i]].kind == Kind.INVERSE && !inverseLive(tokens_[i]) && values[i] < INVERSE_SEED_USD) {
                 revert InverseSeedSliceTooSmall(tokens_[i], values[i]);
             }
         }
