@@ -734,4 +734,131 @@ contract InverseTokenTest is Test {
         assertTrue(token.woundDown());
         assertEq(usdc.balanceOf(address(token)), 0);
     }
+
+    // ------------------------------------------------------- slow bridges
+    /// A bridge that takes longer than the 5 s / 20 L1 block freeze. Before this fix the
+    /// freeze ended while the money was still between chains, NAV read it as gone, and a
+    /// buyer could mint below the true price (19 Dec sim: NAV up to 20% low).
+    function test_slow_bridge_to_core_keeps_nav_and_stays_frozen() public {
+        vm.prank(alice);
+        token.commitSeed(1000 * USD);
+        token.executeSeed();
+        uint256 nav = token.navUsd();
+        core.setHoldTransfers(true);
+        vm.prank(agent);
+        token.bridgeToCore(500 * USD);
+        settle(); // the fixed freeze is over, the money has not landed
+        settle();
+        assertEq(token.navUsd(), nav, "money in flight still counted");
+        assertTrue(token.isFrozen(), "frozen until it lands");
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.Frozen.selector);
+        token.mint(100 * USD, 0, bob);
+        vm.startPrank(agent);
+        vm.expectRevert(InverseToken.BridgeInFlight.selector);
+        token.moveToPerp(1 * USD);
+        vm.expectRevert(InverseToken.BridgeInFlight.selector);
+        token.bridgeToCore(1 * USD);
+        vm.stopPrank();
+        core.setHoldTransfers(false);
+        core.advance(1);
+        assertEq(token.navUsd(), nav, "landed: counted once");
+        assertFalse(token.isFrozen());
+        vm.prank(bob);
+        token.mint(100 * USD, 0, bob);
+        assertEq(token.toCoreInFlightUsd(), 0, "cleared by the next mint");
+        vm.prank(agent);
+        token.moveToPerp(500 * USD);
+    }
+
+    function test_slow_bridge_to_evm_keeps_nav_and_stays_frozen() public {
+        seed(1000 * USD);
+        vm.prank(agent);
+        token.moveToSpot(50 * USD);
+        settle();
+        uint256 nav = token.navUsd();
+        uint256 idle = token.idleUsd();
+        core.setHoldTransfers(true);
+        vm.prank(agent);
+        token.bridgeToEvm(50 * USD);
+        settle();
+        settle();
+        assertEq(token.navUsd(), nav, "left Core, not on HyperEVM yet: still counted");
+        assertTrue(token.isFrozen());
+        vm.prank(alice);
+        vm.expectRevert(InverseToken.Frozen.selector);
+        token.redeem(1e18, 0, alice);
+        core.setHoldTransfers(false);
+        core.advance(1);
+        assertEq(token.idleUsd(), idle + 50 * USD);
+        assertEq(token.navUsd(), nav);
+        assertFalse(token.isFrozen());
+        // A sale after it landed spends idle cash below the mark it was checked against:
+        // the bridge is cleared first, so the token does not freeze again.
+        vm.prank(alice);
+        token.redeem(50e18, 0, alice);
+        assertEq(token.toEvmInFlightUsd(), 0);
+        assertFalse(token.isFrozen());
+    }
+
+    /// Someone gifts USDC to the Core account while a bridge is slow. That can only make
+    /// NAV read low by the gift (the gifter's loss), never high.
+    function test_gift_during_slow_bridge_never_raises_nav() public {
+        vm.prank(alice);
+        token.commitSeed(1000 * USD);
+        token.executeSeed();
+        uint256 nav = token.navUsd();
+        core.setHoldTransfers(true);
+        vm.prank(agent);
+        token.bridgeToCore(500 * USD);
+        settle();
+        core.giftSpot(100 * USD);
+        assertLe(token.navUsd(), nav + 100 * USD);
+        assertGe(token.navUsd(), nav);
+        assertTrue(token.isFrozen(), "a gift smaller than the bridge does not end the freeze");
+        core.giftSpot(400 * USD);
+        assertFalse(token.isFrozen(), "gift as big as the bridge ends it, at the gifter's cost");
+        assertEq(token.navUsd(), nav, "the gift stands in for the bridge: NAV reads low by the gift, the gifter's loss");
+    }
+
+    /// Core drops the action (here: asked for more than spot holds). Nothing leaves, the
+    /// token waits, and after an hour the guardian writes it off with no change to NAV.
+    function test_bridge_core_drops_is_written_off_after_an_hour() public {
+        seed(1000 * USD);
+        uint256 nav = token.navUsd();
+        vm.prank(agent);
+        token.bridgeToEvm(5000 * USD);
+        assertEq(core.failedActions(), 1);
+        settle();
+        assertTrue(token.isFrozen(), "never landed");
+        assertEq(token.navUsd(), nav, "nothing left spot, nothing counted twice");
+        vm.expectRevert(InverseToken.NotDue.selector);
+        token.writeOffBridge();
+        vm.warp(block.timestamp + 1 hours);
+        core.advance(1);
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.NotGuardian.selector);
+        token.writeOffBridge();
+        token.writeOffBridge();
+        assertFalse(token.isFrozen());
+        assertEq(token.navUsd(), nav);
+    }
+
+    /// A bridge to Core that never lands is written off: NAV stops counting it.
+    function test_lost_bridge_to_core_written_off_drops_nav() public {
+        vm.prank(alice);
+        token.commitSeed(1000 * USD);
+        token.executeSeed();
+        uint256 nav = token.navUsd();
+        core.setHoldTransfers(true);
+        vm.prank(agent);
+        token.bridgeToCore(500 * USD);
+        vm.warp(block.timestamp + 1 hours);
+        core.advance(21);
+        assertTrue(token.isFrozen());
+        token.writeOffBridge();
+        assertEq(token.navUsd(), nav - 500 * USD);
+        assertFalse(token.isFrozen());
+    }
 }
+

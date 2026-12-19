@@ -50,9 +50,15 @@ itself:
   nothing (no `/exchange` POST, no contract writes).
 - **Mainnet is double-gated.** `NETWORK=mainnet` additionally requires
   `ALLOW_MAINNET=I_UNDERSTAND_MAINNET` and an explicit `DRY_RUN=false`.
-- **Caps.** `MAX_TRADE_USD` per order and `MAX_DAILY_NOTIONAL_USD` per UTC
-  day, persisted in `STATE_FILE` across restarts. Dry-run trades never
-  spend the cap.
+- **Caps.** `MAX_TRADE_USD` per order, and a daily limit per UTC day tied to
+  the fund's size: `MAX_DAILY_NOTIONAL_BPS` of NAV (default 4x NAV; the
+  busiest day in the 19 Dec simulated week traded 2.2x), never below
+  `MIN_DAILY_NOTIONAL_USD` ($5,000) and never above `MAX_DAILY_NOTIONAL_USD`
+  if set. Spent notional is persisted in `STATE_FILE` across restarts.
+  Dry-run trades never spend the cap.
+- **Bridges that don't land.** The token stays frozen until a bridge lands;
+  the runner waits, and alerts `bridge-not-landed` after 30 minutes. The
+  guardian can `writeOffBridge()` after an hour.
 - **Kill switch.** If `KILL_SWITCH_FILE` exists, the runner halts before
   any read or action (checked before startup validation too).
 - **Fail-closed startup.** Config cross-checks the asset-id trap (order
@@ -131,7 +137,9 @@ From the repo root, tests are `node --test "runner/test/*.test.mjs"`.
 | `PERP_READ_INDEX` | derived | precompile read index, `dex*10000 + index` |
 | `SZ_DECIMALS` | required | cross-checked against meta |
 | `MAX_TRADE_USD` | `1000` | per-order cap |
-| `MAX_DAILY_NOTIONAL_USD` | `5000` | per UTC day, persisted |
+| `MAX_DAILY_NOTIONAL_BPS` | `40000` | daily limit as a share of NAV (4x), per UTC day, persisted |
+| `MIN_DAILY_NOTIONAL_USD` | `5000` | daily limit floor for small funds |
+| `MAX_DAILY_NOTIONAL_USD` | `0` | optional daily ceiling in USD (0 = none) |
 | `POLL_SECONDS` | `30` | minimum 5 |
 | `SLIPPAGE_BPS` | `15` | IOC limit offset from mark |
 | `BAND_LOW_BPS` / `BAND_HIGH_BPS` | `9000` / `11100` | hedge band |

@@ -49,7 +49,7 @@ function makeState(overrides = {}) {
   };
 }
 
-function makeHarness({ config = makeConfig(), state = makeState(), nowMs = NOW_MS, files = {}, placeIocOrder, fail = [] } = {}) {
+function makeHarness({ config = makeConfig(), state = makeState(), nowMs = NOW_MS, nowFn, files = {}, placeIocOrder, fail = [] } = {}) {
   const calls = [];
   const logs = [];
   const fileStore = { ...files };
@@ -86,7 +86,7 @@ function makeHarness({ config = makeConfig(), state = makeState(), nowMs = NOW_M
     contract,
     hyperliquid,
     logger: (line) => logs.push(line),
-    nowFn: () => nowMs,
+    nowFn: nowFn ?? (() => nowMs),
     fileExists: (p) => p in fileStore,
     readFile: (p) => fileStore[p],
     writeFile: (p, body) => {
@@ -238,6 +238,53 @@ test("runner: daily cap blocks the order and alerts", async () => {
   await runner.runCycle();
   assert.ok(!callNames(calls).includes("placeIocOrder"));
   assert.ok(logs.some((l) => l.event === "daily-cap-reached"));
+});
+
+test("runner: the daily limit grows with the fund (4x NAV), past the old $5,000", async () => {
+  // A $100k fund 20% under-hedged after $6,000 of trading today: the old fixed $5,000
+  // left it unhedged until midnight; 4x NAV allows $400,000.
+  const state = makeState({ navUsd: 100_000, idleUsd: 10_000, perpAccountValueUsd: 90_000, signedNotionalUsd: -80_000, leverageBps: 8000 });
+  const files = {
+    "runner-state.json": JSON.stringify({ day: new Date(NOW_MS).toISOString().slice(0, 10), notionalUsd: 6000, trades: 9 }),
+  };
+  const { runner, calls, logs } = makeHarness({ state, files });
+  await runner.runCycle();
+  assert.ok(callNames(calls).includes("placeIocOrder"));
+  assert.ok(!logs.some((l) => l.event === "daily-cap-reached"));
+});
+
+test("runner: a small fund keeps the $5,000 floor, and a set ceiling still binds", async () => {
+  const config = makeConfig({ MAX_DAILY_NOTIONAL_USD: "6000" });
+  const state = makeState({ navUsd: 100_000, idleUsd: 10_000, perpAccountValueUsd: 90_000, signedNotionalUsd: -80_000, leverageBps: 8000 });
+  const files = {
+    "runner-state.json": JSON.stringify({ day: new Date(NOW_MS).toISOString().slice(0, 10), notionalUsd: 5995, trades: 9 }),
+  };
+  const { runner, calls, logs } = makeHarness({ config, state, files });
+  await runner.runCycle();
+  assert.ok(!callNames(calls).includes("placeIocOrder"));
+  const alert = logs.find((l) => l.event === "daily-cap-reached");
+  assert.equal(alert.dailyCapUsd, 6000);
+});
+
+test("runner: a freeze that lasts 30 minutes (a bridge that has not landed) alerts once", async () => {
+  let now = NOW_MS;
+  const { runner, logs } = makeHarness({ state: makeState({ isFrozen: true }), nowFn: () => now });
+  await runner.runCycle();
+  now += 29 * 60_000;
+  await runner.runCycle();
+  assert.equal(logs.filter((l) => l.event === "bridge-not-landed").length, 0);
+  now += 2 * 60_000;
+  await runner.runCycle();
+  now += 60_000;
+  await runner.runCycle();
+  assert.equal(logs.filter((l) => l.event === "bridge-not-landed").length, 1);
+});
+
+test("config: daily limit defaults are 4x NAV, $5,000 floor, no ceiling", () => {
+  const c = makeConfig();
+  assert.equal(c.maxDailyNotionalBps, 40000);
+  assert.equal(c.minDailyNotionalUsd, 5000);
+  assert.equal(c.maxDailyNotionalUsd, 0);
 });
 
 test("runner: live order records daily notional and persists it", async () => {
