@@ -4,30 +4,32 @@ pragma solidity ^0.8.28;
 import {Test} from "forge-std/Test.sol";
 import {InverseToken} from "../contracts/InverseToken.sol";
 import {MockStock} from "../contracts/mocks/MockStock.sol";
-import {MockAccountReader} from "../contracts/mocks/MockAccountReader.sol";
-import {MockCoreWriter} from "../contracts/mocks/MockCoreWriter.sol";
+import {MockHyperCore} from "../contracts/mocks/MockHyperCore.sol";
+import {CoreActions} from "../contracts/interfaces/ICoreWriter.sol";
 
-/// PR #2 second round: LiquidV vault pattern, derived cash, cloid order
-/// tracking with position proof, transit pause, seed at fill.
+/// Agent model (Bounce / LiquidV): the token owns its HyperCore account, approved
+/// trade-only agents hedge, NAV = EVM USDC + bridging + spot USDC + perp account value.
+/// The mock HyperCore decodes the real CoreWriter bytes and keeps real balances.
 contract InverseTokenTest is Test {
     MockStock usdc;
-    MockAccountReader reader;
-    MockCoreWriter writer;
+    MockHyperCore core;
     InverseToken token;
     address alice = makeAddr("alice");
     address bob = makeAddr("bob");
+    address agent = makeAddr("agent");
     address treasury = makeAddr("treasury");
     uint256 constant USD = 1e6;
+    uint32 constant DEX = 1; // a HIP-3 perp dex index
+    uint32 constant SPOT = type(uint32).max;
 
     function setUp() public {
         vm.warp(1_800_000_000); // Friday 2027-01-15 08:00 UTC
         usdc = new MockStock("USD Coin", "USDC", 6);
-        reader = new MockAccountReader();
-        writer = new MockCoreWriter();
-        token = new InverseToken(
-            "Inverse NVIDIA", "iNVDA", address(usdc), treasury, address(reader), address(writer), 1, 0, address(this)
-        );
-        reader.setState(0, 0, 100e18, 100e18, uint64(block.timestamp));
+        core = new MockHyperCore(address(usdc), DEX);
+        token = _deploy();
+        core.setAccount(address(token));
+        core.setExists(true);
+        token.setAgent(0, agent);
         usdc.mint(alice, 1_000_000 * USD);
         usdc.mint(bob, 1_000_000 * USD);
         vm.prank(alice);
@@ -36,744 +38,610 @@ contract InverseTokenTest is Test {
         usdc.approve(address(token), type(uint256).max);
     }
 
-    function fresh(int256 notional, int256 equity, uint256 mark) internal {
-        reader.setState(notional, equity, mark, mark, uint64(block.timestamp));
+    function _deploy() internal returns (InverseToken) {
+        return new InverseToken(
+            "Inverse NVIDIA",
+            "iNVDA",
+            address(usdc),
+            treasury,
+            address(core),
+            address(core),
+            address(core),
+            7,
+            DEX,
+            address(this)
+        );
     }
 
-    /// Simulate the keeper confirming orderStatus=filled, a later fresh reading
-    /// showing the position moved, and any transit landing.
-    function settle(int256 notional, int256 equity, uint256 mark) internal {
-        uint128 cloid = token.outstandingCloid();
-        int256 delta = token.outstandingDeltaUsd();
-        if (cloid != 0) {
-            token.confirmOrderStatus(cloid, uint256(delta < 0 ? -delta : delta));
-        }
+    /// Let a money move settle: past the 5 s and 20 L1 block freeze.
+    function settle() internal {
+        vm.warp(block.timestamp + 6);
         vm.roll(block.number + 1);
-        vm.warp(block.timestamp + 1);
-        fresh(notional, equity, mark);
-        if (cloid != 0) assertTrue(token.confirmOrder(cloid), "order confirms");
-        InverseToken.TransitKind kind = token.transitKind();
-        uint256 amount = token.transitAmountUsd();
-        if (kind == InverseToken.TransitKind.FromCore) {
-            writer.releaseUsd(address(usdc), address(token), amount);
-        }
-        if (kind != InverseToken.TransitKind.None) token.confirmTransit();
+        core.advance(21);
     }
 
-    /// Seed with alice: 1% seed fee, 10% cash, 90% margin, short = net NAV.
+    /// What an agent does off chain, through its own key: keep 10% cash on HyperEVM,
+    /// the rest as perp margin, short = NAV, then record a checkpoint.
+    function hedge() internal {
+        uint256 nav = token.navUsd();
+        uint256 idle = token.idleUsd();
+        uint256 target = nav / 10;
+        vm.startPrank(agent);
+        if (idle > target) {
+            token.bridgeToCore(idle - target);
+            vm.stopPrank();
+            settle();
+            vm.startPrank(agent);
+            token.moveToPerp(core.spotUsdc());
+        } else if (target > idle) {
+            token.moveToSpot(target - idle);
+            vm.stopPrank();
+            settle();
+            vm.startPrank(agent);
+            token.bridgeToEvm(target - idle);
+        }
+        vm.stopPrank();
+        settle();
+        nav = token.navUsd();
+        int256 notional = core.size() * int256(core.markPx()) / 1e30;
+        vm.prank(agent);
+        core.agentTradeUsd(-int256(nav) - notional);
+        core.advance(1);
+        vm.prank(agent);
+        token.checkpoint();
+    }
+
     function seed(uint256 usd) internal returns (uint256 shares) {
         vm.prank(alice);
         token.commitSeed(usd);
         token.executeSeed();
-        uint256 net = usd - usd / 100;
-        uint256 equity = net * 90 / 100;
-        settle(-int256(net), int256(equity), 100e18);
+        hedge();
         shares = token.balanceOf(alice);
     }
 
-    // ------------------------------------------------------------- seed
-    function test_seed_fee_first_shares_at_fill() public {
+    // ------------------------------------------------------------------ seeding
+    function test_seed_fee_first_shares_at_one_dollar() public {
         uint256 shares = seed(1000 * USD);
-        assertEq(shares, 990e18, "net of 1% seed fee at $1");
+        assertEq(shares, 990e18, "net of the 1% seed fee, at $1");
         assertEq(usdc.balanceOf(treasury), 10 * USD, "seed fee to treasury");
-        assertEq(token.navUsd(), 990 * USD);
-        assertEq(token.navPerShare(), 1e18);
-        assertEq(token.freeCashUsd(), 99 * USD, "10% cash target");
-        assertEq(token.leverageBps(), 10000);
-        assertTrue(token.seeded());
+        assertApproxEqAbs(token.navUsd(), 990 * USD, 2);
+        assertApproxEqAbs(token.navPerShare(), 1e18, 1e13);
+        assertApproxEqAbs(token.leverageBps(), 10000, 1);
+        assertApproxEqAbs(token.idleUsd(), 99 * USD, 1, "10% stays on HyperEVM");
     }
 
-    function test_seed_below_target_cannot_execute_and_expires_to_refund() public {
+    function test_seed_pro_rata_and_commit_for() public {
+        vm.prank(alice);
+        token.commitSeed(60 * USD);
+        vm.prank(bob);
+        token.commitSeedFor(alice, 20 * USD);
+        vm.prank(bob);
+        token.commitSeed(20 * USD);
+        assertEq(token.seedCommitterCount(), 2);
+        token.executeSeed();
+        assertEq(token.balanceOf(alice), 79.2e18);
+        assertEq(token.balanceOf(bob), 19.8e18);
+    }
+
+    function test_seed_needs_target_and_commit_minimum() public {
         vm.prank(alice);
         token.commitSeed(50 * USD);
         vm.expectRevert(InverseToken.NotDue.selector);
         token.executeSeed();
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(InverseToken.CommitTooSmall.selector, USD / 2));
+        token.commitSeed(USD / 2);
+        vm.expectRevert(InverseToken.NotSeeded.selector);
+        vm.prank(alice);
+        token.mint(10 * USD, 0, alice);
+    }
+
+    function test_seed_money_cannot_be_bridged_before_seed() public {
+        vm.prank(alice);
+        token.commitSeed(50 * USD);
+        assertEq(token.idleUsd(), 0);
+        vm.prank(agent);
+        vm.expectRevert(InverseToken.InsufficientCash.selector);
+        token.bridgeToCore(1 * USD);
+    }
+
+    function test_seed_refund_and_one_reopen() public {
+        vm.prank(alice);
+        token.commitSeed(40 * USD);
+        vm.prank(alice);
         vm.expectRevert(InverseToken.SeedClosed.selector);
         token.refundSeed();
         vm.warp(block.timestamp + 7 days + 1);
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.SeedClosed.selector);
+        token.commitSeed(60 * USD);
         uint256 before = usdc.balanceOf(alice);
         vm.prank(alice);
         token.refundSeed();
-        assertEq(usdc.balanceOf(alice), before + 50 * USD, "full refund");
-    }
-
-    function test_seed_commit_for_receiver() public {
+        assertEq(usdc.balanceOf(alice) - before, 40 * USD);
+        token.reopenSeedWindow();
+        vm.expectRevert(InverseToken.SeedClosed.selector);
+        token.reopenSeedWindow();
         vm.prank(bob);
-        token.commitSeedFor(alice, 1000 * USD);
+        token.commitSeed(100 * USD);
         token.executeSeed();
-        settle(-990 * int256(USD), 891 * int256(USD), 100e18);
-        assertEq(token.balanceOf(alice), 990e18);
-        assertEq(token.balanceOf(bob), 0);
+        assertTrue(token.seeded());
     }
 
-    function test_mint_before_seed_reverts() public {
+    function test_seed_committer_cap() public {
+        for (uint256 i = 0; i < 256; ++i) {
+            address who = address(uint160(0x1000 + i));
+            vm.prank(alice);
+            token.commitSeedFor(who, 1 * USD);
+        }
         vm.prank(alice);
-        vm.expectRevert(InverseToken.NotSeeded.selector);
-        token.mint(100 * USD, 0, alice, 0);
+        vm.expectRevert(InverseToken.TooManyCommitters.selector);
+        token.commitSeedFor(bob, 1 * USD);
     }
 
-    // ------------------------------------------------------------- cash / keeper
-    function test_cash_derived_from_balance_keeper_cannot_inflate() public {
-        seed(1000 * USD);
-        // No keeper-set cash exists; confirming a transit that never started reverts.
-        vm.expectRevert(InverseToken.NotDue.selector);
-        token.confirmTransit();
-        // A donation is real backing and lifts NAV pro rata; it cannot be drained.
-        usdc.mint(address(token), 99 * USD);
-        assertEq(token.freeCashUsd(), 198 * USD);
-        assertEq(token.navUsd(), 1089 * USD);
-        uint256 before = usdc.balanceOf(alice);
-        vm.prank(alice);
-        uint256 payout = token.redeem(99e18, 0, alice, 0);
-        assertLe(payout, 110 * USD, "at most NAV value of the shares");
-        assertEq(usdc.balanceOf(alice), before + payout);
-    }
-
-    function test_corewriter_called_by_token_not_adapter() public {
-        seed(1000 * USD);
-        assertEq(writer.lastCaller(), address(token), "token itself is the HL account");
-        assertTrue(writer.lastCloid() != 0, "order carried a cloid");
-    }
-
-    function test_guardian_and_keeper_zero_checks() public {
-        vm.expectRevert(InverseToken.ZeroAddress.selector);
-        token.setKeeper(address(0));
-        vm.expectRevert(InverseToken.ZeroAddress.selector);
-        token.setGuardian(address(0));
-        vm.prank(alice);
+    // ------------------------------------------------------------------- agents
+    function test_set_agent_sends_real_add_api_wallet_action() public {
+        address a2 = makeAddr("agent2");
+        token.setAgent(1, a2);
+        assertEq(core.lastActionId(), CoreActions.ADD_API_WALLET);
+        assertEq(core.lastAction(), abi.encodePacked(uint8(1), uint24(9), abi.encode(a2, "AGENT_1")));
+        assertEq(core.agentByName("AGENT_1"), a2);
+        assertTrue(token.isOperator(a2));
+        token.setAgent(1, address(0));
+        assertFalse(core.isAgent(a2), "revoked on Core");
+        assertFalse(token.isOperator(a2), "and on HyperEVM");
+        vm.expectRevert(InverseToken.BadSlot.selector);
+        token.setAgent(3, a2);
+        vm.prank(agent);
         vm.expectRevert(InverseToken.NotGuardian.selector);
-        token.setGuardian(bob);
-        token.setGuardian(bob);
-        assertEq(token.guardian(), bob);
+        token.setAgent(1, agent);
     }
 
-    // ------------------------------------------------------------- mint
-    function test_instant_mint_trade_cost_kept_and_short_grows() public {
+    function test_set_agent_needs_core_account() public {
+        MockHyperCore c2 = new MockHyperCore(address(usdc), DEX);
+        InverseToken t2 = new InverseToken(
+            "x", "x", address(usdc), treasury, address(c2), address(c2), address(c2), 7, DEX, address(this)
+        );
+        c2.setAccount(address(t2));
+        vm.expectRevert(InverseToken.NoCoreAccount.selector);
+        t2.setAgent(0, agent);
+    }
+
+    function test_only_operators_move_money() public {
         seed(1000 * USD);
-        vm.prank(bob);
-        uint256 shares = token.mint(100 * USD, 99e18, bob, 0);
-        assertEq(shares, 99_950_000_000_000_000_000, "0.05% trade cost kept");
-        assertEq(usdc.balanceOf(treasury), 10 * USD, "trade cost not to treasury");
-        uint128 cloid = token.outstandingCloid();
-        int256 delta = token.outstandingDeltaUsd();
-        assertTrue(cloid != 0);
-        assertEq(delta, int256(100 * USD), "short grows by gross");
-        settle(-1090 * int256(USD), 981 * int256(USD), 100e18);
-        assertEq(token.navUsd(), 1090 * USD);
-        assertEq(token.freeCashUsd(), 109 * USD, "cash back at 10% target");
-        assertEq(token.leverageBps(), 10000);
+        vm.startPrank(bob);
+        vm.expectRevert(InverseToken.NotOperator.selector);
+        token.bridgeToCore(1 * USD);
+        vm.expectRevert(InverseToken.NotOperator.selector);
+        token.bridgeToEvm(1 * USD);
+        vm.expectRevert(InverseToken.NotOperator.selector);
+        token.moveToPerp(1 * USD);
+        vm.expectRevert(InverseToken.NotOperator.selector);
+        token.moveToSpot(1 * USD);
+        vm.expectRevert(InverseToken.NotOperator.selector);
+        token.checkpoint();
+        vm.stopPrank();
     }
 
-    function test_mint_min_shares_protects_buyer() public {
+    function test_money_moves_use_hyper_evm_lib_encoding() public {
         seed(1000 * USD);
-        vm.prank(bob);
-        vm.expectRevert();
-        token.mint(100 * USD, 101e18, bob, 0);
+        vm.prank(agent);
+        token.moveToSpot(5 * USD);
+        assertEq(
+            core.lastAction(),
+            abi.encodePacked(
+                uint8(1), uint24(13), abi.encode(address(token), address(0), DEX, SPOT, uint64(0), uint64(5e8))
+            )
+        );
+        settle();
+        vm.prank(agent);
+        token.bridgeToEvm(5 * USD);
+        assertEq(
+            core.lastAction(),
+            abi.encodePacked(
+                uint8(1),
+                uint24(13),
+                abi.encode(
+                    address(0x2000000000000000000000000000000000000000), address(0), SPOT, SPOT, uint64(0), uint64(5e8)
+                )
+            )
+        );
+        settle();
+        assertEq(core.failedActions(), 0);
+        assertApproxEqAbs(token.idleUsd(), 104 * USD, 1);
     }
 
-    function test_request_mint_priced_at_execution_not_request() public {
-        seed(1000 * USD);
-        vm.prank(bob);
-        uint256 id = token.requestMint(110 * USD, 0, bob);
-        assertEq(token.balanceOf(bob), 0, "escrow only");
-        assertEq(token.navUsd(), 990 * USD, "escrow is not NAV");
-        // NVIDIA falls 10%: NAV/share 1.10 before execution.
-        fresh(-990 * int256(USD), 990 * int256(USD), 90e18);
-        assertEq(token.navPerShare(), 1.1e18);
-        uint256 shares = token.executeMint(id);
-        assertApproxEqAbs(shares, 99_950_000_000_000_000_000, 1e15, "priced at 1.10, less trade cost");
-    }
-
-    function test_request_mint_refund_after_timeout() public {
-        seed(1000 * USD);
-        vm.prank(bob);
-        uint256 id = token.requestMint(100 * USD, 0, bob);
-        vm.prank(bob);
-        vm.expectRevert(InverseToken.TimeoutNotReached.selector);
-        token.refundMint(id);
-        vm.warp(block.timestamp + 1 days);
-        uint256 before = usdc.balanceOf(bob);
-        vm.prank(bob);
-        token.refundMint(id);
-        assertEq(usdc.balanceOf(bob), before + 100 * USD);
-    }
-
-    function test_sub10_mint_held_in_pending_trade_fee_still_charged() public {
-        seed(1000 * USD);
-        uint256 callsBefore = writer.calls();
-        vm.prank(bob);
-        uint256 shares = token.mint(5 * USD, 0, bob, 0);
-        assertEq(shares, 4_997_500_000_000_000_000);
-        assertEq(token.pendingTradeUsd(), int256(5 * USD), "held under $10");
-        assertEq(writer.calls(), callsBefore, "no order placed");
-        uint128 cloid = token.outstandingCloid();
-        assertEq(cloid, 0);
-    }
-
-    // ------------------------------------------------------------- transit
-    function test_mint_redeem_accrue_while_order_and_transit_pending() public {
-        seed(1000 * USD);
-        vm.prank(bob);
-        token.mint(100 * USD, 0, bob, 0); // order + transit now outstanding
-        // Finding C: basket buys must not revert here. The mint prices at NAV
-        // and its short obligation accrues to pendingTradeUsd.
-        vm.prank(bob);
-        uint256 shares = token.mint(10 * USD, 0, bob, 0);
-        assertGt(shares, 9e18, "mint succeeds while order outstanding");
-        assertEq(token.pendingTradeUsd(), int256(10 * USD), "obligation accrued, no second order");
-        vm.prank(alice);
-        uint256 payout = token.redeem(10e18, 0, alice, 0);
-        assertGt(payout, 9 * USD, "redeem succeeds while order outstanding");
-        assertLt(token.pendingTradeUsd(), int256(USD), "sale netted against the accrued mint");
-        vm.prank(alice);
-        uint256 id = token.requestRedeem(10e18, alice);
-        assertEq(id, 0, "queue stays open");
-        settle(-1090 * int256(USD), 981 * int256(USD), 100e18);
-        // No double count after arrival: NAV is seed 990 + 100 + 10 - 10, fees aside.
-        assertApproxEqAbs(token.navUsd(), 1090 * USD, USD / 10);
-    }
-
-    function test_confirm_transit_requires_observed_arrival() public {
+    // ------------------------------------------------------- NAV and the freeze
+    function test_nav_holds_across_a_bridge_and_freeze_blocks_trading() public {
         vm.prank(alice);
         token.commitSeed(1000 * USD);
         token.executeSeed();
-        // Reader still shows no Core cash: arrival not observed.
-        vm.expectRevert(InverseToken.NotDue.selector);
-        token.confirmTransit();
-    }
-
-    // ------------------------------------------------------------- redeem
-    function test_instant_redeem_cuts_short_and_refills_cash() public {
-        seed(1000 * USD);
-        uint256 before = usdc.balanceOf(alice);
+        uint256 nav = token.navUsd();
+        vm.prank(agent);
+        token.bridgeToCore(500 * USD);
+        assertEq(token.navUsd(), nav, "USDC in flight counted this L1 block");
+        assertTrue(token.isFrozen());
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.Frozen.selector);
+        token.mint(10 * USD, 0, bob);
         vm.prank(alice);
-        uint256 payout = token.redeem(50e18, 49 * USD, alice, 0);
-        assertEq(usdc.balanceOf(alice), before + payout);
-        uint128 cloid = token.outstandingCloid();
-        int256 delta = token.outstandingDeltaUsd();
-        assertTrue(cloid != 0, "cut order placed in the same call");
-        assertEq(delta, -49 * int256(USD), "short cut by NAV that left, floored to $1 step");
-        assertEq(writer.lastPriceLimit(), 100_150_000_000_000_000_000, "IOC limit +0.15%, set in contract");
-        settle(-940_275_000, 846_247_500, 100e18);
-        assertApproxEqAbs(token.leverageBps(), 10000, 5, "leverage restored, no jump");
-        assertApproxEqAbs(token.freeCashUsd(), token.navUsd() / 10, 2, "cash back at target");
+        vm.expectRevert(InverseToken.Frozen.selector);
+        token.redeem(1e18, 0, alice);
+        vm.expectRevert(InverseToken.Frozen.selector);
+        token.processRedemptions(1);
+        // 5 seconds pass but only 1 L1 block: still frozen.
+        vm.warp(block.timestamp + 6);
+        core.advance(1);
+        assertEq(token.navUsd(), nav, "landed in spot next block");
+        assertTrue(token.isFrozen());
+        core.advance(20);
+        assertFalse(token.isFrozen());
+        vm.prank(bob);
+        token.mint(10 * USD, 0, bob);
     }
 
-    function test_redeem_bigger_than_cash_reverts_cleanly() public {
+    function test_nav_tracks_minus_one_x() public {
+        seed(1000 * USD);
+        core.setPrices(110e18, 110e18);
+        assertApproxEqRel(token.navPerShare(), 0.9e18, 1e14, "stock +10% = token -10%");
+        assertApproxEqAbs(token.trackingGapBps(), 0, 1);
+        assertTrue(token.rebalanceDue(), "1.22x is outside the band");
+        hedge();
+        assertApproxEqAbs(token.leverageBps(), 10000, 2);
+        assertApproxEqRel(token.navPerShare(), 0.9e18, 1e14);
+    }
+
+    function test_funding_flows_into_nav() public {
+        seed(1000 * USD);
+        core.applyFunding(int256(2 * USD));
+        assertApproxEqAbs(token.navUsd(), 992 * USD, 2);
+    }
+
+    // ---------------------------------------------------------------------- mint
+    function test_mint_at_nav_keeps_trade_cost() public {
+        seed(1000 * USD);
+        uint256 nps = token.navPerShare();
+        vm.prank(bob);
+        uint256 shares = token.mint(100 * USD, 0, bob);
+        assertEq(shares, uint256(99.95e6) * 1e30 / nps, "0.05% stays in the token");
+        assertGt(token.navPerShare(), nps, "kept fee lifts NAV for holders");
+        assertEq(usdc.balanceOf(treasury), 10 * USD, "no new treasury fee on mint");
+    }
+
+    function test_mint_min_shares_and_minimum() public {
+        seed(1000 * USD);
+        vm.prank(bob);
+        vm.expectRevert();
+        token.mint(100 * USD, 100e18, bob);
+        vm.prank(bob);
+        vm.expectRevert(abi.encodeWithSelector(InverseToken.MintTooSmall.selector, USD / 2));
+        token.mint(USD / 2, 0, bob);
+    }
+
+    function test_mint_capped_while_unhedged() public {
+        seed(1000 * USD);
+        vm.prank(bob);
+        vm.expectRevert();
+        token.mint(3000 * USD, 0, bob);
+        vm.prank(bob);
+        token.mint(2000 * USD, 0, bob);
+        hedge();
+        vm.prank(bob);
+        token.mint(2000 * USD, 0, bob);
+    }
+
+    function test_mint_pauses_on_missed_heartbeat() public {
+        seed(1000 * USD);
+        vm.warp(block.timestamp + 26 hours + 1);
+        core.advance(1);
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.HeartbeatMissed.selector);
+        token.mint(10 * USD, 0, bob);
+        vm.prank(agent);
+        token.checkpoint();
+        vm.prank(bob);
+        token.mint(10 * USD, 0, bob);
+    }
+
+    function test_mint_blocked_when_stale_wrong_sign_or_paused() public {
+        seed(1000 * USD);
+        core.setCoreTime(uint64(block.timestamp - 301));
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.Stale.selector);
+        token.mint(10 * USD, 0, bob);
+        core.advance(1);
+        vm.prank(agent);
+        core.agentTradeUsd(2000 * int256(USD));
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.WrongSign.selector);
+        token.mint(10 * USD, 0, bob);
+        vm.prank(agent);
+        core.agentTradeUsd(-2000 * int256(USD));
+        token.setMintsPaused(true);
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.Paused.selector);
+        token.mint(10 * USD, 0, bob);
+    }
+
+    // -------------------------------------------------------------------- redeem
+    function test_instant_redeem_fees_exact() public {
+        seed(1000 * USD);
+        (uint256 gross, uint256 exitFee, uint256 lowCashFee, uint256 tradeCost, uint256 payout) =
+            token.quoteRedeem(50e18);
+        assertApproxEqAbs(gross, 50 * USD, 1);
+        assertEq(exitFee, (gross * 10 + 9999) / 10000);
+        assertEq(tradeCost, (gross * 5 + 9999) / 10000);
+        assertGt(lowCashFee, 0, "sale takes cash below the 10% buffer");
+        uint256 before = usdc.balanceOf(treasury);
+        vm.prank(alice);
+        uint256 got = token.redeem(50e18, payout, alice);
+        assertEq(got, payout);
+        assertEq(payout, gross - exitFee - lowCashFee - tradeCost);
+        uint256 keep = lowCashFee < gross * 50 / 10000 ? lowCashFee : gross * 50 / 10000;
+        assertEq(usdc.balanceOf(treasury) - before, exitFee + lowCashFee - keep);
+    }
+
+    function test_instant_redeem_needs_cash() public {
         seed(1000 * USD);
         vm.prank(alice);
         vm.expectRevert(InverseToken.InsufficientCash.selector);
-        token.redeem(500e18, 0, alice, 0);
+        token.redeem(200e18, 0, alice);
     }
 
-    function test_kept_fees_do_not_trip_tracking() public {
+    function test_redeem_up_to_splits_and_queues() public {
         seed(1000 * USD);
         vm.prank(alice);
-        token.redeem(90e18, 0, alice, 0); // large sale, low-cash fee kept
-        int256 gap = token.checkTracking();
-        assertApproxEqAbs(gap, 0, 2, "kept fees excluded from token return");
-        assertFalse(token.breakerTripped());
-    }
-
-    function test_redeem_up_to_queues_remainder() public {
-        seed(1000 * USD);
-        vm.prank(alice);
-        (uint256 payout, uint256 redeemed, uint256 queued) = token.redeemUpTo(500e18, 0, alice);
+        (uint256 payout, uint256 redeemed, uint256 queued) = token.redeemUpTo(300e18, 0, alice);
         assertGt(payout, 0);
-        assertGt(redeemed, 0);
         assertGt(queued, 0);
-        assertEq(redeemed + queued, 500e18);
+        assertEq(redeemed + queued, 300e18);
         assertEq(token.queuedShares(), queued);
+        assertEq(token.redeemRequest(0).owner, alice);
     }
 
-    // ------------------------------------------------------------- queue
-    function test_queue_minimum_rejects_dust() public {
+    function test_redeem_up_to_queues_all_when_stale_or_frozen() public {
         seed(1000 * USD);
+        core.setCoreTime(uint64(block.timestamp - 301));
         vm.prank(alice);
-        vm.expectRevert();
-        token.requestRedeem(1, alice);
+        (uint256 payout,, uint256 queued) = token.redeemUpTo(20e18, 0, alice);
+        assertEq(payout, 0);
+        assertEq(queued, 20e18);
+        core.advance(1);
+        vm.prank(agent);
+        token.moveToSpot(1 * USD);
         vm.prank(alice);
-        vm.expectRevert();
-        token.requestRedeem(5e18, alice); // $5 gross under the $10 minimum
+        (payout,, queued) = token.redeemUpTo(20e18, 0, alice);
+        assertEq(payout, 0, "frozen: no instant price");
+        assertEq(queued, 20e18);
     }
 
-    function test_instant_redeem_allowed_above_queue_need() public {
+    function test_redeem_up_to_for_gives_claim_to_seller() public {
         seed(1000 * USD);
+        address router = makeAddr("router");
         vm.prank(alice);
-        token.requestRedeem(10e18, alice); // queue need $10, cash $99
+        token.transfer(router, 300e18);
+        vm.prank(router);
+        (,, uint256 queued) = token.redeemUpToFor(300e18, 0, router, alice);
+        assertGt(queued, 0);
+        InverseToken.RedeemRequest memory r = token.redeemRequest(0);
+        assertEq(r.owner, alice);
+        assertEq(r.receiver, alice);
+        vm.prank(router);
+        vm.expectRevert(InverseToken.NotOwner.selector);
+        token.cancelRedeem(0);
+        uint256 before = token.balanceOf(alice);
         vm.prank(alice);
-        uint256 payout = token.redeem(50e18, 0, alice, 0);
-        assertGt(payout, 49 * USD, "dust queue does not block instant sales");
+        token.cancelRedeem(0);
+        assertEq(token.balanceOf(alice) - before, queued);
     }
 
-    function test_queue_funding_crystallises_at_fill_and_pays() public {
+    function test_small_remainder_goes_back_to_seller() public {
+        seed(1000 * USD);
+        uint256 avail = token.availableForInstantUsd();
+        uint256 sharesForCash = avail * 1e30 / token.navPerShare();
+        address router = makeAddr("router");
+        vm.prank(alice);
+        token.transfer(router, sharesForCash + 5e18);
+        vm.prank(router);
+        (,, uint256 queued) = token.redeemUpToFor(sharesForCash + 5e18, 0, router, alice);
+        assertEq(queued, 0, "the remainder is under $10");
+        assertEq(token.balanceOf(router), 0, "nothing stranded with the router");
+    }
+
+    // --------------------------------------------------------------------- queue
+    function test_queue_paid_after_agent_brings_cash_back() public {
         seed(1000 * USD);
         vm.prank(alice);
         uint256 id = token.requestRedeem(500e18, alice);
-        uint256 paid = token.processRedemptions(1);
-        assertEq(paid, 0, "funding order first");
-        uint128 cloid = token.outstandingCloid();
-        int256 delta = token.outstandingDeltaUsd();
-        assertTrue(cloid != 0);
-        assertLt(delta, 0, "short cut to fund the queue");
+        assertEq(token.processRedemptions(5), 0, "no cash yet");
+        vm.prank(agent);
+        token.moveToSpot(500 * USD);
+        settle();
+        vm.prank(agent);
+        token.bridgeToEvm(500 * USD);
+        settle();
+        uint256 nps = token.navPerShare();
+        uint256 gross = uint256(500e18) * nps / 1e30;
         uint256 before = usdc.balanceOf(alice);
-        // Per-call cap funds it in two rounds: -247 then the remaining -154.
-        settle(-743 * int256(USD), 891 * int256(USD), 100e18);
-        settle(-589 * int256(USD), 891 * int256(USD), 100e18);
-        paid = token.processRedemptions(1);
-        assertEq(paid, 1);
-        // Gross 500, exit 0.5, closing capped at 0.05% = 0.25, payout 499.25.
-        assertEq(usdc.balanceOf(alice), before + 499_250_000);
-        assertEq(token.totalSupply(), 490e18);
-        fresh(-589 * int256(USD), 490 * int256(USD), 100e18);
-        assertApproxEqAbs(token.navUsd(), 490 * USD, USD);
+        assertEq(token.processRedemptions(5), 1);
+        uint256 fees = (gross * 10 + 9999) / 10000 + (gross * 5 + 9999) / 10000;
+        assertEq(usdc.balanceOf(alice) - before, gross - fees);
+        assertTrue(token.redeemRequest(id).done);
+        assertEq(token.queuedShares(), 0);
     }
 
-    /// Audit 3: queue-then-cancel spam can't stall the crank. Each call inspects
-    /// a bounded number of entries and head progress persists between calls.
-    function test_queue_cancel_spam_cannot_stall_crank() public {
-        seed(1000 * USD);
-        vm.startPrank(alice);
-        for (uint256 i = 0; i < 300; ++i) {
-            uint256 spam = token.requestRedeem(10e18, alice);
-            token.cancelRedeem(spam);
-        }
-        token.requestRedeem(10e18, bob);
-        vm.stopPrank();
-        uint256 before = usdc.balanceOf(bob);
-        uint256 paid;
-        for (uint256 i = 0; i < 3 && paid == 0; ++i) {
-            paid += token.processRedemptions(1);
-        }
-        assertEq(paid, 1, "the real sale behind the spam gets paid");
-        assertGt(usdc.balanceOf(bob), before);
-    }
-
-    function test_queue_cancel_returns_shares() public {
+    function test_queue_minimum_and_cancel() public {
         seed(1000 * USD);
         vm.prank(alice);
-        uint256 id = token.requestRedeem(100e18, alice);
+        vm.expectRevert();
+        token.requestRedeem(5e18, alice);
+        vm.prank(alice);
+        uint256 id = token.requestRedeem(20e18, alice);
         vm.prank(bob);
         vm.expectRevert(InverseToken.NotOwner.selector);
         token.cancelRedeem(id);
         vm.prank(alice);
         token.cancelRedeem(id);
-        assertEq(token.balanceOf(alice), 990e18);
-        assertEq(token.queuedShares(), 0);
+        vm.prank(alice);
+        vm.expectRevert(InverseToken.AlreadyDone.selector);
+        token.cancelRedeem(id);
     }
 
-    function test_netting_batch_mint_and_queue_single_net_trade() public {
+    function test_queue_spam_cannot_stall_processing() public {
         seed(1000 * USD);
         vm.prank(bob);
-        token.requestMint(200 * USD, 0, bob);
+        token.mint(20 * USD, 0, bob);
+        for (uint256 i = 0; i < 300; ++i) {
+            vm.prank(bob);
+            uint256 id = token.requestRedeem(11e18, bob);
+            vm.prank(bob);
+            token.cancelRedeem(id);
+        }
+        vm.prank(alice);
+        token.requestRedeem(20e18, alice);
+        uint256 paid;
+        for (uint256 i = 0; i < 3 && paid == 0; ++i) {
+            paid = token.processRedemptions(1);
+        }
+        assertEq(paid, 1, "real entry reached within three calls");
+    }
+
+    function test_queue_is_fifo() public {
+        seed(1000 * USD);
         vm.prank(alice);
         token.requestRedeem(200e18, alice);
-        uint256 callsBefore = writer.calls();
-        token.processBatch(1, 1);
-        assertGt(token.balanceOf(bob), 199e18, "mint executed");
-        uint128 cloid = token.outstandingCloid();
-        assertEq(cloid, 0, "mint and sale netted, no order");
-        assertEq(writer.calls(), callsBefore, "no trade sent");
-        assertLt(token.pendingTradeUsd(), 100_000, "only the closing-fee remainder");
-        assertGt(token.pendingTradeUsd(), 0);
+        vm.prank(alice);
+        token.requestRedeem(20e18, bob);
+        // About $99 of cash: the first entry ($200) cannot be paid, so the second waits.
+        assertEq(token.processRedemptions(5), 0);
     }
 
-    // ------------------------------------------------------------- orders
-    function test_confirm_order_requires_keeper_status_and_position_move() public {
-        seed(1000 * USD);
-        vm.prank(bob);
-        token.mint(100 * USD, 0, bob, 0);
-        uint128 cloid = token.outstandingCloid();
-        vm.roll(block.number + 1);
-        vm.warp(block.timestamp + 1);
-        fresh(-1090 * int256(USD), 981 * int256(USD), 100e18);
-        vm.expectRevert(InverseToken.NotDue.selector);
-        token.confirmOrder(cloid); // keeper has not attested orderStatus
-        token.confirmOrderStatus(cloid, 100 * USD);
-        // Position has not actually moved in this reading.
-        fresh(-990 * int256(USD), 981 * int256(USD), 100e18);
-        assertFalse(token.confirmOrder(cloid), "attestation alone does not finalise");
-        fresh(-1090 * int256(USD), 981 * int256(USD), 100e18);
-        assertTrue(token.confirmOrder(cloid));
-    }
-
-    function test_single_failed_ioc_retries_without_tripping_breaker() public {
-        seed(1000 * USD);
-        vm.prank(bob);
-        token.mint(100 * USD, 0, bob, 0);
-        uint128 cloid = token.outstandingCloid();
-        vm.warp(block.timestamp + 1);
-        fresh(-990 * int256(USD), 981 * int256(USD), 100e18); // unmoved
-        token.failOrder(cloid, 1); // iocCancelRejected, routine on a thin book
-        assertEq(token.pendingTradeUsd(), int256(100 * USD), "obligation restored for retry");
-        assertFalse(token.breakerTripped(), "one failed IOC does not trip the breaker");
-        assertEq(token.consecutiveOrderFailures(), 1);
-        token.confirmTransit(); // margin arrival observed in coreCash
-        uint128 retry = token.flushTrade();
-        assertTrue(retry != 0 && retry != cloid, "failed trade retried from pendingTradeUsd");
-    }
-
-    function test_repeated_failed_iocs_trip_breaker() public {
-        seed(1000 * USD);
-        vm.prank(bob);
-        token.mint(100 * USD, 0, bob, 0);
-        fresh(-990 * int256(USD), 981 * int256(USD), 100e18);
-        token.confirmTransit();
-        for (uint256 i = 0; i < 3; ++i) {
-            uint128 cloid = token.outstandingCloid();
-            assertTrue(cloid != 0);
-            vm.warp(block.timestamp + 1);
-            fresh(-990 * int256(USD), 981 * int256(USD), 100e18); // unmoved
-            token.failOrder(cloid, 1);
-            if (i < 2) {
-                assertFalse(token.breakerTripped());
-                assertTrue(token.flushTrade() != 0, "retry placed");
-            }
-        }
-        assertTrue(token.breakerTripped(), "third consecutive failure trips");
-        assertTrue(token.mintsPaused());
-    }
-
-    function test_expire_order_after_timeout() public {
-        seed(1000 * USD);
-        vm.prank(bob);
-        token.mint(100 * USD, 0, bob, 0);
-        uint128 cloid = token.outstandingCloid();
-        vm.expectRevert(InverseToken.TimeoutNotReached.selector);
-        token.expireOrder(cloid);
-        vm.warp(block.timestamp + 301);
-        fresh(-990 * int256(USD), 981 * int256(USD), 100e18);
-        token.expireOrder(cloid);
-        uint128 afterCloid = token.outstandingCloid();
-        assertEq(afterCloid, 0);
-    }
-
-    function test_one_outstanding_order_globally() public {
-        seed(1000 * USD);
-        vm.prank(bob);
-        token.mint(100 * USD, 0, bob, 0);
-        vm.expectRevert(InverseToken.OrderOutstanding.selector);
-        token.rebalance(0);
-    }
-
-    // ------------------------------------------------------------- rebalance / reset
-    function test_rebalance_not_due_inside_band() public {
+    // ------------------------------------------------------------------- breaker
+    function test_breaker_trips_on_leverage_and_pauses_mints_only() public {
         seed(1000 * USD);
         vm.expectRevert(InverseToken.NotDue.selector);
-        token.rebalance(0);
-    }
-
-    function test_rebalance_capped_and_price_limited() public {
-        seed(1000 * USD);
-        // Stock rips: NAV 600, short 990, leverage 1.65x. Delta to target is
-        // -390 but the per-call cap is 25% of NAV = 150.
-        fresh(-990 * int256(USD), 501 * int256(USD), 150e18);
-        token.rebalance(0);
-        int256 delta = token.outstandingDeltaUsd();
-        assertEq(delta, -150 * int256(USD), "size cap per call");
-        assertEq(writer.lastPriceLimit(), 150_225_000_000_000_000_000, "mark +0.15% limit");
-    }
-
-    function test_rebalance_size_step_rounding() public {
-        seed(1000 * USD);
-        token.setSizeStepUsd(7 * USD);
-        fresh(-990 * int256(USD), 760 * int256(USD), 110e18); // NAV 859, delta -131
-        token.rebalance(0);
-        int256 delta = token.outstandingDeltaUsd();
-        assertEq(delta, -126 * int256(USD), "floored to the $7 size step");
-    }
-
-    function test_daily_reset_skips_sub10_gap() public {
-        seed(1000 * USD);
-        uint256 dayStart = (block.timestamp / 1 days) * 1 days;
-        vm.warp(dayStart + 21 hours);
-        fresh(-990 * int256(USD), 896 * int256(USD), 100e18); // NAV 995, gap $5
-        uint256 callsBefore = writer.calls();
-        uint128 cloid = token.dailyReset();
-        assertEq(cloid, 0, "sub-$10 reset skipped");
-        assertEq(writer.calls(), callsBefore);
-        vm.expectRevert(InverseToken.ResetDone.selector);
-        token.dailyReset();
-    }
-
-    function test_daily_reset_trades_to_target_after_21utc() public {
-        seed(1000 * USD);
-        uint256 dayStart = (block.timestamp / 1 days) * 1 days;
-        vm.warp(dayStart + 20 hours);
-        fresh(-990 * int256(USD), 801 * int256(USD), 100e18);
-        vm.expectRevert(InverseToken.NotDue.selector);
-        token.dailyReset();
-        vm.warp(dayStart + 21 hours);
-        fresh(-990 * int256(USD), 801 * int256(USD), 100e18); // NAV 900
-        token.dailyReset();
-        int256 delta = token.outstandingDeltaUsd();
-        assertEq(delta, -90 * int256(USD));
-        settle(-900 * int256(USD), 801 * int256(USD), 100e18);
-        assertEq(token.leverageBps(), 10000);
-    }
-
-    // ------------------------------------------------------------- breaker / tracking
-    function test_breaker_trips_on_reader_revert() public {
-        seed(1000 * USD);
-        reader.setBroken(true);
-        token.tripBreaker(); // must not revert
-        assertTrue(token.breakerTripped());
-        assertTrue(token.mintsPaused());
-    }
-
-    function test_breaker_trips_on_bad_nav_and_cuts_position() public {
-        seed(1000 * USD);
-        fresh(-990 * int256(USD), -200 * int256(USD), 200e18); // NAV negative
         token.tripBreaker();
-        assertTrue(token.breakerTripped());
-        token.breakerCut();
-        int256 delta = token.outstandingDeltaUsd();
-        assertLt(delta, 0, "breaker cuts the short, not only pauses");
-    }
-
-    function test_breaker_on_leverage_pauses_mints_redeems_open() public {
-        seed(1000 * USD);
-        fresh(-990 * int256(USD), 501 * int256(USD), 150e18); // NAV 600, 1.65x
+        core.setPrices(125e18, 125e18);
         token.tripBreaker();
         assertTrue(token.breakerTripped());
         vm.prank(bob);
         vm.expectRevert(InverseToken.Paused.selector);
-        token.mint(10 * USD, 0, bob, 0);
+        token.mint(10 * USD, 0, bob);
         vm.prank(alice);
-        token.redeem(10e18, 0, alice, 0); // redeems stay open
+        token.redeem(10e18, 0, alice);
+        vm.expectRevert(InverseToken.NotDue.selector);
+        token.clearBreaker();
+        hedge();
+        token.clearBreaker();
+        assertFalse(token.breakerTripped());
     }
 
-    function test_clear_breaker_requires_band() public {
+    function test_breaker_trips_on_stale() public {
         seed(1000 * USD);
-        fresh(-990 * int256(USD), 501 * int256(USD), 150e18);
+        core.setCoreTime(uint64(block.timestamp - 301));
         token.tripBreaker();
-        vm.expectRevert(InverseToken.NotDue.selector);
-        token.clearBreaker();
-        fresh(-600 * int256(USD), 501 * int256(USD), 150e18);
-        token.clearBreaker();
-        assertFalse(token.breakerTripped());
-    }
-
-    function test_tracking_gap_zero_when_inverse_moves_opposite() public {
-        seed(1000 * USD);
-        // Mark +4%, NAV -4%: equity 851.4, cash 99, NAV 950.4
-        fresh(-990 * int256(USD), 851_400_000, 104e18);
-        assertApproxEqAbs(token.trackingGapBps(), 0, 2);
-        token.checkTracking();
-        assertFalse(token.breakerTripped());
-    }
-
-    function test_tracking_breaker_on_large_gap() public {
-        seed(1000 * USD);
-        fresh(-990 * int256(USD), 871_200_000, 100e18); // NAV -2%, mark flat
-        token.checkTracking();
         assertTrue(token.breakerTripped());
     }
 
-    function test_stale_pauses_instant_queue_works() public {
+    function test_breaker_trips_on_reader_revert() public {
         seed(1000 * USD);
-        reader.setState(-990 * int256(USD), 891 * int256(USD), 100e18, 100e18, uint64(block.timestamp - 301));
-        vm.prank(bob);
-        vm.expectRevert(InverseToken.Stale.selector);
-        token.mint(10 * USD, 0, bob, 0);
-        vm.prank(alice);
-        token.requestRedeem(10e18, alice);
-    }
-
-
-    // ------------------------------------------------- re-review round A-H
-    /// A: escrowed mint dollars must not fake a withdrawal's arrival.
-    function test_pending_mint_cannot_fake_withdrawal_arrival() public {
-        seed(1000 * USD);
-        // Escrow sits in the raw balance before the transit even starts.
-        vm.prank(bob);
-        token.requestMint(100 * USD, 0, bob);
-        vm.prank(alice);
-        token.redeem(50e18, 0, alice, 0); // cut order + FromCore refill transit
-        assertEq(uint8(token.transitKind()), uint8(InverseToken.TransitKind.FromCore));
-        uint256 transitAmt = token.transitAmountUsd();
-        assertGt(transitAmt, 40 * USD);
-        // The attack: a fresh escrow at least the transit amount, then confirm.
-        vm.prank(bob);
-        vm.expectRevert(InverseToken.InTransit.selector);
-        token.requestMint(100 * USD, 0, bob);
-        // Core side has debited the withdrawal; EVM side has not received it.
-        fresh(-990 * int256(USD), 846_247_500, 100e18);
-        // The pre-existing escrow does not count as arrival either.
-        vm.expectRevert(InverseToken.NotDue.selector);
-        token.confirmTransit();
-        uint256 navBefore = token.navUsd();
-        // Real arrival lands: only now does confirmation succeed, NAV unchanged.
-        writer.releaseUsd(address(usdc), address(token), transitAmt);
-        token.confirmTransit();
-        assertEq(uint8(token.transitKind()), uint8(InverseToken.TransitKind.None));
-        assertApproxEqAbs(token.navUsd(), navBefore, USD / 100, "arrival is not new NAV");
-    }
-
-    /// B: a 50% IOC fill finalises pro rata, remainder back to pending.
-    function test_partial_fill_finalises_pro_rata() public {
-        seed(1000 * USD);
-        vm.prank(bob);
-        token.mint(100 * USD, 0, bob, 0);
-        uint128 cloid = token.outstandingCloid();
-        token.confirmOrderStatus(cloid, 50 * USD);
-        vm.roll(block.number + 1);
-        vm.warp(block.timestamp + 1);
-        // Position grew by half the expected $100.
-        fresh(-1040 * int256(USD), 981 * int256(USD), 100e18);
-        assertTrue(token.confirmOrder(cloid), "partial fill confirms");
-        assertEq(token.outstandingCloid(), 0, "order cleared, token not frozen");
-        assertEq(token.pendingTradeUsd(), int256(50 * USD), "unfilled half owed again");
-        assertFalse(token.breakerTripped());
-        token.confirmTransit();
-        assertTrue(token.flushTrade() != 0, "remainder retries as a new order");
-    }
-
-    /// B: overshoot trips the breaker but the guardian can resolve it.
-    function test_overshoot_resolved_by_guardian_after_timelock() public {
-        seed(1000 * USD);
-        vm.prank(bob);
-        token.mint(100 * USD, 0, bob, 0);
-        uint128 cloid = token.outstandingCloid();
-        token.confirmOrderStatus(cloid, 100 * USD);
-        vm.roll(block.number + 1);
-        vm.warp(block.timestamp + 1);
-        fresh(-1200 * int256(USD), 981 * int256(USD), 100e18); // moved 210% of expected
-        assertFalse(token.confirmOrder(cloid), "overshoot does not finalise blind");
+        core.setBroken(true);
+        token.tripBreaker();
         assertTrue(token.breakerTripped());
-        assertEq(token.outstandingCloid(), cloid, "still outstanding until resolved");
+    }
+
+    function test_breaker_trips_on_wrong_sign() public {
+        seed(1000 * USD);
+        vm.prank(agent);
+        core.agentTradeUsd(2000 * int256(USD));
+        token.tripBreaker();
+        assertTrue(token.breakerTripped());
+    }
+
+    function test_breaker_waits_while_frozen() public {
+        seed(1000 * USD);
+        core.setPrices(125e18, 125e18);
+        vm.prank(agent);
+        token.moveToSpot(1 * USD);
+        vm.expectRevert(InverseToken.Frozen.selector);
+        token.tripBreaker();
+    }
+
+    // ------------------------------------------------------------------ tracking
+    function test_tracking_gap_trips_breaker() public {
+        seed(1000 * USD);
+        core.applyFunding(-int256(10 * USD)); // -1% that the stock did not explain
+        int256 gap = token.checkTracking();
+        assertLt(gap, -50);
+        assertTrue(token.breakerTripped());
+    }
+
+    function test_checkpoint_cannot_wipe_a_gap() public {
+        seed(1000 * USD);
+        uint256 cpBefore = token.checkpointNavPerShare();
+        core.applyFunding(-int256(10 * USD));
+        vm.prank(agent);
+        core.agentTradeUsd(10 * int256(USD)); // back to 1x on the smaller NAV
+        vm.prank(agent);
+        token.checkpoint();
+        assertTrue(token.breakerTripped());
+        assertEq(token.checkpointNavPerShare(), cpBefore, "old checkpoint kept as evidence");
+    }
+
+    function test_checkpoint_only_at_one_x() public {
+        seed(1000 * USD);
+        core.setPrices(110e18, 110e18);
+        vm.prank(agent);
+        vm.expectRevert(InverseToken.NotDue.selector);
+        token.checkpoint();
+    }
+
+    function test_daily_reset_marked_after_21_utc() public {
+        seed(1000 * USD);
+        assertFalse(token.rebalanceDue());
+        vm.warp((block.timestamp / 1 days) * 1 days + 21 hours + 60);
+        core.advance(1);
+        assertTrue(token.rebalanceDue(), "reset due after 21:00 UTC");
+        vm.prank(agent);
+        token.checkpoint();
+        assertEq(token.lastResetDay(), block.timestamp / 1 days);
+        assertFalse(token.rebalanceDue());
+    }
+
+    // ---------------------------------------------------------------- governance
+    function test_guardian_handover_is_two_step() public {
+        token.proposeGuardian(bob);
+        assertEq(token.guardian(), address(this));
         vm.prank(alice);
         vm.expectRevert(InverseToken.NotGuardian.selector);
-        token.queueResolveOrder(cloid);
-        token.queueResolveOrder(cloid);
-        vm.expectRevert(InverseToken.TimeoutNotReached.selector);
-        token.resolveOrder(cloid);
-        vm.warp(block.timestamp + 1 hours);
-        fresh(-1200 * int256(USD), 981 * int256(USD), 100e18);
-        token.resolveOrder(cloid);
-        assertEq(token.outstandingCloid(), 0, "resolved, not frozen forever");
-        assertEq(token.pendingTradeUsd(), 0, "overshoot counts as fully filled");
+        token.acceptGuardian();
+        vm.prank(bob);
+        token.acceptGuardian();
+        assertEq(token.guardian(), bob);
     }
 
-    /// B: after ORDER_TIMEOUT the position proof alone confirms, dead keeper or not.
-    function test_confirm_order_after_timeout_without_keeper_attestation() public {
+    function test_wind_down_sweeps_when_empty() public {
         seed(1000 * USD);
-        vm.prank(bob);
-        token.mint(100 * USD, 0, bob, 0);
-        uint128 cloid = token.outstandingCloid();
-        vm.roll(block.number + 1);
-        vm.warp(block.timestamp + 301);
-        fresh(-1090 * int256(USD), 981 * int256(USD), 100e18);
-        assertTrue(token.confirmOrder(cloid), "no attestation needed after timeout");
-        assertEq(token.outstandingCloid(), 0);
-    }
-
-    /// D: cash covers all -> full redeem, no 98% haircut.
-    function test_redeem_up_to_full_when_cash_covers() public {
-        seed(1000 * USD);
+        vm.expectRevert(InverseToken.NotDue.selector);
+        token.windDown();
+        // Everyone leaves through the queue; agents close the short and bring cash home.
+        uint256 all = token.balanceOf(alice);
         vm.prank(alice);
-        (uint256 payout, uint256 redeemed, uint256 queued) = token.redeemUpTo(50e18, 0, alice);
-        assertEq(redeemed, 50e18, "all shares redeemed");
-        assertEq(queued, 0);
-        assertGt(payout, 49 * USD);
-        assertEq(token.balanceOf(alice), 940e18);
-    }
-
-    /// D: sub-$10 remainder goes back to the queue receiver, never strands.
-    function test_redeem_up_to_sub10_remainder_returned_to_receiver() public {
-        seed(1000 * USD);
-        // Cash $99 covers $99 of a $105 sale; haircut redeems $97.02 and the
-        // $7.98 remainder is under the queue minimum.
-        vm.prank(alice);
-        (uint256 payout, uint256 redeemed, uint256 queued) = token.redeemUpToFor(105e18, 0, alice, bob);
-        assertGt(payout, 0);
-        assertEq(queued, 0, "dust remainder does not queue");
-        assertEq(token.balanceOf(bob), 105e18 - redeemed, "remainder shares returned to receiver");
-        assertEq(token.balanceOf(alice), 990e18 - 105e18, "nothing stranded with the caller");
-        assertEq(token.queuedShares(), 0);
-    }
-
-    /// F: $1 minimum commitment and a committer cap bound the payout loop.
-    function test_seed_dust_commitment_rejected_and_committer_cap() public {
-        vm.prank(alice);
-        vm.expectRevert(abi.encodeWithSelector(InverseToken.CommitTooSmall.selector, USD / 2));
-        token.commitSeed(USD / 2);
-        for (uint256 i = 0; i < 256; ++i) {
-            address who = address(uint160(0xC0FFEE + i));
-            usdc.mint(who, USD);
-            vm.startPrank(who);
-            usdc.approve(address(token), USD);
-            token.commitSeed(USD);
-            vm.stopPrank();
-        }
-        assertEq(token.seedCommitterCount(), 256);
-        address extra = makeAddr("extra");
-        usdc.mint(extra, USD);
-        vm.startPrank(extra);
-        usdc.approve(address(token), USD);
-        vm.expectRevert(InverseToken.TooManyCommitters.selector);
-        token.commitSeed(USD);
-        vm.stopPrank();
-        // Finalise still works with a full committer list: $256 seed fills.
-        token.executeSeed();
-        settle(-253_440_000, 228_096_000, 100e18);
-        assertTrue(token.seeded());
-        assertGt(token.totalSupply(), 250e18);
-    }
-
-    /// G: caller price limit beyond 0.15% of mark is rejected; inside it is
-    /// accepted but the pooled order always uses the contract's own limit.
-    function test_caller_price_limit_beyond_bound_rejected() public {
-        seed(1000 * USD);
-        vm.prank(bob);
-        vm.expectRevert(InverseToken.BadPriceLimit.selector);
-        token.mint(100 * USD, 0, bob, 99.8e18); // 0.2% under mark, past the bound
-        vm.prank(bob);
-        token.mint(100 * USD, 0, bob, 99.9e18); // 0.1% under mark, inside
-        assertEq(writer.lastPriceLimit(), 99.85e18, "contract limit used, caller's limit ignored");
-    }
-
-    /// Low: seed window starts at first commitment; guardian reopens once.
-    function test_seed_window_starts_at_first_commitment_and_reopens_once() public {
-        vm.warp(block.timestamp + 30 days); // long after deployment
-        vm.prank(alice);
-        token.commitSeed(50 * USD);
-        assertEq(token.seedDeadline(), block.timestamp + 7 days, "window from first commit");
-        vm.warp(block.timestamp + 7 days + 1);
-        vm.prank(alice);
-        token.refundSeed();
-        // Expiry with no commitments left: guardian reopens once.
-        token.reopenSeedWindow();
-        vm.prank(alice);
-        token.commitSeed(1000 * USD);
-        fresh(0, 0, 100e18);
-        token.executeSeed();
-        settle(-990 * int256(USD), 891 * int256(USD), 100e18);
-        assertTrue(token.seeded());
-    }
-
-    // ------------------------------------------------------------- fuzz
-    function testFuzz_round_trip_never_profits(uint96 usdRaw) public {
-        seed(100_000 * USD);
-        uint256 usd = bound(uint256(usdRaw), 100 * USD, 10_000 * USD);
-        vm.prank(bob);
-        uint256 shares = token.mint(usd, 0, bob, 0);
-        uint256 nav = token.navUsd();
-        settle(-int256(nav), int256(nav * 90 / 100), 100e18);
-        uint256 part = shares / 20;
-        vm.prank(bob);
-        uint256 payout = token.redeem(part, 0, bob, 0);
-        assertLe(payout, usd / 20 + USD, "round trip cannot profit beyond rounding");
-    }
-
-    function testFuzz_mint_shares_floor(uint96 usdRaw, uint16 navRaw) public {
-        seed(1000 * USD);
-        uint256 equity = bound(uint256(navRaw), 500, 2000) * USD;
-        fresh(-990 * int256(USD), int256(equity), 100e18);
-        uint256 usd = bound(uint256(usdRaw), 10 * USD, 1000 * USD);
-        uint256 navBefore = token.navPerShare();
-        vm.prank(bob);
-        uint256 shares = token.mint(usd, 0, bob, 0);
-        assertLe(shares * navBefore / 1e30, usd);
+        token.requestRedeem(all, alice);
+        int256 sz = core.size();
+        vm.prank(agent);
+        core.agentTrade(-sz);
+        uint256 margin = core.perpCollateral();
+        vm.prank(agent);
+        token.moveToSpot(margin);
+        settle();
+        uint256 spot = core.spotUsdc();
+        vm.prank(agent);
+        token.bridgeToEvm(spot);
+        settle();
+        assertEq(token.processRedemptions(1), 1);
+        token.windDown();
+        assertTrue(token.woundDown());
+        assertEq(usdc.balanceOf(address(token)), 0);
     }
 }

@@ -1,36 +1,36 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
-/// @notice Account reads for an inverse token, normalised so the token never deals in raw
-/// HyperCore decimals. USD amounts are 1e6 (USDC units), prices and position size are 1e18.
-/// signedNotionalUsd and signedPositionSize are negative for a short.
-/// accountEquityUsd is the single equity source of truth: the token's HyperCore SPOT
-/// USDC plus its account value on the perp dex (which already nets PnL and settled
-/// funding), so funding is never subtracted twice and USDC parked in spot is never
-/// missed. Bounce's leveraged tokens count spot plus perp USDC the same way.
-/// coreCashUsd is the token's HyperCore SPOT USDC ONLY, never the perp dex balance.
-/// The token uses its rise (EVM to Core) and fall (Core to EVM) as evidence that a
-/// transfer landed. Realised PnL and funding settle in the perp balance, so with
-/// spot-only coreCash they can never be mistaken for a transfer landing (audit
-/// finding 2). This needs the production wiring to move USDC in two steps, as
-/// Bounce does: margin moves between the perp dex and spot as its own step, and a
-/// Core-to-EVM transit starts only once spot already holds the USDC. withdrawableUsd
-/// caps Core-to-EVM withdrawals so a cash refill cannot strip the short's margin.
-/// See SPEC section 11 Q2 Q3.
+/// @notice Account reads for an inverse token, in USDC units (1e6) and 1e18 prices.
+/// NAV follows Bounce's LeveragedToken (github.com/bounce-tech/bounce-smart-contracts, MIT):
+/// EVM USDC + USDC bridged this L1 block + HyperCore spot USDC + perp account value.
+///
+/// Production reader, same reads as Bounce's HyperliquidHandler:
+/// - spotUsdcUsd: spotBalance precompile (0x801) for token 0, scaled from 8 to 6 decimals.
+/// - perpAccountValueUsd: accountMarginSummary precompile (0x80F) for the token's perp dex
+///   index; accountValue already nets unrealised PnL and settled funding, so funding is
+///   never subtracted twice. ntlPos gives the notional.
+/// - signedNotionalUsd: negative for a short, from the position precompile's size times mark.
+/// - markPx, spotPx: the perp mark and the normal spot token's price. Mind the trap found on
+///   chain on 19 Dec 2026: for xyz NVDA the read index is 10002, not the asset id 110002.
+/// - coreTime: HyperCore block time of the reading; l1Block: l1BlockNumber precompile (0x809).
+/// Keep the token in standard abstraction mode: unified accounts report equity differently.
 interface IHyperCoreAccountReader {
     struct AccountState {
         int256 signedNotionalUsd;
-        int256 signedPositionSize;
-        int256 accountEquityUsd;
-        uint256 coreCashUsd;
-        uint256 withdrawableUsd;
+        int256 perpAccountValueUsd;
+        uint256 spotUsdcUsd;
         uint256 markPx;
         uint256 spotPx;
         uint64 coreTime;
+        uint64 l1Block;
     }
 
     function accountState(address user, uint32 perpAsset, uint32 perpDexIndex)
         external
         view
         returns (AccountState memory);
+
+    /// coreUserExists precompile (0x810). API wallets can only be added once the account exists.
+    function coreUserExists(address user) external view returns (bool);
 }

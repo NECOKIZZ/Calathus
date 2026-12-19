@@ -10,8 +10,7 @@ import {MockPriceAdapter} from "../contracts/mocks/MockPriceAdapter.sol";
 import {MockV3Pool} from "../contracts/mocks/MockV3Pool.sol";
 import {IPoolManager} from "../contracts/ZapRouter.sol";
 import {InverseToken} from "../contracts/InverseToken.sol";
-import {MockAccountReader} from "../contracts/mocks/MockAccountReader.sol";
-import {MockCoreWriter} from "../contracts/mocks/MockCoreWriter.sol";
+import {MockHyperCore} from "../contracts/mocks/MockHyperCore.sol";
 
 /// Zaps with USDG (6 decimals) into a basket of three 18-decimal stocks, through v3-style pools.
 abstract contract ZapFixture is Test {
@@ -120,7 +119,7 @@ contract MockInverseForZap is MockStock {
     function seeded() external pure returns (bool) { return true; }
     function setInstantCapUsd(uint256 cap) external { instantCapUsd = cap; }
 
-    function mint(uint256 usd, uint256, address receiver, uint256) external returns (uint256 shares) {
+    function mint(uint256 usd, uint256, address receiver) external returns (uint256 shares) {
         usdToken.transferFrom(msg.sender, address(this), usd);
         shares = usd * 1e12;
         _mint(receiver, shares);
@@ -410,20 +409,29 @@ contract ZapRouterTest is ZapFixture {
         assertGt(inv.lastQueuedShares(), 0, "remainder queued, not lost");
         assertEq(usdg.balanceOf(address(zap)), 0, "router keeps nothing");
     }
-    /// Finding C/D with a real inverse token: zap-in succeeds while the
-    /// inverse leg has an order and transit outstanding (obligation accrues),
-    /// and zap-out queues the uncovered remainder for the seller with nothing
-    /// stranded in the router.
-    function test_zap_in_while_inverse_order_outstanding() public {
+    /// A real inverse token on the agent model inside a basket: the inverse leg mints at
+    /// NAV on zap in, and on zap out the part cash cannot cover queues for the seller,
+    /// with nothing stranded in the router.
+    function test_zap_with_real_inverse_token() public {
         vm.warp(1_800_000_000);
-        uint64 t0 = 1_800_000_000;
         factory.setHypePriceUsd18(40e18);
-        MockAccountReader reader = new MockAccountReader();
-        MockCoreWriter writer = new MockCoreWriter();
+        address agent = makeAddr("agent");
+        MockHyperCore core = new MockHyperCore(address(usdg), 1);
         InverseToken inv = new InverseToken(
-            "Inverse NVIDIA", "iNVDA", address(usdg), treasury, address(reader), address(writer), 1, 0, address(this)
+            "Inverse NVIDIA",
+            "iNVDA",
+            address(usdg),
+            treasury,
+            address(core),
+            address(core),
+            address(core),
+            7,
+            1,
+            address(this)
         );
-        reader.setState(0, 0, 100e18, 100e18, t0);
+        core.setAccount(address(inv));
+        core.setExists(true);
+        inv.setAgent(0, agent);
         factory.setToken(address(inv), BasketFactory.Kind.INVERSE, true);
         prices.set(address(inv), 1e18);
         // Seed the inverse token with the creator: $1,000 in, 990 shares out.
@@ -433,14 +441,21 @@ contract ZapRouterTest is ZapFixture {
         inv.commitSeed(1_000e6);
         vm.stopPrank();
         inv.executeSeed();
-        uint128 seedCloid = inv.outstandingCloid();
-        inv.confirmOrderStatus(seedCloid, 990e6);
-        vm.roll(block.number + 1);
-        vm.warp(uint256(t0) + 10);
-        reader.setState(-990e6, 891e6, 100e18, 100e18, t0 + 10);
-        assertTrue(inv.confirmOrder(seedCloid));
-        inv.confirmTransit();
         assertEq(inv.balanceOf(creator), 990e18);
+        // The agent hedges: 10% stays as cash, the rest is margin, short = NAV.
+        // Absolute times: under via-IR a test may read block.timestamp only once.
+        vm.prank(agent);
+        inv.bridgeToCore(891e6);
+        vm.warp(1_800_000_006);
+        core.advance(21);
+        vm.prank(agent);
+        inv.moveToPerp(891e6);
+        vm.warp(1_800_000_012);
+        core.advance(21);
+        vm.prank(agent);
+        core.agentTradeUsd(-990e6);
+        vm.prank(agent);
+        inv.checkpoint();
 
         address[3] memory toks = [address(st[0]), address(st[2]), address(inv)];
         uint16[3] memory w = [uint16(4000), 4000, 2000];
@@ -469,24 +484,15 @@ contract ZapRouterTest is ZapFixture {
         BasketVault b = BasketVault(factory.createBasket(p));
         uint256 invHeldBefore = inv.balanceOf(address(b));
 
-        // Put an order and a transit outstanding on the inverse leg.
-        vm.startPrank(kemi);
-        usdg.approve(address(inv), type(uint256).max);
-        inv.mint(50e6, 0, kemi, 0);
-        vm.stopPrank();
-        assertTrue(inv.outstandingCloid() != 0, "order outstanding");
-        assertEq(uint8(inv.transitKind()), uint8(InverseToken.TransitKind.ToCore));
-
-        // Zap in $500 anyway: the inverse leg mints at NAV and accrues.
+        // Zap in $500: the inverse leg mints at NAV.
         uint256[] memory splitB = new uint256[](3);
         address[] memory bt = b.tokens();
         uint256[] memory held = b.holdings();
         for (uint256 i = 0; i < 3; ++i) splitB[i] = held[i] * prices.price(bt[i]) / 1e18;
         vm.prank(kemi);
         uint256 shares = zap.zapIn(address(b), 500e6, splitB, all1(), 1, kemi);
-        assertGt(shares, 40e18, "zap-in succeeded with order outstanding");
+        assertGt(shares, 40e18, "zap-in succeeded");
         assertGt(inv.balanceOf(address(b)), invHeldBefore, "inverse leg landed in basket");
-        assertGt(inv.pendingTradeUsd(), 90e6, "leg obligation accrued to pendingTradeUsd");
         assertEq(inv.balanceOf(address(zap)), 0, "router holds no inverse shares");
 
         // Zap out: uncovered inverse remainder queues for kemi, none strands.

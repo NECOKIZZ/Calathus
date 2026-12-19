@@ -50,7 +50,7 @@ interface IFactoryView {
 /// The slice of an inverse token the router uses. Buys mint at NAV, sells
 /// redeem at NAV with a queue fallback; neither needs a pool.
 interface IInverseToken {
-    function mint(uint256 usd, uint256 minShares, address receiver, uint256 priceLimitPx) external returns (uint256 shares);
+    function mint(uint256 usd, uint256 minShares, address receiver) external returns (uint256 shares);
     function redeemUpToFor(uint256 shares, uint256 minPayout, address payoutReceiver, address queueReceiver)
         external
         returns (uint256 payout, uint256 sharesRedeemed, uint256 sharesQueued);
@@ -340,7 +340,7 @@ contract ZapRouter is Ownable, ReentrancyGuard {
             if (IFactoryView(factory).isInverse(tokens[i])) {
                 uint256 beforeBal = IERC20(tokens[i]).balanceOf(address(this));
                 usd.forceApprove(tokens[i], part);
-                IInverseToken(tokens[i]).mint(part, 0, address(this), 0);
+                IInverseToken(tokens[i]).mint(part, 0, address(this));
                 usd.forceApprove(tokens[i], 0);
                 bought[i] = IERC20(tokens[i]).balanceOf(address(this)) - beforeBal;
             } else {
