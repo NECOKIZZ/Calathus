@@ -576,6 +576,44 @@ contract InverseTokenTest is Test {
         assertTrue(token.breakerTripped());
     }
 
+    /// Week simulation, 19 Dec 2026: at a flat price, holders selling out (one instantly with
+    /// a low-cash fee, the rest through the queue) pushed the gap past -50 bp and tripped the
+    /// breaker, because kept fees were taken out in dollars while the sellers took their part
+    /// of them (-55 bp here). Counted per share, the gap is the hedge trade's own cost,
+    /// modelled as 0.05% on the notional cut, net of the charges kept (-4 bp here).
+    function test_tracking_gap_stays_flat_when_holders_leave() public {
+        seed(300 * USD);
+        vm.prank(bob);
+        token.mint(2000 * USD, 0, bob);
+        hedge();
+        // Flat price from here. Alice sells half at once: it drains cash, a low-cash fee is kept.
+        uint256 half = token.balanceOf(alice) / 2;
+        vm.prank(alice);
+        token.redeemUpTo(half, 0, alice);
+        uint256 b = token.balanceOf(bob);
+        vm.prank(bob);
+        token.requestRedeem(b, bob);
+        // The agent cuts the short to what stays (paying 0.05% on the cut), brings the
+        // queue's cash back and pays it.
+        uint256 owed = token.queuedGrossEstimateUsd();
+        vm.prank(agent);
+        core.agentTradeUsd(int256(owed));
+        core.applyFunding(-int256(owed * 5 / 10000));
+        vm.prank(agent);
+        token.moveToSpot(owed + 1 * USD);
+        settle();
+        vm.prank(agent);
+        token.bridgeToEvm(owed + 1 * USD);
+        settle();
+        token.processRedemptions(10);
+        assertEq(token.queuedShares(), 0, "queue paid");
+        int256 gap = token.trackingGapBps();
+        assertLt(gap, 25, "inside the warning line");
+        assertGt(gap, -25, "inside the warning line");
+        token.checkTracking();
+        assertFalse(token.breakerTripped());
+    }
+
     function test_checkpoint_cannot_wipe_a_gap() public {
         seed(1000 * USD);
         uint256 cpBefore = token.checkpointNavPerShare();

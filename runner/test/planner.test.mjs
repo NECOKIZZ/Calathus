@@ -167,6 +167,30 @@ test("cash: low idle refills perp -> spot -> evm, bounded by margin buffer", () 
   assert.equal(plan.shortfallUsd, 0);
 });
 
+test("cash: never plans a move under a cent (it would round to 0 and revert Zero())", () => {
+  // Week simulation, 19 Dec 2026: the queue was 0.5 cents short and free perp margin was
+  // $0.0000003. The runner planned moveToSpot(0.0000003), which floors to 0 units and
+  // reverts Zero(); it planned the same move every cycle and never reached the hedge.
+  const plan = planCash({
+    navUsd: 100,
+    idleUsd: 99.995,
+    spotUsdcUsd: 0,
+    perpAccountValueUsd: 20.0000003,
+    signedNotionalUsd: -100,
+    queuedGrossUsd: 100,
+  });
+  assert.equal(plan.queuePriority, true);
+  assert.ok(plan.steps.every((s) => s.usd >= 0.01), JSON.stringify(plan.steps));
+  assert.equal(plan.steps.length, 0);
+});
+
+test("hedge: zero NAV to hedge with a short open closes the short", () => {
+  const plan = planHedge({ ...base, navUsd: 0, signedNotionalUsd: -300 });
+  assert.equal(plan.action, "trade");
+  assert.equal(plan.side, "buy");
+  assert.ok(Math.abs(plan.notionalUsd - 300) < 1);
+});
+
 test("cash: spot already covering the need skips the perp leg", () => {
   const plan = planCash({
     navUsd: 1000,

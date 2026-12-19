@@ -21,6 +21,8 @@ export const DEFAULTS = Object.freeze({
   cashTargetBps: 1000, // 10% of NAV idle on HyperEVM
   cashToleranceBps: 200, // of NAV; avoids a freeze-causing move every poll
   minMoveUsd: 5, // money moves freeze the token; skip dust
+  minStepUsd: 0.01, // never plan a move under a cent: it can round to 0 units and revert Zero()
+  minQueuePayUsd: 10, // the queue's $10 entry minimum: pay from the head once cash covers one
   marginBufferBpsOfNotional: 2000, // keep >=20% of notional as perp margin
   heartbeatWarnHours: 20,
   heartbeatCriticalHours: 26,
@@ -103,11 +105,14 @@ export function planHedge(input) {
 
   const targetNotionalUsd = -navUsd;
   const deltaUsd = targetNotionalUsd - signedNotionalUsd;
-  const leverageBps = navUsd > 0 ? (Math.abs(signedNotionalUsd) / navUsd) * 10000 : 0;
+  // NAV to hedge can be zero while a short is still open: the whole token is queued to
+  // leave. Then the short is closed (target 0), so its margin can pay the queue.
+  const closing = navUsd === 0 && signedNotionalUsd < 0;
+  const leverageBps = navUsd > 0 ? (Math.abs(signedNotionalUsd) / navUsd) * 10000 : closing ? Infinity : 0;
   const wrongSign = signedNotionalUsd > 0;
   const base = { deltaUsd, targetNotionalUsd, leverageBps, wrongSign, capped: false };
 
-  if (!(navUsd > 0)) return { action: "hold", reason: "nav-zero", ...base };
+  if (!(navUsd > 0) && !closing) return { action: "hold", reason: "nav-zero", ...base };
   if (!(markPx > 0)) return { action: "hold", reason: "mark-missing", ...base };
 
   const outsideBand = leverageBps < bandLowBps || leverageBps > bandHighBps;
@@ -244,11 +249,15 @@ export function planCash(input) {
     const steps = [];
     // Source order: perp -> spot first (bounded by the margin buffer), then
     // spot -> EVM. If spot already covers the need, skip the perp leg.
-    const fromPerp = Math.min(Math.max(0, need - spotUsdcUsd), perpAvailable);
+    // A leg under a cent is left out, and the bridge does not count on it. Such a leg
+    // rounds to 0 on chain and reverts Zero(), and the next cycle would plan it again.
+    let fromPerp = Math.min(Math.max(0, need - spotUsdcUsd), perpAvailable);
+    if (fromPerp < DEFAULTS.minStepUsd) fromPerp = 0;
     if (fromPerp > 0) {
       steps.push({ action: "moveToSpot", usd: fromPerp, reason: queuePriority ? "queue-refill" : "idle-below-target" });
     }
-    const bridgeable = Math.min(need, spotUsdcUsd + fromPerp);
+    let bridgeable = Math.min(need, spotUsdcUsd + fromPerp);
+    if (bridgeable < DEFAULTS.minStepUsd) bridgeable = 0;
     if (bridgeable > 0) {
       steps.push({ action: "bridgeToEvm", usd: bridgeable, reason: queuePriority ? "queue-refill" : "idle-below-target" });
     }

@@ -5,19 +5,23 @@ account and approves up to three trade-only API wallets ("agents"); this
 runner holds one agent key and does the four jobs the contract cannot do
 itself:
 
-1. **Hedge.** Keep the short at -1x NAV inside 0.90x-1.11x. Buys and sales
+1. **Hedge.** Keep the short at -1x of the NAV that stays (NAV minus what the
+   redeem queue is owed) inside 0.90x-1.11x. Buys and sales
    net into the current notional, so only the net delta trades, respecting
    Hyperliquid's $10 minimum, size step and price format (5 significant
    figures, at most `6 - szDecimals` decimals). Orders are IOC limits at
    mark +/- `SLIPPAGE_BPS` (default 15 bps).
 2. **Cash.** Keep HyperEVM idle USDC near 10% of NAV, or enough to pay the
    redeem queue, whichever is larger. Excess bridges to Core and into perp
-   margin; a shortfall (or a waiting queue) pulls perp -> spot -> EVM, then
-   `processRedemptions`. One money move per cycle: every move freezes the
-   token for a few seconds while it settles, and the runner replans from
-   fresh reads after the freeze.
+   margin; a shortfall (or a waiting queue) pulls perp -> spot -> EVM.
+   `processRedemptions` runs first whenever cash covers a $10 entry, so the
+   queue is paid from the head as cash arrives. One money move per cycle:
+   every move freezes the token for a few seconds while it settles, and the
+   runner replans from fresh reads after the freeze. Moves under a cent are
+   never planned, and a money move that fails is logged and the cycle goes
+   on to the hedge.
 3. **Daily reset + heartbeat.** At/after 21:00 UTC, trade back to 1.00x and
-   call `checkpoint()` (also after any big hedge). The contract only
+   call `checkpoint()` (also after any hedge of at least `BIG_HEDGE_USD`). The contract only
    checkpoints with the short within max(1% of NAV, $12) of NAV (the $12
    floor lets a $100 token checkpoint despite Hyperliquid's $10 minimum
    order), and pauses mints if no checkpoint lands for 26 hours. The runner warns at 20h and alerts at 26h.
@@ -132,7 +136,7 @@ From the repo root, tests are `node --test "runner/test/*.test.mjs"`.
 | `SLIPPAGE_BPS` | `15` | IOC limit offset from mark |
 | `BAND_LOW_BPS` / `BAND_HIGH_BPS` | `9000` / `11100` | hedge band |
 | `CASH_TARGET_BPS` / `CASH_TOLERANCE_BPS` | `1000` / `200` | idle cash target |
-| `BIG_HEDGE_USD` | `250` | checkpoint after hedges at least this big |
+| `BIG_HEDGE_USD` | `10` | checkpoint after hedges at least this big (any real order) |
 | `PROCESS_REDEMPTIONS_N` | `64` | queue entries per crank |
 | `TRIP_BREAKER_ON_LEVERAGE` | `false` | trip breaker above 1.5x |
 | `NAV_DROP_ALERT_BPS` | `50` | alert when NAV per share falls this far beyond what the mark explains |
@@ -159,9 +163,8 @@ per line on stdout; `level:"alert"` lines are the ones to page on.
   the band with `clearBreaker()`.
 - **Queue not paying:** idle cash below the queue gross and refill
   shortfall alerts mean perp margin is trapped by the margin buffer
-  (20% of notional is kept back) or the short must be cut first. The
-  hedge planner cuts to -1x on its own schedule; for a large queue the
-  guardian may need to accept a temporary under-hedge.
+  (20% of notional is kept back). The hedge leaves queued money out, so
+  the short shrinks as soon as a sale queues and frees that margin.
 - **Daily cap reached:** the runner stops trading until UTC midnight.
   Raise the cap only deliberately; it exists to bound a bug or a leaked
   key.
