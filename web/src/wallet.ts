@@ -170,6 +170,9 @@ const REASONS: Record<string, string> = {
   TooLittleOut: "Prices moved more than your 1% limit before the sale landed. Nothing was sold; try again.",
   TokenUnavailable: "One of this basket's stocks is paused right now, so it can't be sold for dollars. Redeem in kind instead.",
   NoPool: "One of this basket's stocks has no dollar pool. Use in kind.",
+  InverseNotLive: "One of these i tokens hasn't finished its $200 seed yet. Only seeded i tokens can go into a basket.",
+  HypePriceStale: "Basket creation is paused until today's HYPE price is posted. Try again soon.",
+  TooSmall: "Your first commitment must be at least 10% of the seed target.",
 };
 
 export function friendly(e: unknown): string {

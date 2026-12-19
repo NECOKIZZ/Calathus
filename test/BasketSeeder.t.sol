@@ -11,7 +11,7 @@ import {MockHyperCore} from "../contracts/mocks/MockHyperCore.sol";
 import {MockStock} from "../contracts/mocks/MockStock.sol";
 
 /// Shared basket seeding: several people commit dollars, one price for all, the creator's
-/// opening 10% is locked, refunds after 7 days, new i tokens seeded from the basket's slice.
+/// opening 10% is locked, refunds after 7 days, and only i tokens that are already live.
 contract BasketSeederTest is ZapFixture {
     BasketSeeder seeder;
     address bob = makeAddr("bob");
@@ -214,6 +214,19 @@ contract BasketSeederTest is ZapFixture {
         assertEq(usdg.balanceOf(bob) - bb, 20e6);
         vm.expectRevert(BasketSeeder.NotOpen.selector);
         seeder.fill(id, ones(3));
+    }
+
+    // ------------------------------------------------------- contract size
+    /// Every deployed contract must stay under the 24,576-byte limit (EIP-170), which HyperEVM enforces.
+    /// The test chain doesn't, so this is the check that stops a contract quietly growing past it.
+    function test_every_contract_fits_the_size_limit() public {
+        MockHyperCore core = new MockHyperCore(address(usdg), 1);
+        InverseToken inv = new InverseToken(
+            "Inverse NVIDIA", "iNVDA", address(usdg), treasury, address(core), address(core), address(core), 7, 1, address(this)
+        );
+        address[5] memory cs = [address(factory), address(zap), address(seeder), address(v), address(inv)];
+        string[5] memory names = ["BasketFactory", "ZapRouter", "BasketSeeder", "BasketVault", "InverseToken"];
+        for (uint256 i; i < 5; ++i) assertLe(cs[i].code.length, 24_576, names[i]);
     }
 
     // ------------------------------------------------------- i token legs

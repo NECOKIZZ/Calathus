@@ -10,7 +10,7 @@
 // only reconfigures feeds and the allowlist. Robinhood Stock Tokens carry an oraclePaused() flag (raised
 // during corporate actions), which the adapter checks; B20 tokens on Base have no on-chain flag.
 // It also deploys the ZapRouter (buy, sell and create baskets with the chain's dollar: USDG on Robinhood,
-// USDC on Base) and gives it each stock's routes from markets/<chain>-pools.json (`node scripts/markets.mjs
+// USDC on Base), the BasketSeeder for shared basket seeds, and gives the router each stock's routes from markets/<chain>-pools.json (`node scripts/markets.mjs
 // robinhoodPools` / `basePools`). Zap fees go to FEE_TO (default: OWNER, else the deployer).
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { getAddress, encodeFunctionData, parseAbi } from "viem";
@@ -31,6 +31,7 @@ const Adapter = artifact("ChainlinkPriceAdapter.sol", "ChainlinkPriceAdapter");
 const Factory = artifact("BasketFactory.sol", "BasketFactory");
 const Zap = artifact("ZapRouter.sol", "ZapRouter");
 const League = artifact("FundingLeague.sol", "FundingLeague");
+const Seeder = artifact("BasketSeeder.sol", "BasketSeeder");
 
 /** The League's first round starts at the next Monday's US open, 13:30 UTC (spec §4.3). */
 function nextMondayOpen(nowSec) {
@@ -106,6 +107,16 @@ console.log(`\n${priced} of ${listed.length} priced right now (a stale or paused
     await send(`${r.symbol.padEnd(6)} setRoutes ${r.routes.map((c) => c.dex).join(" + ")}`, { address: d.zap, abi: Zap.abi, functionName: "setRoutes", args: [getAddress(r.token), routes] });
     d.markets[r.symbol].routes = r.routes.map((c) => ({ dex: c.dex, kind: c.kind, pool: c.pool, liquidityUsd: c.liquidityUsd }));
   }
+  writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
+}
+
+// ---------------------------------------------------------------- shared basket seeding
+// The BasketSeeder lets several people seed one basket together (SPEC section 5). It buys through the
+// zap router, so it needs one; the router only accepts seed money from the seeder it was given.
+if (d.zap && !d.seeder) {
+  console.log("\nshared basket seeding");
+  d.seeder = await deploy("BasketSeeder         ", Seeder, [d.dollar.token, d.factory, d.zap]);
+  await send("zap     setSeeder", { address: d.zap, abi: Zap.abi, functionName: "setSeeder", args: [d.seeder] });
   writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
 }
 

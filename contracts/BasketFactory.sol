@@ -187,18 +187,6 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         }
     }
 
-    /// @notice Required seed: seed target, and at least the variant-doubling
-    /// minimum for baskets with the same tokens.
-    function requiredSeedFor(address[] memory tokens, uint16[] memory weightsBps, uint256 live)
-        public
-        view
-        returns (uint256)
-    {
-        uint256 target = seedTargetFor(tokens, weightsBps);
-        uint256 variantMin = minSeedFor(live);
-        return target > variantMin ? target : variantMin;
-    }
-
     function basketCount() external view returns (uint256) {
         return baskets.length;
     }
@@ -212,7 +200,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     }
 
     /// @notice How far apart two weight lists are: half the sum of the differences (0–10_000).
-    function weightGap(uint16[] memory a, uint16[] memory b) public pure returns (uint256 gap) {
+    function weightGap(uint16[] memory a, uint16[] memory b) internal pure returns (uint256 gap) {
         for (uint256 i; i < a.length; ++i) {
             gap += a[i] > b[i] ? a[i] - b[i] : b[i] - a[i];
         }
@@ -253,22 +241,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     /// that could never be created never collects money. `p.seedAmounts` must have one entry per token
     /// (values are ignored).
     function previewCreate(NewBasket calldata p) external view returns (uint256 requiredUsd18) {
-        if (p.mode == BasketVault.Mode.REBALANCER && !rebalancerLive) revert ModeNotLive();
-        _checkRules(p);
-        if (hypePriceUsd18 == 0 || block.timestamp > hypePriceUpdatedAt + 1 days) revert HypePriceStale();
-        address[] storage same = _byComposition[compositionOf(p.tokens)];
-        uint256 live;
-        for (uint256 i; i < same.length; ++i) {
-            BasketVault b = BasketVault(same[i]);
-            if (b.totalSupply() <= b.DEAD_SHARES()) continue;
-            uint256 gap = weightGap(p.weightsBps, b.weights());
-            if (gap < MIN_GAP_BPS) revert BasketTooSimilar(same[i], gap);
-            ++live;
-        }
-        if (live >= MAX_VARIANTS) revert TooManyVariants();
-        uint256 target = seedTargetFor(p.tokens, p.weightsBps);
-        uint256 variantMin = minSeedFor(live);
-        requiredUsd18 = target > variantMin ? target : variantMin;
+        (, requiredUsd18,) = _required(p, 0);
     }
 
     function setZapper(address zapper_) external onlyOwner {
@@ -281,16 +254,9 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         internal
         returns (address basket)
     {
-        if (p.mode == BasketVault.Mode.REBALANCER && !rebalancerLive) revert ModeNotLive();
-        _checkRules(p);
-        uint256 seedTarget = fixedRequiredUsd18;
-        if (seedTarget == 0) {
-            if (hypePriceUsd18 == 0 || block.timestamp > hypePriceUpdatedAt + 1 days) revert HypePriceStale();
-            seedTarget = seedTargetFor(p.tokens, p.weightsBps);
-        }
         bytes32 composition = compositionOf(p.tokens);
-        uint256 live = _checkNotClone(composition, p.weightsBps);
-        uint256 required = seedTarget > minSeedFor(live) ? seedTarget : minSeedFor(live);
+        _dropEmptied(composition);
+        (uint256 seedTarget, uint256 required,) = _required(p, fixedRequiredUsd18);
         // A shared seed's target is the money committed; the 1% seed fee comes out of it and the
         // legs are bought at market, so what arrives is a little less. The seeding contract already
         // refuses a fill worth under 98% of the dollars it spent; here a shared seed must reach 97%
@@ -350,13 +316,46 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         if (cryptoBps > MAX_CRYPTO_BPS) revert TooMuchCrypto(cryptoBps);
     }
 
+    /// Every creation rule, and the seed the basket needs. One path for `previewCreate` and every way
+    /// of creating a basket, so the preview can never disagree with creation.
+    /// @return seedTarget the target fixed for this basket (`fixedRequiredUsd18` if given)
+    /// @return required the larger of the target and the variant-doubling minimum
+    /// @return live how many live baskets already hold exactly these stocks
+    function _required(NewBasket calldata p, uint256 fixedRequiredUsd18)
+        internal
+        view
+        returns (uint256 seedTarget, uint256 required, uint256 live)
+    {
+        if (p.mode == BasketVault.Mode.REBALANCER && !rebalancerLive) revert ModeNotLive();
+        _checkRules(p);
+        seedTarget = fixedRequiredUsd18;
+        if (seedTarget == 0) {
+            if (hypePriceUsd18 == 0 || block.timestamp > hypePriceUpdatedAt + 1 days) revert HypePriceStale();
+            seedTarget = seedTargetFor(p.tokens, p.weightsBps);
+        }
+        live = _liveVariants(compositionOf(p.tokens), p.weightsBps);
+        uint256 variantMin = minSeedFor(live);
+        required = seedTarget > variantMin ? seedTarget : variantMin;
+    }
+
     /// Variations of the same stocks: at most MAX_VARIANTS live ones, each at least MIN_GAP_BPS apart in
     /// weights from every live one. A basket whose creator has redeemed everything (only the dead
     /// shares are left) is no longer live: it frees its slot and its weights.
-    /// @return live how many live baskets already hold exactly these stocks
-    /// Emptied baskets are dropped from the list as it's checked, so creating and emptying baskets can't
-    /// grow it without bound (they still exist and redeem; they just stop counting).
-    function _checkNotClone(bytes32 composition, uint16[] calldata weights_) internal returns (uint256 live) {
+    function _liveVariants(bytes32 composition, uint16[] calldata weights_) internal view returns (uint256 live) {
+        address[] storage same = _byComposition[composition];
+        for (uint256 i; i < same.length; ++i) {
+            BasketVault b = BasketVault(same[i]);
+            if (b.totalSupply() <= b.DEAD_SHARES()) continue;
+            uint256 gap = weightGap(weights_, b.weights());
+            if (gap < MIN_GAP_BPS) revert BasketTooSimilar(same[i], gap);
+            ++live;
+        }
+        if (live >= MAX_VARIANTS) revert TooManyVariants();
+    }
+
+    /// Emptied baskets are dropped from the list at each creation, so creating and emptying baskets
+    /// can't grow it without bound (they still exist and redeem; they just stop counting).
+    function _dropEmptied(bytes32 composition) internal {
         address[] storage same = _byComposition[composition];
         uint256 i;
         while (i < same.length) {
@@ -364,14 +363,10 @@ contract BasketFactory is Ownable, ReentrancyGuard {
             if (b.totalSupply() <= b.DEAD_SHARES()) {
                 same[i] = same[same.length - 1];
                 same.pop();
-                continue;
+            } else {
+                ++i;
             }
-            uint256 gap = weightGap(weights_, b.weights());
-            if (gap < MIN_GAP_BPS) revert BasketTooSimilar(same[i], gap);
-            ++live;
-            ++i;
         }
-        if (live >= MAX_VARIANTS) revert TooManyVariants();
     }
 
     /// @notice The seed a new basket needs when `live` baskets already hold the same stocks: $10 for the

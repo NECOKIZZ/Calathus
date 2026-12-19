@@ -13,6 +13,8 @@ export const CHAINS = {
   elysium: { id: 99901, name: "Elysium", rpc: "https://rpc.elysium.kinetiq.xyz", gas: "HYPE", env: "ELYSIUM_RPC_URL" },
   robinhood: { id: 4663, name: "Robinhood Chain", rpc: "https://rpc.mainnet.chain.robinhood.com", gas: "ETH", env: "RH_RPC_URL" },
   base: { id: 8453, name: "Base", rpc: "https://mainnet.base.org", gas: "ETH", env: "BASE_RPC_URL" },
+  hyperevm: { id: 999, name: "HyperEVM", rpc: "https://rpc.hyperliquid.xyz/evm", gas: "HYPE", env: "HYPEREVM_RPC_URL" },
+  hyperevmTestnet: { id: 998, name: "HyperEVM testnet", rpc: "https://rpc.hyperliquid-testnet.xyz/evm", gas: "HYPE", env: "HYPEREVM_TESTNET_RPC_URL" },
 };
 
 export const artifact = (path, name) =>
