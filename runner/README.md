@@ -56,6 +56,9 @@ itself:
   `MIN_DAILY_NOTIONAL_USD` ($5,000) and never above `MAX_DAILY_NOTIONAL_USD`
   if set. Spent notional is persisted in `STATE_FILE` across restarts.
   Dry-run trades never spend the cap.
+- **Queued buys.** Buys placed while money was moving wait in the token's buy
+  queue; each round, once nothing is moving, the runner calls
+  `processMints` before any other money move.
 - **Bridges that don't land.** The token stays frozen until a bridge lands;
   the runner waits, and alerts `bridge-not-landed` after 30 minutes. The
   guardian can `writeOffBridge()` after an hour.

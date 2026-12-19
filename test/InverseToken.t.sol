@@ -860,5 +860,115 @@ contract InverseTokenTest is Test {
         assertEq(token.navUsd(), nav - 500 * USD);
         assertFalse(token.isFrozen());
     }
+
+    // ------------------------------------------------------- buy queue (forward pricing)
+    function _queuedBuyDuringTransfer(uint256 usd, uint256 minShares) internal returns (uint256 id, uint256 nav) {
+        seed(1000 * USD);
+        nav = token.navUsd();
+        core.setHoldTransfers(true);
+        vm.prank(agent);
+        token.moveToSpot(50 * USD);
+        settle();
+        vm.prank(agent);
+        token.bridgeToEvm(50 * USD);
+        settle();
+        assertTrue(token.isFrozen());
+        uint256 shares;
+        vm.prank(bob);
+        (shares, id) = token.mintOrQueue(usd, minShares, bob);
+        assertEq(shares, 0, "no shares while money is moving");
+    }
+
+    /// A buy placed while money is moving waits and fills at the NAV once it lands.
+    function test_buy_during_transfer_waits_and_fills_at_the_settled_price() public {
+        (uint256 id, uint256 nav) = _queuedBuyDuringTransfer(100 * USD, 0);
+        assertEq(id, 0);
+        assertEq(token.queuedMintUsd(), 100 * USD);
+        assertEq(token.navUsd(), nav, "queued cash is not in NAV");
+        assertTrue(token.isFrozen(), "queued cash does not look like the bridge landing");
+        vm.expectRevert(InverseToken.Frozen.selector);
+        token.processMints(10);
+        core.setHoldTransfers(false);
+        core.advance(1);
+        uint256 px = token.navPerShare();
+        assertEq(token.processMints(10), 1);
+        uint256 expected = (100 * USD - 50_000) * 1e30 / px; // 0.05% trade cost
+        assertEq(token.balanceOf(bob), expected, "filled at the NAV after landing");
+        assertEq(token.queuedMintUsd(), 0);
+        assertEq(token.mintQueueHead(), 1);
+        assertGe(token.navPerShare(), px, "other holders never lose");
+        assertApproxEqRel(token.navPerShare(), px, 1e14, "only the 0.05% trade cost stays in the token");
+    }
+
+    function test_mint_or_queue_mints_at_once_when_nothing_is_moving() public {
+        seed(1000 * USD);
+        vm.prank(bob);
+        (uint256 shares, uint256 id) = token.mintOrQueue(100 * USD, 0, bob);
+        assertGt(shares, 0);
+        assertEq(id, type(uint256).max);
+        assertEq(token.mintQueueLength(), 0);
+    }
+
+    function test_queued_buy_below_its_minimum_is_refunded() public {
+        _queuedBuyDuringTransfer(100 * USD, type(uint256).max);
+        uint256 cash = usdc.balanceOf(bob);
+        core.setHoldTransfers(false);
+        core.advance(1);
+        assertEq(token.processMints(10), 0);
+        assertEq(usdc.balanceOf(bob), cash + 100 * USD);
+        assertEq(token.balanceOf(bob), 0);
+        assertEq(token.queuedMintUsd(), 0);
+    }
+
+    function test_queued_buy_is_refunded_if_mints_pause() public {
+        _queuedBuyDuringTransfer(100 * USD, 0);
+        token.setMintsPaused(true);
+        uint256 cash = usdc.balanceOf(bob);
+        core.setHoldTransfers(false);
+        core.advance(1);
+        token.processMints(10);
+        assertEq(usdc.balanceOf(bob), cash + 100 * USD);
+    }
+
+    function test_later_buys_wait_behind_queued_ones() public {
+        _queuedBuyDuringTransfer(100 * USD, 0);
+        core.setHoldTransfers(false);
+        core.advance(1);
+        assertFalse(token.isFrozen());
+        vm.prank(alice);
+        (uint256 shares, uint256 id) = token.mintOrQueue(50 * USD, 0, alice);
+        assertEq(shares, 0, "first come, first filled");
+        assertEq(id, 1);
+        assertEq(token.processMints(10), 2);
+        assertGt(token.balanceOf(bob), 0);
+    }
+
+    function test_cancel_a_queued_buy_after_an_hour() public {
+        (uint256 id,) = _queuedBuyDuringTransfer(100 * USD, 0);
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.NotDue.selector);
+        token.cancelMint(id);
+        vm.warp(block.timestamp + 1 hours);
+        vm.prank(alice);
+        vm.expectRevert(InverseToken.NotOwner.selector);
+        token.cancelMint(id);
+        uint256 cash = usdc.balanceOf(bob);
+        vm.prank(bob);
+        token.cancelMint(id);
+        assertEq(usdc.balanceOf(bob), cash + 100 * USD);
+        assertEq(token.queuedMintUsd(), 0);
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.AlreadyDone.selector);
+        token.cancelMint(id);
+    }
+
+    function test_queued_buys_under_ten_dollars_are_refused() public {
+        seed(1000 * USD);
+        vm.prank(agent);
+        token.moveToSpot(5 * USD);
+        vm.prank(bob);
+        vm.expectRevert(abi.encodeWithSelector(InverseToken.QueueTooSmall.selector, 5 * USD));
+        token.mintOrQueue(5 * USD, 0, bob);
+    }
 }
 

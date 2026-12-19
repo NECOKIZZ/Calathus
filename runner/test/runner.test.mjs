@@ -70,6 +70,7 @@ function makeHarness({ config = makeConfig(), state = makeState(), nowMs = NOW_M
     moveToSpot: record("moveToSpot"),
     checkpoint: record("checkpoint"),
     processRedemptions: record("processRedemptions"),
+    processMints: record("processMints"),
     tripBreaker: record("tripBreaker"),
   };
   const hyperliquid = {
@@ -278,6 +279,19 @@ test("runner: a freeze that lasts 30 minutes (a bridge that has not landed) aler
   now += 60_000;
   await runner.runCycle();
   assert.equal(logs.filter((l) => l.event === "bridge-not-landed").length, 1);
+});
+
+test("runner: fills queued buys first once nothing is moving", async () => {
+  const config = makeConfig({ DRY_RUN: "false", AGENT_PRIVATE_KEY: TEST_KEY });
+  const { runner, calls } = makeHarness({ config, state: makeState({ queuedMintUsd: 120 }) });
+  await runner.runCycle();
+  assert.equal(callNames(calls)[1], "processMints");
+});
+
+test("runner: no buy filling while frozen", async () => {
+  const { runner, calls } = makeHarness({ state: makeState({ queuedMintUsd: 120, isFrozen: true }) });
+  await runner.runCycle();
+  assert.ok(!callNames(calls).includes("processMints"));
 });
 
 test("config: daily limit defaults are 4x NAV, $5,000 floor, no ceiling", () => {

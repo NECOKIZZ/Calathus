@@ -268,6 +268,22 @@ export function createRunner(deps) {
     frozenSinceMs = null;
     frozenAlerted = false;
 
+    // Fill buys that waited while money was moving between the chains, at today's
+    // NAV, before anything else moves money and freezes the token again.
+    if ((state.queuedMintUsd ?? 0) > 0) {
+      try {
+        const result = await contract.processMints(config.processRedemptionsN);
+        actions.push({ action: "processMints", result: result.status });
+        log("info", config.dryRun ? "dry-run-process-mints" : "process-mints", {
+          queuedMintUsd: round2(state.queuedMintUsd),
+          hash: result.hash ?? null,
+        });
+        if (!config.dryRun) state = await contract.readState();
+      } catch (err) {
+        log("warn", "process-mints-failed", { error: String(err?.shortMessage ?? err?.message ?? err) });
+      }
+    }
+
     // Unexplained NAV drop. The agent key cannot withdraw, but it can trade at bad
     // prices (into someone's resting orders on a thin book) if it is stolen, and
     // the runner's own caps do not bind a thief. That shows up as NAV per share
