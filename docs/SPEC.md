@@ -57,19 +57,23 @@ At today’s numbers that covers NVIDIA, Micron, SK hynix, Alphabet, Meta, Tesla
 
 ### 3.2 NAV
 
-NAV per token = (USDC + unrealized PnL at mark price − funding owed + USDC in transit) ÷ supply.
+NAV per token = (free EVM cash + HyperCore account equity + USDC in transit not yet arrived) ÷ supply.
 
-Read every block from the account through the precompile. Each reading carries HyperCore’s block time; a reading older than the limit is refused, and mints and redeems pause until a fresh one arrives.
+Cash is derived from the token contract's actual USDC balance, never from a keeper-set number. Escrowed mint and seed commitments are not NAV, and cash reserved for crystallised queue payouts is subtracted before pricing new mints and instant sales. Account equity (accountValue) is the single source of truth for the HyperCore side: it already nets unrealised PnL and settled funding, so funding is never subtracted again and position notional is never added. Money in transit is counted once, with arrival proven by the observed core-cash or EVM-balance increase, not by a keeper amount.
+
+Read every block from the account through the precompile. Each reading carries HyperCore’s block time; a reading older than the limit is refused, and instant mints and sales pause until a fresh one arrives. Queuing a sale still works.
 
 ### 3.3 Mint and redeem
 
 Selling is copied from LiquidV’s Price and backing and Fees pages (read 16 Dec 2026).
 
-- **Mint:** new money adds to the short at exactly −1x of the new money, so existing holders’ leverage doesn’t change. Tokens are issued at NAV. No mint fee (LiquidV’s default is 0% too).
-- **Sell:** a sale is paid at once from cash on hand, at NAV, minus the exit fee.
+- **Mint:** tokens are issued at NAV with a minimum-shares argument. New money adds to the short by the gross amount in the same call, so existing holders’ leverage doesn’t change. A 0.05% trade-cost charge is kept inside the token on every mint to cover the trade it causes; it is not revenue. A mint can also be requested with dollars escrowed and priced from fresh NAV at execution, never at request time, so there is no free option.
+- **Sell:** a sale is paid at once from cash on hand above the queue’s estimated need, at NAV with a minimum-payout argument, minus the exit fee and the same 0.05% trade-cost charge kept in the token. The short is cut by the NAV that left in the same call and USDC is moved back toward the 10% cash target, so leverage does not jump after a sale.
 - **Exit fee:** 0.1% on every sale, to the treasury. On top, a low-cash fee from 0% to 1%: 0% while cash on hand is still at its target after the sale, rising in a straight line to 1% as the sale empties it. The low-cash fee stays in the token for the holders who remain, up to 0.5% of the sale; anything above that goes to the treasury. The quote shows the fee before the seller signs. LiquidV does the same: 0% base, up to 1% when idle cash is low, kept in the vault up to a cap per sale.
-- **Queue:** a sale bigger than cash on hand waits instead of forcing a rushed sale. The keeper closes that part of the short and the USDC moves from Hyperliquid to the token, which takes seconds (LiquidV’s docs). The seller is then paid the value at the moment the short closed, minus the 0.1% and the closing trade’s fee. No low-cash fee, since the seller waited. They can cancel until then.
-- **Money in transit:** USDC moving between HyperEVM and Hyperliquid still counts in NAV. Instant sales and mints pause until it lands; queuing still works, as on LiquidV.
+- **Queue:** a sale bigger than cash on hand waits instead of forcing a rushed sale. Queue entries have a $10 minimum gross so dust cannot block instant sales. Anyone can call the permissionless queue crank: it pays crystallised entries whose cash has landed, crystallises head entries cash already covers, or cuts the short by the derived shortfall and crystallises at the fill NAV. The seller is paid that fill value minus the 0.1% exit fee and a closing fee capped on chain at 0.05% and kept in the token; no keeper sets the fee and no low-cash fee applies, since the seller waited. They can cancel until their entry is locked into a funding batch.
+- **Netting and the $10 minimum:** buys and sales inside a keeper batch net against each other and only the difference trades. A net trade under Hyperliquid’s $10 minimum is held until it adds up; the 0.05% charge still applies and any unspent remainder stays with holders.
+- **Money in transit:** USDC moving between HyperEVM and Hyperliquid still counts in NAV, once. Instant sales and mints pause until it lands; queuing still works, as on LiquidV.
+- **Orders:** every order is IOC with a price limit within 0.5% of the fresh mark, a per-call size cap of 25% of NAV (50% for a breaker cut), size-step rounding and the $10 minimum. The token contract itself calls CoreWriter, so the order lands in its own account. Each order carries a cloid; the keeper reports the orderStatus result for that cloid and the contract only treats it as filled when a later fresh reading shows the position moved by the expected size. Liquidations and ADL also move the position, so an overshoot does not confirm a fill: it trips the breaker for review. One position-changing order is outstanding at a time.
 
 ### 3.4 When it rebalances
 
@@ -85,8 +89,8 @@ How the main issuers do it:
 **The rule, proposed:**
 
 - **Band (the only trigger):** 0.90x to 1.11x. Leverage leaves it after about a 5% move either way. Checked every block, weekends included, because stock perps trade around the clock.
-- **Daily reset:** every day at 21:00 UTC (the US close), weekends included, back to exactly 1.00x, even if leverage is already close. It costs at most about 0.005% a day and means funding never builds up for more than a day, which keeps the tracking check in §3.5 clean.
-- **Hard limit and breaker:** past 1.5x, or if the price reading is stale, anyone can trip the breaker. It brings the short back down, pauses mints and keeps redeems open. 1.5x is reached by a rise of about 20% in one jump, before the band can act.
+- **Daily reset:** every day at 21:00 UTC (the US close), weekends included, back to exactly 1.00x. If the gap is under $10 the trade is skipped, the day is marked done and the tracking checkpoint restarts. It costs at most about 0.005% a day and means funding never builds up for more than a day, which keeps the tracking check in §3.5 clean.
+- **Hard limit and breaker:** past 1.5x, a stale or reverting reader, a wrong-sign position, non-positive NAV or a tracking gap past 0.5% all trip the breaker; anyone can call the check and it does not revert on the failures it exists for. The breaker cuts the position back toward 1.0x (it does not only pause mints), pauses mints and keeps redeems and the queue open. 1.5x is reached by a rise of about 20% in one jump, before the band can act.
 
 **What it costs:** after a 5% move the keeper trades about 10% of the token’s value. At Hyperliquid’s base taker fee (0.045%) that is about 0.005% of the token’s value per rebalance. Choppy weeks cost more in compounding than in fees.
 
@@ -123,9 +127,10 @@ Why these numbers: 0.25% sits just above the roughly 0.2% that funding, fees and
 
 **What happens.**
 
-- At each rebalance the contract records the mark price, the spot price and the NAV. That record is the new starting point for the check.
-- Anyone can call `checkTracking()` at any time. Past the warning limit it emits a warning. Past the breaker limit it trips the breaker (§3.4): the position is brought back, mints pause, redeems stay open.
-- The spot-token check runs on US trading days only.
+- After each rebalance, daily reset, queue funding or breaker cut fills (not when the order is placed, and not on ordinary mint/sale trade flushes) the contract records the mark price, the spot price and the NAV. That record is the new starting point for the check.
+- Fees kept inside the token since the checkpoint are excluded from the token’s return, so the 0.05% trade-cost and closing charges and the kept low-cash fee cannot trip the tracking breaker.
+- Anyone can call `checkTracking()` at any time. Past the warning limit it emits a warning event. Past the breaker limit it trips the breaker (§3.4): the position is brought back, mints pause, redeems stay open.
+- The spot-token check warns only, never trips the breaker, and runs on US trading days only.
 
 **What the app shows, kept apart.**
 
@@ -164,7 +169,7 @@ In a Rebalancer, a late buyer’s money buys the target weights instead of the c
 
 ### 4.1 Creating one
 
-As in the current spec: 3 to 10 tokens, each 5% to 50%, no near-clones, plus a short thesis. New: tokens may be normal stock tokens or seeded inverse tokens.
+As in the current spec: 3 to 10 tokens, each 5% to 50%, no near-clones, plus a short thesis. Tokens may be normal stock tokens or inverse tokens. An inverse token should already be seeded; the one exception is a basket whose seed slice for a not-yet-live inverse token is at least $100, which can fill that inverse token’s seed from its own seed (§5). In-kind basket mints wait until an inverse leg is seeded and live.
 
 ### 4.2 Rider and Rebalancer
 
@@ -184,7 +189,8 @@ They never mix. A Rider basket holding iTSLA never trades, but iTSLA still rebal
 ### 4.4 Mint and redeem
 
 - **In kind (free):** put in every token in the basket’s proportions, get shares; redeem and get every token back. Free so that anyone can keep the basket’s price close to its value.
-- **Zap (after seed):** money in through Relay, the router buys each token, then mints in kind with what it got (§7). It costs 0.20% to the treasury plus the creator’s fee of 0% to 1%, both on the way in and on the way out.
+- **Zap (after seed):** money in through Relay, the router buys each token, then mints in kind with what it got (§7). It costs a 0.25% basket fee to Calathus plus the creator’s fee of 0% to 1% on the way in, and the 0.25% basket fee on the way out. Lowering the basket fee takes effect at once; raising it is queued on chain and only takes effect after 72 hours, so the app can warn buyers. The basket fee is hard-capped at 0.5% each way, so a round trip never costs more than 1% in basket fees. (The 0.5% cap is an assumption from the PR #2 review, to confirm.)
+- **Inverse legs in a zap:** an inverse-token leg mints at NAV on the way in and redeems at NAV on the way out, cutting the short in the same step, with any part cash cannot cover queued for the seller. The leg’s 0.05% trade-cost charge stays inside the inverse token, so the whole 0.25% basket fee goes to Calathus. The basket fee is taken once, on the instant proceeds; the queued remainder is the seller’s claim.
 
 ## 5. Seeding
 
@@ -192,14 +198,15 @@ For every new inverse token and every new basket, following LiquidV.
 
 - **Open.** Anyone creates it. It starts in Seeding and holds nothing.
 - **Commit.** Anyone commits, in one go or many. Commitments only go in until seed or expiry.
-- **Target.** Enough to place every first order above Hyperliquid’s $10 minimum: for a basket, $10 ÷ its smallest weight, at least $100; for an inverse token, $100. Variations of a basket double the target each time.
-- **Seed.** When the target is met, it buys what it needs in one batch and issues tokens in proportion to each commitment. Everyone enters at the same price.
+- **Target (basket).** The seed target is the largest of: 1 HYPE, $12 ÷ the smallest weight, and $100 ÷ the weight of each not-yet-live inverse token in the basket. It is fixed in USD at basket creation from the HYPE spot price then, so a later HYPE move does not change it. At HYPE $66.47: five tokens at 20% with the inverse already live need $66.47; ten tokens with a 5% smallest weight need $240; a new inverse at 20% needs $500; a new inverse at 50% needs $200. Variations of a basket also keep the doubling minimum, and the required seed is whichever is larger.
+- **Target (inverse token).** $100, once per inverse token, not per basket. Calathus seeds the starters (iNVDA, iTSLA) at about $100 each; anyone can seed the rest the same way. The seed is not spent: the seeder holds inverse tokens and can sell them back. Once an inverse token is live, later baskets simply mint into it. A basket can fill a new inverse token from its own seed when that slice is at least $100.
+- **Seed.** The seed fee is taken first, at fill. When the target is met, the first short opens once the target is met and shares are priced from the fresh NAV at fill, in proportion to each commitment. Everyone enters at the same price.
 - **Seed alone.** A creator can commit the whole target at once; the page shows they hold most of the supply.
 - **Expiry.** Proposed 7 days (LiquidV states no deadline). After that anyone can trigger refunds, paid in full.
 - **Seed fee.** 1% of each commitment, taken only when the seed fills. For a basket, half goes to its creator and half to the treasury; for an inverse token, all goes to the treasury. No zap fee on top. LiquidV charges 1% on every buy before seed and splits it between its early-backer pot, itself and the trader.
 - **No early-backer reward in v1.** LiquidV pays one from a slice of that 1%. Calathus can add it later the same way, from the seed fee.
 
-A basket can only add an inverse token that has already seeded.
+A basket normally adds an inverse token that has already seeded; the basket-fills-it case above is the exception, and only when the slice is at least $100.
 
 ## 6. Accounts: one per inverse token
 
@@ -256,13 +263,15 @@ Every fee Calathus charges, adapted from LiquidV’s fee table (read 16 Dec 2026
 | Fee | Rate | Who pays | Who gets it | When |
 | --- | --- | --- | --- | --- |
 | Seed fee | 1% of each commitment | Everyone who commits before seed | Basket: half its creator, half the treasury. Inverse token: the treasury | At seed. Nothing if the seed fails |
-| Zap fee | 0.20% | Anyone zapping into or out of a basket after seed | Treasury | Each zap, in and out |
+| Basket fee | 0.25%, hard cap 0.5% each way; lowering instant, raising after a 72-hour on-chain queue | Anyone zapping into or out of a basket after seed | Calathus treasury | Each zap, in and out |
+| Inverse trade-cost charge | 0.05% | Anyone minting or instantly selling an inverse token, including through a basket zap | Stays in the inverse token for its holders; not revenue | Each mint and instant sale. Queued sales pay the closing fee instead |
+| Closing fee | 0.05%, capped on chain | Anyone whose queued inverse sale is funded | Stays in the inverse token; not revenue | When the queue entry crystallises at fill |
 | Creator fee | 0% to 1%, set by the creator | The same zappers | The basket’s creator | Each zap, in and out |
 | Exit fee | 0.1% | Anyone selling an inverse token | Treasury | Each sale |
 | Low-cash fee | 0% to 1%, rising as cash on hand runs low | Sellers paid at once while cash on hand is low | Stays in the token for the holders who remain, up to 0.5% of the sale; the rest to the treasury | Sales paid at once |
 | Performance fee | 10% of new gains above the basket’s previous high, on Rebalancer baskets only | A Rebalancer basket, so every holder, through new shares. Rider baskets pay none | Half its creator, half the treasury, released over 30 days | Checked daily at 21:00 UTC |
 
-- **Free:** minting an inverse token, minting and redeeming a basket in kind (so anyone can keep its price close to its value), and a queued sale beyond its 0.1%.
+- **Free:** minting and redeeming a basket in kind (so anyone can keep its price close to its value). Minting an inverse token carries the 0.05% trade-cost charge kept in the token, not a fee to Calathus.
 - **No yearly fee.** LiquidV charges none; Bounce charges 2% a year.
 - **Paid away, not revenue:** Relay, Hyperliquid’s trading fees (perp 0.045%, spot 0.07%), slippage, $1 activation per account, gas, and the 0.05% tip to whoever calls a basket rebalance that is due.
 
@@ -272,11 +281,13 @@ In the simulation, $10,500 went in and the fees over 26 days came to $44.50 for 
 
 ## 11. Open before building
 
-Everything still open on the core. The first four need an answer from Kinetiq, Relay or a test on chain; the rest are our own decisions. Settled since the last version: an inverse token’s account is owned by its HyperEVM contract (§6), fees are in §10, and selling when cash is short follows LiquidV (§3.3).
+Everything still open on the core. Settled since the last version: an inverse token’s account is owned by its HyperEVM contract (§6), fees are in §10, selling when cash is short follows LiquidV (§3.3), and questions 2 and 3 below were answered on chain on 19 Dec 2026.
 
 1. **Reading the token from Elysium.** Kinetiq’s planned market-data precompile reads balances and positions, but it isn’t live, and nothing published says whether it can read any account or only one registered with an app. Can a basket on Elysium read a HyperEVM token’s account? If not, baskets that hold inverse tokens live on HyperEVM too.
-2. **Builder-dex margin.** Does HyperEVM’s own read precompile return positions and margin on xyz, io and para? The CoreWriter docs I read don’t cover these dexes.
-3. **Funding.** Can the precompile read funding owed? NAV needs it (§3.2).
+- **Builder-dex margin (answered on chain, 19 Dec 2026).** Yes: HyperEVM builder-dex positions and margin are readable and reconciled against the Hyperliquid API. Trap: the read index is not the asset ID; the two must not be confused.
+- **Funding (answered, 19 Dec 2026).** Funding owed has no precompile, and none is needed: accountValue already nets settled funding, so NAV must not subtract it again (§3.2). Only the current hour’s unsettled accrual is unreadable, about 0.000625% of notional per hour at the baseline rate.
+
+Still to verify before production, none of it blocking the testnet build: the reader fields for signed position size, core cash and withdrawable; the real CoreWriter address and wire encoding (the PR #2 code has a mockable raw-action seam, not the production encoding); and the keeper service that reads orderStatus by cloid and attests fills.
 4. **Getting back from Elysium.** Kinetiq hasn’t published how long its bridge takes from Elysium back to HyperEVM on mainnet. If it’s days, someone holding an inverse token on Elysium waits days to cash it out, or sells it on Elysium. And does Relay’s Elysium route carry USDC, and how fast? One small test transfer each way answers both.
 5. **Which price values a basket at night.** Spot stock tokens trade around the clock, but thinly (about $3,900 a day on EQNVDA on 16 Dec), and their issuers only create and redeem them in US hours. So outside those hours a spot token’s price can wander from the real stock while the perp stays close to it. Should a basket’s spot legs be valued from the spot book or the perp at night, and should zaps pause then?
 6. **Zap fee level.** A zap in and out still costs about 1% before any price move, the biggest cost for every buyer who zaps. Is that the level we want? (The performance fee is settled: Rebalancer baskets only, §10.)

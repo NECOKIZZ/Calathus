@@ -44,6 +44,16 @@ interface IPoolManager {
 
 interface IFactoryView {
     function isBasket(address) external view returns (bool);
+    function isInverse(address) external view returns (bool);
+}
+
+/// The slice of an inverse token the router uses. Buys mint at NAV, sells
+/// redeem at NAV with a queue fallback; neither needs a pool.
+interface IInverseToken {
+    function mint(uint256 usd, uint256 minShares, address receiver, uint256 priceLimitPx) external returns (uint256 shares);
+    function redeemUpToFor(uint256 shares, uint256 minPayout, address payoutReceiver, address queueReceiver)
+        external
+        returns (uint256 payout, uint256 sharesRedeemed, uint256 sharesQueued);
 }
 
 /// @title ZapRouter: buy, sell and create baskets with the chain's dollar (USDG on Robinhood Chain).
@@ -56,12 +66,23 @@ interface IFactoryView {
 /// Zap create: a new basket whose seed is bought with dollars; you are its creator.
 /// Each stock has one or two routes (a Uniswap v3-style pool, or a hookless Uniswap v4 pool), and the
 /// caller says how much goes through the first; big orders split across two pools move prices less.
-/// Fees (spec §3.4): 0.20% protocol on every zap, plus the basket creator's fee (0–1%) on zaps in.
-/// The router never holds anything between transactions, and swaps only along routes the owner set.
+/// Fees (SPEC section 4.4): 0.25% basket fee to Calathus on every zap in and
+/// out, plus the basket creator's fee (0-1%) on zaps in. Lowering the basket
+/// fee is instant; raising it queues for 72 hours and hard-caps at 0.5% each
+/// way. Inverse-token legs mint/redeem at NAV instead of swapping in a pool,
+/// and their 0.05% trade-cost charge stays inside the inverse token, so the
+/// whole basket fee goes to Calathus. The router never holds anything between
+/// transactions, and swaps only along routes the owner set.
 contract ZapRouter is Ownable, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
-    uint16 public constant PROTOCOL_FEE_BPS = 20; // 0.20%
+    uint16 public constant INITIAL_BASKET_FEE_BPS = 25; // 0.25%
+    uint16 public constant MAX_BASKET_FEE_BPS = 50; // 0.5% hard cap each way
+    uint256 public constant FEE_RAISE_DELAY = 72 hours;
+    uint16 public constant SEED_FEE_BPS = 100; // 1% on zap-create, half creator / half treasury
+    uint16 public basketFeeBps = INITIAL_BASKET_FEE_BPS;
+    uint16 public pendingBasketFeeBps;
+    uint256 public basketFeeRaiseEta;
     uint256 public constant MAX_ROUTES = 2;
     uint160 internal constant MIN_SQRT_RATIO_PLUS_1 = 4295128740;
     uint160 internal constant MAX_SQRT_RATIO_MINUS_1 = 1461446703485210103287273052203988822378723970341;
@@ -86,6 +107,10 @@ contract ZapRouter is Ownable, ReentrancyGuard {
 
     event RoutesSet(address indexed token, Route[] routes);
     event FeeToSet(address feeTo);
+    event BasketFeeLowered(uint16 feeBps);
+    event BasketFeeRaiseQueued(uint16 feeBps, uint256 eta);
+    event BasketFeeRaised(uint16 feeBps);
+    event ZapOutQueued(address indexed basket, address indexed token, address indexed receiver, uint256 sharesQueued);
     event ZappedIn(address indexed basket, address indexed by, address indexed receiver, uint256 usdIn, uint256 protocolFee, uint256 creatorFee, uint256 shares);
     event ZappedOut(address indexed basket, address indexed by, address indexed receiver, uint256 shares, uint256 usdOut, uint256 protocolFee);
     event ZappedCreate(address indexed basket, address indexed creator, uint256 usdIn, uint256 protocolFee);
@@ -99,8 +124,12 @@ contract ZapRouter is Ownable, ReentrancyGuard {
     error TokenUnavailable(address token);
     error NotPool();
     error ZeroAmount();
+    error BadFee();
+    error FeeRaiseNotDue();
+    error ZeroAddress();
 
     constructor(address owner_, IERC20 usd_, address factory_, IPoolManager poolManager_, address feeTo_) Ownable(owner_) {
+        if (address(usd_) == address(0) || factory_ == address(0) || feeTo_ == address(0)) revert ZeroAddress();
         usd = usd_;
         factory = factory_;
         poolManager = poolManager_;
@@ -136,8 +165,36 @@ contract ZapRouter is Ownable, ReentrancyGuard {
     }
 
     function setFeeTo(address feeTo_) external onlyOwner {
+        if (feeTo_ == address(0)) revert ZeroAddress();
         feeTo = feeTo_;
         emit FeeToSet(feeTo_);
+    }
+
+    /// Lowering the basket fee takes effect at once and cancels a queued raise.
+    function lowerFee(uint16 feeBps) external onlyOwner {
+        if (feeBps >= basketFeeBps) revert BadFee();
+        basketFeeBps = feeBps;
+        pendingBasketFeeBps = 0;
+        basketFeeRaiseEta = 0;
+        emit BasketFeeLowered(feeBps);
+    }
+
+    /// Raising the basket fee queues on chain for 72 hours, hard-capped at
+    /// 0.5% each way, so a round trip never costs more than 1% in basket fees.
+    function queueRaise(uint16 feeBps) external onlyOwner {
+        if (feeBps <= basketFeeBps || feeBps > MAX_BASKET_FEE_BPS) revert BadFee();
+        pendingBasketFeeBps = feeBps;
+        basketFeeRaiseEta = block.timestamp + FEE_RAISE_DELAY;
+        emit BasketFeeRaiseQueued(feeBps, basketFeeRaiseEta);
+    }
+
+    function executeRaise() external {
+        if (pendingBasketFeeBps == 0) revert BadFee();
+        if (block.timestamp < basketFeeRaiseEta) revert FeeRaiseNotDue();
+        basketFeeBps = pendingBasketFeeBps;
+        pendingBasketFeeBps = 0;
+        basketFeeRaiseEta = 0;
+        emit BasketFeeRaised(basketFeeBps);
     }
 
     function routesOf(address token) external view returns (Route[] memory) {
@@ -165,7 +222,7 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         if (split.length != n || firstBps.length != n) revert BadSplit();
 
         usd.safeTransferFrom(msg.sender, address(this), usdIn);
-        uint256 protocolFee = usdIn * PROTOCOL_FEE_BPS / 10_000;
+        uint256 protocolFee = usdIn * basketFeeBps / 10_000;
         uint256 creatorFee = usdIn * v.creatorFeeBps() / 10_000;
         if (protocolFee != 0) usd.safeTransfer(feeTo, protocolFee);
         if (creatorFee != 0) usd.safeTransfer(v.creator(), creatorFee);
@@ -211,9 +268,19 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         for (uint256 i; i < n; ++i) {
             // a paused token is set aside by the vault, not sent: redeem in kind instead
             if (IERC20(tokens[i]).balanceOf(address(this)) - before[i] != got[i]) revert TokenUnavailable(tokens[i]);
-            if (got[i] != 0) gross += _trade(tokens[i], false, got[i], firstBps[i]);
+            if (got[i] == 0) continue;
+            if (IFactoryView(factory).isInverse(tokens[i])) {
+                // Sell back at NAV, cutting the short in the same step; any
+                // part cash cannot cover queues for the receiver.
+                (uint256 payout,, uint256 queued) =
+                    IInverseToken(tokens[i]).redeemUpToFor(got[i], 0, address(this), receiver);
+                gross += payout;
+                if (queued != 0) emit ZapOutQueued(basket, tokens[i], receiver, queued);
+            } else {
+                gross += _trade(tokens[i], false, got[i], firstBps[i]);
+            }
         }
-        uint256 protocolFee = gross * PROTOCOL_FEE_BPS / 10_000;
+        uint256 protocolFee = gross * basketFeeBps / 10_000;
         usdOut = gross - protocolFee;
         if (usdOut < minUsdOut) revert TooLittleOut(usdOut, minUsdOut);
         if (protocolFee != 0) usd.safeTransfer(feeTo, protocolFee);
@@ -234,8 +301,13 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         if (usdIn == 0) revert ZeroAmount();
         if (p.weightsBps.length != n || firstBps.length != n) revert BadSplit();
         usd.safeTransferFrom(msg.sender, address(this), usdIn);
-        uint256 protocolFee = usdIn * PROTOCOL_FEE_BPS / 10_000;
-        if (protocolFee != 0) usd.safeTransfer(feeTo, protocolFee);
+        // Seed fee first (SPEC section 5): 1%, half to the creator, half to
+        // the treasury. No basket fee on top of seeding.
+        uint256 protocolFee = usdIn * SEED_FEE_BPS / 10_000;
+        if (protocolFee != 0) {
+            usd.safeTransfer(feeTo, protocolFee / 2);
+            usd.safeTransfer(msg.sender, protocolFee - protocolFee / 2);
+        }
         uint256[] memory split = new uint256[](n);
         for (uint256 i; i < n; ++i) split[i] = p.weightsBps[i];
         uint256[] memory bought = _buyAll(p.tokens, split, firstBps, usdIn - protocolFee);
@@ -264,7 +336,16 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         for (uint256 i; i < n; ++i) {
             uint256 part = i == n - 1 ? amount - spent : amount * split[i] / total;
             spent += part;
-            if (part != 0) bought[i] = _trade(tokens[i], true, part, firstBps[i]);
+            if (part == 0) continue;
+            if (IFactoryView(factory).isInverse(tokens[i])) {
+                uint256 beforeBal = IERC20(tokens[i]).balanceOf(address(this));
+                usd.forceApprove(tokens[i], part);
+                IInverseToken(tokens[i]).mint(part, 0, address(this), 0);
+                usd.forceApprove(tokens[i], 0);
+                bought[i] = IERC20(tokens[i]).balanceOf(address(this)) - beforeBal;
+            } else {
+                bought[i] = _trade(tokens[i], true, part, firstBps[i]);
+            }
         }
     }
 

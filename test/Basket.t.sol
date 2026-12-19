@@ -236,8 +236,9 @@ contract BasketTest is Test {
         (ts[0], ts[1], ts[2]) = (nvda, msft, spy);
         uint16[] memory ws = new uint16[](3);
         (ws[0], ws[1], ws[2]) = (3000, 2000, 5000);
-        BasketVault v = create(params(ts, ws, 50e18));
-        assertApproxEqAbs(v.totalSupply(), 5e18, 1e14, "$50 -> 5 shares (6-decimal rounding)");
+        // Smallest weight 20% sets the seed target at $12 / 20% = $60.
+        BasketVault v = create(params(ts, ws, 100e18));
+        assertApproxEqAbs(v.totalSupply(), 10e18, 1e14, "$100 -> 10 shares (6-decimal rounding)");
     }
 
     function test_rules_name_fee_and_mode() public {

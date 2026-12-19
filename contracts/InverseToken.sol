@@ -7,103 +7,157 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {IHyperCoreAccountReader} from "./interfaces/IHyperCoreAccountReader.sol";
-import {ICoreWriterAdapter} from "./interfaces/ICoreWriterAdapter.sol";
+import {ICoreWriter} from "./interfaces/ICoreWriter.sol";
+import {InverseOps} from "./libraries/InverseOps.sol";
 
-/// @title InverseToken: -1x of one stock (SPEC section 3).
-/// @notice The contract is its own Hyperliquid account. It holds cash USDC on HyperEVM
-/// (target 10% of NAV for instant sales) plus account equity read through a mockable
-/// reader. Mint is two step escrow so shares are never issued against an unfilled
-/// order. Instant redeem pays from cash with exit and low cash fees. Larger sales
-/// queue FIFO. Anyone can rebalance outside the 0.90x to 1.11x band, run the daily
-/// 21:00 UTC reset, check tracking, or trip the breaker. Keeper is untrusted, every
-/// amount is re-derived on chain, keeper cannot withdraw or choose recipients.
+/// @title InverseToken: -1x of one stock (SPEC section 3), LiquidV vault pattern.
+/// @notice The contract is its own Hyperliquid account: it calls CoreWriter itself
+/// (through the InverseOps library by delegatecall, so msg.sender is still this
+/// contract), so orders land in its own account and there is no trading key and
+/// no adapter. It holds cash USDC on the EVM side (target 10% of NAV for instant
+/// sales) plus account equity read through a mockable reader. Mint and redeem at
+/// NAV with minimum-out arguments; larger or unfunded sales queue FIFO and are
+/// paid after the short is cut and the USDC lands. Cash is derived from the USDC
+/// balance, never from a keeper-set number. Every order carries a cloid, an IOC
+/// price limit and a size cap, and is only treated as filled after the keeper
+/// reports the orderStatus result AND a later fresh reading shows the position
+/// moved. The tracking checkpoint is taken after that fill, not at placement.
+/// Keeper is untrusted: it cannot withdraw, choose recipients, set cash, set a
+/// closing fee, or confirm a fill the position does not show. LiquidV/HyperTrade
+/// reference code was not available for this round; the pattern is implemented
+/// from the review comments and SPEC, not copied. Operations logic lives in the
+/// external InverseOps library only so this contract fits EIP-170; deployment
+/// must deploy and link that library first.
 contract InverseToken is ERC20, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
-    uint256 public constant CASH_TARGET_BPS = 1000;
-    uint256 public constant BAND_LOW_BPS = 9000;
-    uint256 public constant BAND_HIGH_BPS = 11100;
-    uint256 public constant BREAKER_BPS = 15000;
-    uint256 public constant EXIT_FEE_BPS = 10;
-    uint256 public constant LOW_CASH_MAX_BPS = 100;
-    uint256 public constant LOW_CASH_KEEP_BPS = 50;
-    uint256 public constant TRACK_WARN_BPS = 25;
-    uint256 public constant TRACK_BREAKER_BPS = 50;
-    uint256 public constant SPOT_WARN_BPS = 150;
-    uint64 public constant STALE_LIMIT = 300;
-    uint256 public constant MINT_TIMEOUT = 1 days;
+    uint256 internal constant CASH_TARGET_BPS = 1000; // 10% idle cash
+    uint256 internal constant BAND_LOW_BPS = 9000;
+    uint256 internal constant BAND_HIGH_BPS = 11100;
+    uint256 internal constant BREAKER_BPS = 15000;
+    uint256 internal constant EXIT_FEE_BPS = 10; // 0.1% to treasury
+    uint256 internal constant TRADE_COST_BPS = 5; // 0.05% kept in token on mint / instant sale
+    uint256 internal constant CLOSING_FEE_BPS = 5; // 0.05% cap, kept in token, on queued sales
+    uint256 internal constant LOW_CASH_MAX_BPS = 100;
+    uint256 internal constant LOW_CASH_KEEP_BPS = 50;
+    uint256 internal constant SEED_FEE_BPS = 100; // 1% at seed fill
+    uint256 internal constant TRACK_WARN_BPS = 25;
+    uint256 internal constant TRACK_BREAKER_BPS = 50;
+    uint256 internal constant SPOT_WARN_BPS = 150;
+    uint256 internal constant MAX_TRADE_BPS = 2500; // per-call order cap, % of NAV
+    uint256 internal constant BREAKER_TRADE_BPS = 5000;
+    uint256 internal constant PRICE_LIMIT_BPS = 50; // max slippage from fresh mark
+    uint256 internal constant MIN_ORDER_USD = 10e6; // Hyperliquid $10 minimum
+    uint256 internal constant MIN_QUEUE_GROSS_USD = 10e6;
+    uint256 internal constant SEED_TARGET_USD = 100e6;
+    uint256 internal constant MIN_EQUITY_BPS = 2000; // keep equity >= 20% of short
+    uint256 internal constant PENDING_TRADE_CAP_BPS = 2000;
+    uint64 internal constant STALE_LIMIT = 300;
+    uint256 internal constant MINT_TIMEOUT = 1 days;
+    uint256 internal constant SEED_WINDOW = 7 days;
+    uint256 internal constant ORDER_TIMEOUT = 300;
+    uint256 internal constant TRANSIT_FORCE_CLEAR_AFTER = 1 days;
+    uint256 internal constant PENDING_TRADE_DEADLINE = 1 hours;
 
-    IERC20 public immutable usdc;
-    address public immutable treasury;
-    IHyperCoreAccountReader public immutable reader;
-    ICoreWriterAdapter public immutable writer;
-    uint32 public immutable perpAsset;
-    uint32 public immutable perpDexIndex;
+    IERC20 internal immutable usdc;
+    address internal immutable treasury;
+    IHyperCoreAccountReader internal immutable reader;
+    ICoreWriter internal immutable coreWriter;
+    uint32 internal immutable perpAsset;
+    uint32 internal immutable perpDexIndex;
 
     address public guardian;
     address public keeper;
-    bool public mintsPaused;
-    bool public breakerTripped;
-
-    uint256 public cashUsd; // plain USDC held here, 1e6 units
-    int256 public inTransitUsd;
-    uint256 public pendingMintUsd;
+    InverseOps.State internal S;
 
     struct MintRequest {
         address owner;
+        address receiver;
         uint256 usd;
-        uint256 shares;
+        uint256 minShares;
         uint256 requestedAt;
         bool done;
     }
 
-    struct RedeemRequest {
-        address owner;
-        uint256 shares;
-        uint256 queuedAt;
-        bool done;
-        bool cancelled;
-    }
+    MintRequest[] internal mintRequests;
+    uint256 internal mintHead;
 
-    MintRequest[] public mintRequests;
-    RedeemRequest[] public redeemQueue;
-    uint256 public queueHead;
+    enum TransitKind { None, ToCore, FromCore }
+    enum OrderKind { None, Trade, QueueDecrease, Rebalance, DailyReset, BreakerCut, SeedIncrease }
 
-    uint256 public checkpointNavPerShare;
-    uint256 public checkpointMarkPx;
-    uint256 public checkpointSpotPx;
-    uint256 public lastResetDay;
-
-    event MintRequested(uint256 indexed id, address indexed owner, uint256 usd, uint256 shares);
-    event MintExecuted(uint256 indexed id, address indexed owner, uint256 usd, uint256 shares);
+    event SeedCommitted(address indexed owner, address indexed receiver, uint256 usd, uint256 totalCommitUsd);
+    event SeedExecuted(uint256 totalCommitUsd, uint128 cloid);
+    event Seeded(uint256 totalCommitUsd, uint256 seedFee, uint256 sharesIssued);
+    event SeedRefunded(address indexed owner, uint256 usd);
+    event Minted(address indexed owner, address indexed receiver, uint256 usd, uint256 shares, uint256 tradeCost);
+    event MintRequested(uint256 indexed id, address indexed owner, address indexed receiver, uint256 usd);
+    event MintExecuted(uint256 indexed id, address indexed receiver, uint256 usd, uint256 shares, uint256 tradeCost);
     event MintRefunded(uint256 indexed id, address indexed owner, uint256 usd);
-    event Redeemed(address indexed owner, uint256 shares, uint256 payout, uint256 exitFee, uint256 lowCashFee);
-    event RedeemQueued(uint256 indexed id, address indexed owner, uint256 shares);
+    event Redeemed(
+        address indexed owner,
+        address indexed receiver,
+        uint256 shares,
+        uint256 payout,
+        uint256 exitFee,
+        uint256 lowCashFee,
+        uint256 tradeCost
+    );
+    event RedeemQueued(uint256 indexed id, address indexed owner, address indexed receiver, uint256 shares);
     event RedeemCancelled(uint256 indexed id, address indexed owner, uint256 shares);
-    event RedeemSettled(uint256 indexed id, address indexed owner, uint256 shares, uint256 payout);
+    event RedeemCrystallised(uint256 indexed id, uint256 shares, uint256 gross, uint256 payout, uint256 exitFee);
+    event RedeemPaid(uint256 indexed id, address indexed receiver, uint256 payout);
+    event OrderPlaced(
+        uint128 indexed cloid, OrderKind kind, int256 deltaUsd, uint256 limitPx, int256 expectedSizeDelta
+    );
+    event OrderKeeperFilled(uint128 indexed cloid, uint256 filledUsd);
+    event OrderConfirmed(uint128 indexed cloid, OrderKind kind, int256 deltaUsd);
+    event OrderFailed(uint128 indexed cloid, OrderKind kind, uint8 reason);
+    event OrderExpired(uint128 indexed cloid, OrderKind kind);
+    event TradeNetted(int256 pendingTradeUsd);
+    event TransitStarted(TransitKind kind, uint256 amountUsd);
+    event TransitConfirmed(TransitKind kind, uint256 amountUsd);
+    event TransitForceCleared(TransitKind kind, uint256 amountUsd);
     event Rebalanced(int256 deltaUsd, uint256 leverageBps);
     event DailyReset(uint256 day, int256 deltaUsd);
     event BreakerTripped(string reason);
     event BreakerCleared();
     event TrackingWarning(int256 gapBps, bool spot);
-    event TransitConfirmed(uint256 usd);
     event KeeperSet(address keeper);
+    event GuardianProposed(address guardian);
+    event GuardianSet(address guardian);
     event MintsPaused(bool paused);
+    event WoundDown(uint256 sweptUsd);
+
 
     error NotGuardian();
     error NotKeeper();
     error Paused();
     error Zero();
+    error ZeroAddress();
     error Stale();
     error WrongSign();
     error InsufficientCash();
-    error QueueActive();
     error NotDue();
     error AlreadyDone();
     error NotOwner();
     error TimeoutNotReached();
     error BadNav();
     error ResetDone();
+    error NotSeeded();
+    error AlreadySeeded();
+    error SeedClosed();
+    error InTransit();
+    error OrderOutstanding();
+    error NoOrder();
+    error BadCloid();
+    error TooLittleShares(uint256 shares, uint256 minShares);
+    error TooLittlePayout(uint256 payout, uint256 minPayout);
+    error QueueTooSmall(uint256 grossUsd);
+    error Locked();
+    error BadPriceLimit();
+    error PendingTradeTooLarge();
+    error ResidualNav();
+    error BadConfig();
 
     constructor(
         string memory name_,
@@ -111,20 +165,27 @@ contract InverseToken is ERC20, ReentrancyGuard {
         address usdc_,
         address treasury_,
         address reader_,
-        address writer_,
+        address coreWriter_,
         uint32 perpAsset_,
         uint32 perpDexIndex_,
         address guardian_
     ) ERC20(name_, symbol_) {
+        if (
+            usdc_ == address(0) || treasury_ == address(0) || reader_ == address(0) || coreWriter_ == address(0)
+                || guardian_ == address(0)
+        ) revert ZeroAddress();
         usdc = IERC20(usdc_);
         treasury = treasury_;
         reader = IHyperCoreAccountReader(reader_);
-        writer = ICoreWriterAdapter(writer_);
+        coreWriter = ICoreWriter(coreWriter_);
         perpAsset = perpAsset_;
         perpDexIndex = perpDexIndex_;
         guardian = guardian_;
         keeper = guardian_;
-        checkpointNavPerShare = 1e18;
+        S.seedTargetUsd = SEED_TARGET_USD;
+        S.sizeStepUsd = 1e6;
+        S.seedDeadline = block.timestamp + SEED_WINDOW;
+        S.checkpointNavPerShare = 1e18;
     }
 
     modifier onlyGuardian() {
@@ -137,279 +198,424 @@ contract InverseToken is ERC20, ReentrancyGuard {
         _;
     }
 
+    function _config() internal view returns (InverseOps.Config memory) {
+        return InverseOps.Config(address(usdc), treasury, address(reader), address(coreWriter), perpAsset, perpDexIndex);
+    }
+
+    // Share hooks for the InverseOps library (delegatecall context). Only this
+    // contract itself may call them, which is exactly the library's context.
+    function mintShares(address to, uint256 shares) external {
+        if (msg.sender != address(this)) revert NotGuardian();
+        _mint(to, shares);
+    }
+
+    function burnShares(uint256 shares) external {
+        if (msg.sender != address(this)) revert NotGuardian();
+        _burn(address(this), shares);
+    }
+
     function setKeeper(address k) external onlyGuardian {
+        if (k == address(0)) revert ZeroAddress();
         keeper = k;
         emit KeeperSet(k);
     }
 
+    function setGuardian(address g) external onlyGuardian {
+        if (g == address(0)) revert ZeroAddress();
+        guardian = g;
+        emit GuardianSet(g);
+    }
+
     function setMintsPaused(bool p) external onlyGuardian {
-        mintsPaused = p;
+        S.mintsPaused = p;
         emit MintsPaused(p);
     }
 
+    function setSizeStepUsd(uint256 step) external onlyGuardian {
+        if (step == 0 || step > MIN_ORDER_USD) revert BadConfig();
+        S.sizeStepUsd = step;
+    }
+
+    function mintsPaused() external view returns (bool) { return S.mintsPaused; }
+    function breakerTripped() external view returns (bool) { return S.breakerTripped; }
+    function seeded() external view returns (bool) { return S.seeded; }
+    function queuedShares() external view returns (uint256) { return S.queuedShares; }
+    function pendingTradeUsd() external view returns (int256) { return S.pendingTradeUsd; }
+
+    // ------------------------------------------------------------- accounting
     function state() public view returns (IHyperCoreAccountReader.AccountState memory) {
-        return reader.accountState(address(this), perpAsset, perpDexIndex);
+        return InverseOps.state(_config());
     }
 
-    function _fresh(IHyperCoreAccountReader.AccountState memory s) internal view {
-        if (s.coreTime == 0 || s.coreTime + STALE_LIMIT < block.timestamp) revert Stale();
+    function cashUsd() public view returns (uint256) { return InverseOps.cashUsd(S, _config()); }
+    function freeCashUsd() public view returns (uint256) { return InverseOps.freeCashUsd(S, _config()); }
+    function totalAssetsSigned() public view returns (int256) { return InverseOps.totalAssetsSigned(S, _config()); }
+    function totalAssetsUsd() public view returns (uint256) { return InverseOps.totalAssetsUsd(S, _config()); }
+    function navUsd() public view returns (uint256) { return totalAssetsUsd(); }
+    function navPerShare() public view returns (uint256) { return InverseOps.navPerShare(S, _config()); }
+    function trackingNavPerShare() public view returns (uint256) { return InverseOps.trackingNavPerShare(S, _config()); }
+    function leverageBps() public view returns (uint256) { return InverseOps.leverageBps(S, _config()); }
+    function queuedGrossEstimateUsd() public view returns (uint256) { return InverseOps.queuedGrossEstimateUsd(S, _config()); }
+    function availableForInstantUsd() public view returns (uint256) { return InverseOps.availableForInstantUsd(S, _config()); }
+    function outstandingCloid() external view returns (uint128) { return S.outstandingOrder.cloid; }
+    function outstandingDeltaUsd() external view returns (int256) { return S.outstandingOrder.deltaUsd; }
+    function transitKind() external view returns (TransitKind) { return TransitKind(uint8(S.transit.kind)); }
+    function transitAmountUsd() external view returns (uint256) { return S.transit.amountUsd; }
+
+    // ------------------------------------------------------------- ops wrappers
+    function confirmTransit() external { InverseOps.confirmTransit(S, _config()); }
+    function forceClearTransit() external onlyGuardian { InverseOps.forceClearTransit(S, _config()); }
+    function flushTrade() external nonReentrant returns (uint128) { return InverseOps.flushTrade(S, _config()); }
+    function confirmOrderStatus(uint128 cloid, uint256 filledUsd) external onlyKeeper {
+        InverseOps.confirmOrderStatus(S, _config(), cloid, filledUsd);
+    }
+    function confirmOrder(uint128 cloid) external nonReentrant returns (bool) {
+        return InverseOps.confirmOrder(S, _config(), cloid);
+    }
+    function failOrder(uint128 cloid, uint8 reason) external onlyKeeper nonReentrant {
+        InverseOps.failOrder(S, _config(), cloid, reason);
+    }
+    function expireOrder(uint128 cloid) external nonReentrant { InverseOps.expireOrder(S, _config(), cloid); }
+    function executeSeed() external nonReentrant returns (uint128) { return InverseOps.executeSeed(S, _config()); }
+    function processRedemptions(uint256 n) external nonReentrant returns (uint256) {
+        return InverseOps.processRedemptions(S, _config(), n);
+    }
+    function fundQueue() external nonReentrant returns (uint256) {
+        return InverseOps.processRedemptions(S, _config(), 1);
+    }
+    function rebalance(uint256 priceLimitPx) external nonReentrant returns (uint128) {
+        return InverseOps.rebalance(S, _config(), priceLimitPx);
+    }
+    function dailyReset() external nonReentrant returns (uint128) { return InverseOps.dailyReset(S, _config()); }
+    function tripBreaker() external { InverseOps.tripBreaker(S, _config()); }
+    function breakerCut() external nonReentrant returns (uint128) { return InverseOps.breakerCut(S, _config()); }
+    function clearBreaker() external onlyGuardian { InverseOps.clearBreaker(S, _config()); }
+    function trackingGapBps() public view returns (int256) { return InverseOps.trackingGapBps(S, _config()); }
+    function checkTracking() external returns (int256) { return InverseOps.checkTracking(S, _config()); }
+    function windDown() external onlyGuardian nonReentrant returns (uint256) {
+        return InverseOps.windDown(S, _config());
     }
 
-    function navUsd() public view returns (uint256) {
-        IHyperCoreAccountReader.AccountState memory s = state();
-        int256 nav = int256(cashUsd) + s.accountEquityUsd + inTransitUsd;
-        if (nav < 0) revert BadNav();
-        return uint256(nav);
+    function commitSeed(uint256 usd) external nonReentrant returns (uint256 total) {
+        return _commitSeed(msg.sender, usd);
     }
 
-    function navPerShare() public view returns (uint256) {
-        uint256 supply = totalSupply();
-        if (supply == 0) return 1e18;
-        return Math.mulDiv(navUsd(), 1e30, supply);
+    /// Commit seed for a receiver (for example a basket filling a new i-token
+    /// from its own seed slice). Shares are issued to the receiver at fill.
+    function commitSeedFor(address receiver, uint256 usd) external nonReentrant returns (uint256 total) {
+        if (receiver == address(0)) revert ZeroAddress();
+        return _commitSeed(receiver, usd);
     }
 
-    function leverageBps() public view returns (uint256) {
-        uint256 nav = navUsd();
-        if (nav == 0) return 0;
-        int256 n = state().signedNotionalUsd;
-        uint256 absN = n < 0 ? uint256(-n) : uint256(n);
-        return Math.mulDiv(absN, 10000, nav);
-    }
-
-    // ------------------------------------------------------------- mint
-    function requestMint(uint256 usd) external nonReentrant returns (uint256 id) {
-        if (mintsPaused || breakerTripped) revert Paused();
+    function _commitSeed(address receiver, uint256 usd) internal returns (uint256 total) {
+        if (S.seeded || S.seedPending || S.woundDown) revert AlreadySeeded();
+        if (block.timestamp > S.seedDeadline) revert SeedClosed();
         if (usd == 0) revert Zero();
-        IHyperCoreAccountReader.AccountState memory s = state();
-        _fresh(s);
-        if (s.signedNotionalUsd > 0) revert WrongSign();
-        uint256 shares = Math.mulDiv(usd, 1e30, navPerShare());
-        if (shares == 0) revert Zero();
+        uint256 before = usdc.balanceOf(address(this));
         usdc.safeTransferFrom(msg.sender, address(this), usd);
-        pendingMintUsd += usd;
-        id = mintRequests.length;
-        mintRequests.push(MintRequest(msg.sender, usd, shares, block.timestamp, false));
-        emit MintRequested(id, msg.sender, usd, shares);
+        uint256 got = usdc.balanceOf(address(this)) - before;
+        if (got == 0) revert Zero();
+        if (S.seedCommitOf[receiver] == 0) S.seedCommitters.push(receiver);
+        S.seedCommitOf[receiver] += got;
+        S.seedCommitUsd += got;
+        total = S.seedCommitUsd;
+        emit SeedCommitted(msg.sender, receiver, got, total);
     }
 
-    function executeMint(uint256 id) external onlyKeeper nonReentrant {
+
+    /// Full refund if the seed never fills by the deadline (or an executed seed
+    /// order failed and the money is back on the EVM side).
+    function refundSeed() external nonReentrant returns (uint256 usd) {
+        if (S.seeded || S.seedPending) revert AlreadySeeded();
+        if (block.timestamp <= S.seedDeadline) revert SeedClosed();
+        usd = S.seedCommitOf[msg.sender];
+        if (usd == 0) revert Zero();
+        if (usdc.balanceOf(address(this)) < usd) revert InsufficientCash();
+        S.seedCommitOf[msg.sender] = 0;
+        S.seedCommitUsd -= usd;
+        usdc.safeTransfer(msg.sender, usd);
+        emit SeedRefunded(msg.sender, usd);
+    }
+
+
+    /// Instant mint at NAV (LiquidV pattern). The 0.05% trade-cost charge stays
+    /// in the token; the short grows by the gross amount in the same call
+    /// (netted against any opposite pending trade, held only under $10).
+    function mint(uint256 usd, uint256 minShares, address receiver, uint256 priceLimitPx)
+        external
+        nonReentrant
+        returns (uint256 shares)
+    {
+        return _mintInstant(msg.sender, usd, minShares, receiver, priceLimitPx);
+    }
+
+    function _mintInstant(address payer, uint256 usd, uint256 minShares, address receiver, uint256 priceLimitPx)
+        internal
+        returns (uint256 shares)
+    {
+        if (receiver == address(0)) revert ZeroAddress();
+        if (S.mintsPaused || S.breakerTripped) revert Paused();
+        if (usd == 0) revert Zero();
+        InverseOps.checkInstantOpen(S, _config());
+        IHyperCoreAccountReader.AccountState memory s = state();
+        InverseOps.fresh(s);
+        if (s.signedNotionalUsd > 0) revert WrongSign();
+        uint256 navBefore = navPerShare();
+        uint256 before = usdc.balanceOf(address(this));
+        usdc.safeTransferFrom(payer, address(this), usd);
+        uint256 got = usdc.balanceOf(address(this)) - before;
+        if (got == 0) revert Zero();
+        uint256 tradeCost = (got * TRADE_COST_BPS + 9999) / 10000;
+        shares = Math.mulDiv(got - tradeCost, 1e30, navBefore);
+        if (shares == 0) revert Zero();
+        if (shares < minShares) revert TooLittleShares(shares, minShares);
+        S.keptFeesSinceCheckpointUsd += tradeCost;
+        _mint(receiver, shares);
+        emit Minted(payer, receiver, got, shares, tradeCost);
+        InverseOps.accrueAndFlush(S, _config(), int256(got), priceLimitPx, s);
+        InverseOps.topUpExcessCash(S, _config(), s);
+    }
+
+
+    /// Escrow dollars now, price shares at execution from fresh NAV. No shares
+    /// and no NAV pricing at request time, so there is no free option.
+    function requestMint(uint256 usd, uint256 minShares, address receiver)
+        external
+        nonReentrant
+        returns (uint256 id)
+    {
+        if (!S.seeded) revert NotSeeded();
+        if (receiver == address(0)) revert ZeroAddress();
+        if (usd == 0) revert Zero();
+        uint256 before = usdc.balanceOf(address(this));
+        usdc.safeTransferFrom(msg.sender, address(this), usd);
+        uint256 got = usdc.balanceOf(address(this)) - before;
+        if (got == 0) revert Zero();
+        S.mintEscrowUsd += got;
+        id = mintRequests.length;
+        mintRequests.push(MintRequest(msg.sender, receiver, got, minShares, block.timestamp, false));
+        emit MintRequested(id, msg.sender, receiver, got);
+    }
+
+    function executeMint(uint256 id) external nonReentrant returns (uint256 shares) {
+        return _executeMint(id, true);
+    }
+
+    function _executeMint(uint256 id, bool flush) internal returns (uint256 shares) {
         MintRequest storage r = mintRequests[id];
         if (r.done) revert AlreadyDone();
+        if (S.mintsPaused || S.breakerTripped) revert Paused();
+        if (flush) InverseOps.checkInstantOpen(S, _config());
+        else {
+            if (!S.seeded) revert NotSeeded();
+            if (S.transit.kind != InverseOps.TransitKind.None) revert InTransit();
+            if (S.outstandingOrder.cloid != 0) revert OrderOutstanding();
+        }
+        IHyperCoreAccountReader.AccountState memory s = state();
+        InverseOps.fresh(s);
+        if (s.signedNotionalUsd > 0) revert WrongSign();
+        uint256 navBefore = navPerShare();
+        uint256 tradeCost = (r.usd * TRADE_COST_BPS + 9999) / 10000;
+        shares = Math.mulDiv(r.usd - tradeCost, 1e30, navBefore);
+        if (shares == 0) revert Zero();
+        if (shares < r.minShares) revert TooLittleShares(shares, r.minShares);
         r.done = true;
-        pendingMintUsd -= r.usd;
-        inTransitUsd += int256(r.usd);
-        writer.increaseShort(r.usd);
-        _mint(r.owner, r.shares);
-        _checkpoint();
-        emit MintExecuted(id, r.owner, r.usd, r.shares);
+        S.mintEscrowUsd -= r.usd;
+        S.keptFeesSinceCheckpointUsd += tradeCost;
+        _mint(r.receiver, shares);
+        emit MintExecuted(id, r.receiver, r.usd, shares, tradeCost);
+        if (flush) {
+            InverseOps.accrueAndFlush(S, _config(), int256(r.usd), 0, s);
+            InverseOps.topUpExcessCash(S, _config(), s);
+        } else {
+            InverseOps.accruePending(S, int256(r.usd));
+        }
     }
 
     function refundMint(uint256 id) external nonReentrant {
         MintRequest storage r = mintRequests[id];
         if (r.done) revert AlreadyDone();
         if (msg.sender != r.owner && msg.sender != guardian) revert NotOwner();
-        if (block.timestamp < r.requestedAt + MINT_TIMEOUT && msg.sender != guardian) {
+        bool blocked = S.mintsPaused || S.breakerTripped;
+        if (block.timestamp < r.requestedAt + MINT_TIMEOUT && msg.sender != guardian && !blocked) {
             revert TimeoutNotReached();
         }
         r.done = true;
-        pendingMintUsd -= r.usd;
+        S.mintEscrowUsd -= r.usd;
         usdc.safeTransfer(r.owner, r.usd);
         emit MintRefunded(id, r.owner, r.usd);
     }
 
-    function confirmTransit(uint256 usd) external onlyKeeper {
-        if (int256(usd) > inTransitUsd) revert Zero();
-        inTransitUsd -= int256(usd);
-        emit TransitConfirmed(usd);
-    }
 
-    /// Keeper moves settled equity back to cash accounting after a close. Cash itself
-    /// must already have arrived as USDC, this only records it against NAV so the
-    /// same dollars are not counted in both cash and equity by the reader.
-    function recordCashArrival(uint256 usd) external onlyKeeper {
-        cashUsd += usd;
-    }
-
-    // ------------------------------------------------------------- redeem
     function quoteRedeem(uint256 shares)
         public
         view
-        returns (uint256 gross, uint256 exitFee, uint256 lowCashFee, uint256 payout)
+        returns (uint256 gross, uint256 exitFee, uint256 lowCashFee, uint256 tradeCost, uint256 payout)
     {
         gross = Math.mulDiv(shares, navPerShare(), 1e30);
-        exitFee = Math.mulDiv(gross, EXIT_FEE_BPS, 10000, Math.Rounding.Ceil);
-        uint256 nav = navUsd();
-        uint256 target = Math.mulDiv(nav, CASH_TARGET_BPS, 10000);
-        uint256 cashAfter = cashUsd > gross ? cashUsd - gross : 0;
+        exitFee = (gross * EXIT_FEE_BPS + 9999) / 10000;
+        tradeCost = (gross * TRADE_COST_BPS + 9999) / 10000;
+        uint256 target = totalAssetsUsd() * CASH_TARGET_BPS / 10000;
+        uint256 avail = availableForInstantUsd();
+        uint256 cashAfter = avail > gross ? avail - gross : 0;
         if (target > 0 && cashAfter < target) {
-            uint256 feeBps = Math.mulDiv(LOW_CASH_MAX_BPS, target - cashAfter, target);
-            lowCashFee = Math.mulDiv(gross, feeBps, 10000, Math.Rounding.Ceil);
+            uint256 feeBps = LOW_CASH_MAX_BPS * (target - cashAfter) / target;
+            lowCashFee = (gross * feeBps + 9999) / 10000;
         }
-        payout = gross - exitFee - lowCashFee;
+        uint256 fees = exitFee + lowCashFee + tradeCost;
+        payout = gross > fees ? gross - fees : 0;
     }
 
-    function redeem(uint256 shares) external nonReentrant returns (uint256 payout) {
+    /// Instant sale at NAV from cash above the queue's need. The short is cut
+    /// by the NAV that left in the same call (netted, held only under $10) and
+    /// USDC is moved back toward the cash target, so leverage does not jump.
+    function redeem(uint256 shares, uint256 minPayout, address receiver, uint256 priceLimitPx)
+        external
+        nonReentrant
+        returns (uint256 payout)
+    {
+        return _redeemInstant(msg.sender, shares, minPayout, receiver, priceLimitPx);
+    }
+
+    function _redeemInstant(address owner, uint256 shares, uint256 minPayout, address receiver, uint256 priceLimitPx)
+        internal
+        returns (uint256 payout)
+    {
+        if (receiver == address(0)) revert ZeroAddress();
         if (shares == 0) revert Zero();
-        if (_queueActive()) revert QueueActive();
+        InverseOps.checkInstantOpen(S, _config());
         IHyperCoreAccountReader.AccountState memory s = state();
-        _fresh(s);
-        (uint256 gross, uint256 exitFee, uint256 lowCashFee, uint256 pay) = quoteRedeem(shares);
+        InverseOps.fresh(s);
+        (uint256 gross, uint256 exitFee, uint256 lowCashFee, uint256 tradeCost, uint256 pay) =
+            quoteRedeem(shares);
         payout = pay;
-        if (payout + exitFee > cashUsd) revert InsufficientCash();
-        _burn(msg.sender, shares);
-        uint256 keep = Math.min(lowCashFee, Math.mulDiv(gross, LOW_CASH_KEEP_BPS, 10000));
+        if (payout < minPayout) revert TooLittlePayout(payout, minPayout);
+        uint256 keep = Math.min(lowCashFee, gross * LOW_CASH_KEEP_BPS / 10000);
         uint256 toTreasury = exitFee + (lowCashFee - keep);
-        cashUsd -= payout + toTreasury;
+        // Full outflow check: payout plus every fee that leaves as cash.
+        if (payout + toTreasury > availableForInstantUsd()) revert InsufficientCash();
+        uint256 kept = keep + tradeCost;
+        S.keptFeesSinceCheckpointUsd += kept;
+        _burn(owner, shares);
         if (toTreasury > 0) usdc.safeTransfer(treasury, toTreasury);
-        usdc.safeTransfer(msg.sender, payout);
-        emit Redeemed(msg.sender, shares, payout, exitFee, lowCashFee);
+        if (payout > 0) usdc.safeTransfer(receiver, payout);
+        emit Redeemed(owner, receiver, shares, payout, exitFee, lowCashFee, tradeCost);
+        InverseOps.accrueAndFlush(S, _config(), -int256(gross - kept), priceLimitPx, s);
+        InverseOps.refillToTarget(S, _config(), s);
     }
 
-    function queueRedeem(uint256 shares) external nonReentrant returns (uint256 id) {
+    /// Redeem what cash can cover now and queue the rest for `receiver`.
+    /// Used by the zap router so a basket sale never waits on the whole leg.
+    function redeemUpTo(uint256 shares, uint256 minPayout, address receiver)
+        external
+        nonReentrant
+        returns (uint256 payout, uint256 sharesRedeemed, uint256 sharesQueued)
+    {
+        return _redeemUpTo(shares, minPayout, receiver, receiver);
+    }
+
+    /// Payout to one address (the zap router, so the basket fee is taken once),
+    /// queued claim to another (the seller).
+    function redeemUpToFor(uint256 shares, uint256 minPayout, address payoutReceiver, address queueReceiver)
+        external
+        nonReentrant
+        returns (uint256 payout, uint256 sharesRedeemed, uint256 sharesQueued)
+    {
+        return _redeemUpTo(shares, minPayout, payoutReceiver, queueReceiver);
+    }
+
+    function _redeemUpTo(uint256 shares, uint256 minPayout, address receiver, address queueReceiver)
+        internal
+        returns (uint256 payout, uint256 sharesRedeemed, uint256 sharesQueued)
+    {
+        if (receiver == address(0) || queueReceiver == address(0)) revert ZeroAddress();
         if (shares == 0) revert Zero();
-        _transfer(msg.sender, address(this), shares);
-        id = redeemQueue.length;
-        redeemQueue.push(RedeemRequest(msg.sender, shares, block.timestamp, false, false));
-        emit RedeemQueued(id, msg.sender, shares);
+        if (S.transit.kind != InverseOps.TransitKind.None || S.outstandingOrder.cloid != 0 || !S.seeded) {
+            sharesQueued = shares;
+            _queueRedeem(msg.sender, queueReceiver, shares);
+            if (minPayout > 0) revert TooLittlePayout(0, minPayout);
+            return (0, 0, sharesQueued);
+        }
+        uint256 avail = availableForInstantUsd();
+        uint256 navShare = navPerShare();
+        uint256 maxGross = avail;
+        uint256 maxShares = Math.mulDiv(maxGross, 1e30, navShare);
+        sharesRedeemed = shares < maxShares ? shares : maxShares;
+        // Fees come out of gross, so a small haircut keeps the cash check exact.
+        sharesRedeemed = sharesRedeemed * 9800 / 10000;
+        if (sharesRedeemed > 0) {
+            payout = _redeemInstant(msg.sender, sharesRedeemed, 0, receiver, 0);
+        }
+        sharesQueued = shares - sharesRedeemed;
+        if (sharesQueued > 0) {
+            // Queue dust under the minimum is paid by leaving it with the seller
+            // only when it is truly dust; otherwise it queues like any sale.
+            uint256 queuedGross = Math.mulDiv(sharesQueued, navShare, 1e30);
+            if (queuedGross >= MIN_QUEUE_GROSS_USD) {
+                _queueRedeem(msg.sender, queueReceiver, sharesQueued);
+            } else {
+                sharesQueued = 0;
+            }
+        }
+        if (payout < minPayout) revert TooLittlePayout(payout, minPayout);
+    }
+
+    function requestRedeem(uint256 shares, address receiver) external nonReentrant returns (uint256 id) {
+        if (receiver == address(0)) revert ZeroAddress();
+        return _queueRedeem(msg.sender, receiver, shares);
+    }
+
+    function _queueRedeem(address owner, address receiver, uint256 shares) internal returns (uint256 id) {
+        if (!S.seeded) revert NotSeeded();
+        if (shares == 0) revert Zero();
+        // Minimum queue size so dust cannot grief the queue or underflow fees.
+        // Priced when a fresh reading exists; a stale reader never blocks exit
+        // to the queue, but the share floor still blocks 1-wei entries.
+        if (shares < 1e18) revert QueueTooSmall(shares);
+        try this.navPerShare() returns (uint256 navShare) {
+            uint256 gross = Math.mulDiv(shares, navShare, 1e30);
+            if (gross < MIN_QUEUE_GROSS_USD) revert QueueTooSmall(gross);
+        } catch {}
+        _transfer(owner, address(this), shares);
+        S.queuedShares += shares;
+        id = S.redeemQueue.length;
+        S.redeemQueue.push(InverseOps.RedeemRequest(owner, receiver, shares, block.timestamp, false, false, false, false, 0, 0));
+        emit RedeemQueued(id, owner, receiver, shares);
     }
 
     function cancelRedeem(uint256 id) external nonReentrant {
-        RedeemRequest storage r = redeemQueue[id];
-        if (r.done || r.cancelled) revert AlreadyDone();
+        InverseOps.RedeemRequest storage r = S.redeemQueue[id];
+        if (r.done || r.cancelled || r.crystallised) revert AlreadyDone();
+        if (r.locked) revert Locked();
         if (msg.sender != r.owner) revert NotOwner();
         r.cancelled = true;
+        S.queuedShares -= r.shares;
         _transfer(address(this), r.owner, r.shares);
         emit RedeemCancelled(id, r.owner, r.shares);
     }
 
-    function settleRedeem(uint256 id, uint256 closingFeeUsd) external onlyKeeper nonReentrant {
-        _advanceHead();
-        if (id != queueHead) revert NotDue();
-        RedeemRequest storage r = redeemQueue[id];
-        if (r.done || r.cancelled) revert AlreadyDone();
-        uint256 gross = Math.mulDiv(r.shares, navPerShare(), 1e30);
-        uint256 exitFee = Math.mulDiv(gross, EXIT_FEE_BPS, 10000, Math.Rounding.Ceil);
-        uint256 payout = gross - exitFee - closingFeeUsd;
-        if (payout + exitFee > cashUsd) revert InsufficientCash();
-        r.done = true;
-        queueHead++;
-        _burn(address(this), r.shares);
-        cashUsd -= payout + exitFee;
-        if (exitFee > 0) usdc.safeTransfer(treasury, exitFee);
-        usdc.safeTransfer(r.owner, payout);
-        emit RedeemSettled(id, r.owner, r.shares, payout);
-    }
 
-    function _queueActive() internal view returns (bool) {
-        for (uint256 i = queueHead; i < redeemQueue.length; i++) {
-            if (!redeemQueue[i].done && !redeemQueue[i].cancelled) return true;
+    /// Keeper batch netting: execute pending mints and process queued sales in
+    /// one call so their short deltas net before any order is placed. Sub-$10
+    /// net trades are held in pendingTradeUsd; the 0.05% charge still applies.
+    function processBatch(uint256 mintCount, uint256 redeemCount) external nonReentrant {
+        uint256 executed;
+        for (uint256 i = mintHead; i < mintRequests.length && executed < mintCount; ++i) {
+            if (mintRequests[i].done) continue;
+            _executeMint(i, false);
+            executed++;
         }
-        return false;
-    }
-
-    function _advanceHead() internal {
-        while (
-            queueHead < redeemQueue.length
-                && (redeemQueue[queueHead].done || redeemQueue[queueHead].cancelled)
-        ) {
-            queueHead++;
+        while (mintHead < mintRequests.length && mintRequests[mintHead].done) mintHead++;
+        if (redeemCount > 0) {
+            InverseOps.processRedemptions(S, _config(), redeemCount);
+        } else if (executed > 0) {
+            IHyperCoreAccountReader.AccountState memory s = state();
+            InverseOps.fresh(s);
+            InverseOps.flushPending(S, _config(), 0, s);
+            InverseOps.topUpExcessCash(S, _config(), s);
         }
     }
 
-    // ------------------------------------------------------------- rebalance
-    function rebalance() external nonReentrant {
-        IHyperCoreAccountReader.AccountState memory s = state();
-        _fresh(s);
-        if (s.signedNotionalUsd > 0) revert WrongSign();
-        uint256 lev = leverageBps();
-        if (lev >= BAND_LOW_BPS && lev <= BAND_HIGH_BPS) revert NotDue();
-        int256 delta = _targetDelta(s);
-        writer.adjustShort(delta);
-        _checkpoint();
-        emit Rebalanced(delta, lev);
-    }
 
-    function dailyReset() external nonReentrant {
-        uint256 day = block.timestamp / 1 days;
-        uint256 secs = block.timestamp % 1 days;
-        if (secs < 21 hours) revert NotDue();
-        if (lastResetDay == day) revert ResetDone();
-        IHyperCoreAccountReader.AccountState memory s = state();
-        _fresh(s);
-        if (s.signedNotionalUsd > 0) revert WrongSign();
-        lastResetDay = day;
-        int256 delta = _targetDelta(s);
-        if (delta != 0) writer.adjustShort(delta);
-        _checkpoint();
-        emit DailyReset(day, delta);
-    }
 
-    function _targetDelta(IHyperCoreAccountReader.AccountState memory s) internal view returns (int256) {
-        uint256 nav = navUsd();
-        int256 current = s.signedNotionalUsd < 0 ? -s.signedNotionalUsd : s.signedNotionalUsd;
-        return int256(nav) - current;
-    }
-
-    function _checkpoint() internal {
-        IHyperCoreAccountReader.AccountState memory s = state();
-        checkpointNavPerShare = navPerShare();
-        checkpointMarkPx = s.markPx;
-        checkpointSpotPx = s.spotPx;
-    }
-
-    // ------------------------------------------------------------- breaker and tracking
-    function tripBreaker() external {
-        IHyperCoreAccountReader.AccountState memory s = state();
-        bool stale = s.coreTime == 0 || s.coreTime + STALE_LIMIT < block.timestamp;
-        if (!stale && s.signedNotionalUsd <= 0 && leverageBps() <= BREAKER_BPS) revert NotDue();
-        breakerTripped = true;
-        mintsPaused = true;
-        emit BreakerTripped(stale ? "stale" : s.signedNotionalUsd > 0 ? "wrong sign" : "leverage");
-    }
-
-    function clearBreaker() external onlyGuardian {
-        IHyperCoreAccountReader.AccountState memory s = state();
-        _fresh(s);
-        if (s.signedNotionalUsd > 0) revert WrongSign();
-        uint256 lev = leverageBps();
-        if (lev < BAND_LOW_BPS || lev > BAND_HIGH_BPS) revert NotDue();
-        breakerTripped = false;
-        mintsPaused = false;
-        _checkpoint();
-        emit BreakerCleared();
-    }
-
-    /// Returns tracking gap in bps versus perp mark. Positive means token beat -1x.
-    function trackingGapBps() public view returns (int256) {
-        if (checkpointMarkPx == 0 || checkpointNavPerShare == 0) return 0;
-        IHyperCoreAccountReader.AccountState memory s = state();
-        int256 tokenRet = _returnBps(navPerShare(), checkpointNavPerShare);
-        int256 markRet = _returnBps(s.markPx, checkpointMarkPx);
-        return tokenRet + markRet;
-    }
-
-    function checkTracking() external returns (int256 gap) {
-        gap = trackingGapBps();
-        uint256 absGap = gap < 0 ? uint256(-gap) : uint256(gap);
-        IHyperCoreAccountReader.AccountState memory s = state();
-        if (checkpointSpotPx > 0 && s.spotPx > 0) {
-            int256 spotGap = _returnBps(navPerShare(), checkpointNavPerShare)
-                + _returnBps(s.spotPx, checkpointSpotPx);
-            uint256 absSpot = spotGap < 0 ? uint256(-spotGap) : uint256(spotGap);
-            if (absSpot > SPOT_WARN_BPS) emit TrackingWarning(spotGap, true);
-        }
-        if (absGap > TRACK_BREAKER_BPS) {
-            breakerTripped = true;
-            mintsPaused = true;
-            emit TrackingWarning(gap, false);
-            emit BreakerTripped("tracking");
-        } else if (absGap > TRACK_WARN_BPS) {
-            emit TrackingWarning(gap, false);
-        }
-    }
-
-    function _returnBps(uint256 nowPx, uint256 thenPx) internal pure returns (int256) {
-        if (thenPx == 0) return 0;
-        return (int256(nowPx) - int256(thenPx)) * 10000 / int256(thenPx);
-    }
 }
