@@ -222,7 +222,7 @@ export function createRunner(deps) {
       return { status: "halted-kill-switch", actions: [] };
     }
 
-    const state = await contract.readState();
+    let state = await contract.readState();
     const actions = [];
     log("info", "cycle-state", summarize(state));
 
@@ -289,13 +289,15 @@ export function createRunner(deps) {
       });
     }
 
-    const queuedGrossUsd = state.queuedGrossUsd ?? 0;
-    const queuePayable = queuedGrossUsd > 0 && state.idleUsd >= queuedGrossUsd;
+    let queuedGrossUsd = state.queuedGrossUsd ?? 0;
 
-    // Queue payout first when cash already covers it; then hedge below.
-    // Cash planning is skipped this cycle because NAV is about to change.
+    // Pay the queue from the head as soon as cash covers an entry ($10 minimum),
+    // not only once it covers the whole queue: waiting for every last cent of the
+    // queue could leave all of it unpaid. Then read again and plan cash for the rest.
+    // If the reading still shows the whole queue covered (nothing changed, for
+    // example a dry run), skip cash planning this cycle as before.
     let cashPlan = null;
-    if (queuePayable) {
+    if (queuedGrossUsd > 0 && state.idleUsd >= DEFAULTS.minQueuePayUsd) {
       const result = await contract.processRedemptions(config.processRedemptionsN);
       actions.push({ action: "processRedemptions", result: result.status });
       log("info", config.dryRun ? "dry-run-process-redemptions" : "process-redemptions", {
@@ -303,7 +305,13 @@ export function createRunner(deps) {
         idleUsd: round2(state.idleUsd),
         hash: result.hash ?? null,
       });
-    } else {
+      if (!config.dryRun) {
+        state = await contract.readState();
+        queuedGrossUsd = state.queuedGrossUsd ?? 0;
+      }
+    }
+    const queuePayable = queuedGrossUsd > 0 && state.idleUsd >= queuedGrossUsd;
+    if (!queuePayable) {
       cashPlan = planCash({
         navUsd: state.navUsd,
         idleUsd: state.idleUsd,
@@ -317,22 +325,33 @@ export function createRunner(deps) {
       if (cashPlan.steps.length > 0) {
         const step = cashPlan.steps[0]; // one money move per cycle, then freeze
         if (!MONEY_MOVES.has(step.action)) throw new Error(`unknown cash step ${step.action}`);
-        const result = await contract[step.action](step.usd);
-        actions.push({ action: step.action, usd: round2(step.usd), result: result.status });
-        log("info", config.dryRun ? "dry-run-cash-move" : "cash-move", {
-          step: step.action,
-          usd: round2(step.usd),
-          reason: step.reason,
-          direction: cashPlan.direction,
-          queuePriority: cashPlan.queuePriority,
-          plannedSteps: cashPlan.steps.map((s) => s.action),
-          hash: result.hash ?? null,
-        });
-        if (cashPlan.shortfallUsd > 0) {
-          await alert("cash-refill-shortfall", { shortfallUsd: round2(cashPlan.shortfallUsd) });
+        let result;
+        try {
+          result = await contract[step.action](step.usd);
+        } catch (err) {
+          // A failed money move must not stop the cycle: the hedge and checkpoint below
+          // still run, so the token stays hedged while the move is retried next cycle.
+          log("warn", "cash-move-failed", { step: step.action, usd: round2(step.usd), error: String(err?.shortMessage ?? err?.message ?? err) });
+          actions.push({ action: step.action, usd: round2(step.usd), result: "failed" });
+          result = null;
         }
-        writeHeartbeat("cash-move", state);
-        return { status: "cash-move", actions, cashPlan, state: summarize(state) };
+        if (result) {
+          actions.push({ action: step.action, usd: round2(step.usd), result: result.status });
+          log("info", config.dryRun ? "dry-run-cash-move" : "cash-move", {
+            step: step.action,
+            usd: round2(step.usd),
+            reason: step.reason,
+            direction: cashPlan.direction,
+            queuePriority: cashPlan.queuePriority,
+            plannedSteps: cashPlan.steps.map((s) => s.action),
+            hash: result.hash ?? null,
+          });
+          if (cashPlan.shortfallUsd > 0) {
+            await alert("cash-refill-shortfall", { shortfallUsd: round2(cashPlan.shortfallUsd) });
+          }
+          writeHeartbeat("cash-move", state);
+          return { status: "cash-move", actions, cashPlan, state: summarize(state) };
+        }
       }
       if (cashPlan.queuePriority && cashPlan.shortfallUsd > 0) {
         await alert("queue-refill-blocked", { shortfallUsd: round2(cashPlan.shortfallUsd) });
@@ -341,8 +360,11 @@ export function createRunner(deps) {
 
     // Hedge.
     const remaining = dailyRemainingUsd();
+    // Shares waiting in the queue are leaving: hedge only what stays, so the margin
+    // the queue needs is not held by a short for money that is about to go.
+    const hedgeNavUsd = Math.max(0, state.navUsd - queuedGrossUsd);
     const hedge = planHedge({
-      navUsd: state.navUsd,
+      navUsd: hedgeNavUsd,
       signedNotionalUsd: state.signedNotionalUsd,
       markPx: state.markPx,
       szDecimals: config.szDecimals,

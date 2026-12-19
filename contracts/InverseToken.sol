@@ -112,7 +112,11 @@ contract InverseToken is ERC20, ReentrancyGuard {
     uint256 public checkpointSpotPx;
     uint256 public lastCheckpointAt;
     uint256 public lastResetDay;
-    uint256 public keptFeesSinceCheckpointUsd;
+    /// Fees kept in the token since the checkpoint (0.05% trade-cost and closing charges,
+    /// kept low-cash fee), per share, 1e30-scaled like navPerShare. Per share, not in
+    /// dollars: holders who sell later take their part with them, so a dollar total
+    /// overstated what was left and drove the tracking gap negative as holders left.
+    uint256 public keptFeesPerShare;
 
     // Seeding
     uint256 public seedCommitUsd;
@@ -556,8 +560,8 @@ contract InverseToken is ERC20, ReentrancyGuard {
         uint256 idle = idleUsd();
         uint256 cap = Math.max(_totalAssets(s) * MAX_IDLE_BPS / 10000, IDLE_FLOOR_USD);
         if (idle > cap) revert HedgeBacklog(idle, cap);
-        keptFeesSinceCheckpointUsd += tradeCost;
         _mint(receiver, shares);
+        keptFeesPerShare += Math.mulDiv(tradeCost, 1e30, totalSupply());
         emit Minted(msg.sender, receiver, got, shares, tradeCost);
     }
 
@@ -618,8 +622,9 @@ contract InverseToken is ERC20, ReentrancyGuard {
         uint256 keep = Math.min(lowCashFee, gross * LOW_CASH_KEEP_BPS / 10000);
         uint256 toTreasury = exitFee + (lowCashFee - keep);
         if (payout + toTreasury > _availableForInstant(_navPerShare(s))) revert InsufficientCash();
-        keptFeesSinceCheckpointUsd += keep + tradeCost;
         _burn(owner, shares);
+        uint256 left = totalSupply();
+        if (left > 0) keptFeesPerShare += Math.mulDiv(keep + tradeCost, 1e30, left);
         if (toTreasury > 0) usdc.safeTransfer(treasury, toTreasury);
         if (payout > 0) usdc.safeTransfer(receiver, payout);
         emit Redeemed(owner, receiver, shares, payout, exitFee, lowCashFee, tradeCost);
@@ -749,8 +754,9 @@ contract InverseToken is ERC20, ReentrancyGuard {
             if (payout + exitFee > idleUsd()) break;
             r.done = true;
             queuedShares -= r.shares;
-            keptFeesSinceCheckpointUsd += closing;
             _burn(address(this), r.shares);
+            uint256 left = totalSupply();
+            if (left > 0) keptFeesPerShare += Math.mulDiv(closing, 1e30, left);
             if (exitFee > 0) usdc.safeTransfer(treasury, exitFee);
             if (payout > 0) usdc.safeTransfer(r.receiver, payout);
             emit RedeemPaid(i, r.receiver, r.shares, payout, exitFee);
@@ -808,20 +814,19 @@ contract InverseToken is ERC20, ReentrancyGuard {
     }
 
     function _takeCheckpoint(IHyperCoreAccountReader.AccountState memory s) internal {
-        keptFeesSinceCheckpointUsd = 0;
+        keptFeesPerShare = 0;
         checkpointNavPerShare = _trackingNavPerShare(s);
         checkpointMarkPx = s.markPx;
         checkpointSpotPx = s.spotPx;
         lastCheckpointAt = block.timestamp;
     }
 
-    /// NAV per share with fees kept since the checkpoint taken out, for tracking only.
+    /// NAV per share with the fees kept since the checkpoint taken out, for tracking only.
     function _trackingNavPerShare(IHyperCoreAccountReader.AccountState memory s) internal view returns (uint256) {
         uint256 supply = totalSupply();
         if (supply == 0) return 1e18;
-        uint256 nav = _totalAssets(s);
-        uint256 adj = nav > keptFeesSinceCheckpointUsd ? nav - keptFeesSinceCheckpointUsd : 0;
-        return Math.mulDiv(adj, 1e30, supply);
+        uint256 ps = Math.mulDiv(_totalAssets(s), 1e30, supply);
+        return ps > keptFeesPerShare ? ps - keptFeesPerShare : 0;
     }
 
     function _returnBps(uint256 nowPx, uint256 thenPx) internal pure returns (int256) {

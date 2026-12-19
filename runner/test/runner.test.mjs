@@ -49,12 +49,13 @@ function makeState(overrides = {}) {
   };
 }
 
-function makeHarness({ config = makeConfig(), state = makeState(), nowMs = NOW_MS, files = {}, placeIocOrder } = {}) {
+function makeHarness({ config = makeConfig(), state = makeState(), nowMs = NOW_MS, files = {}, placeIocOrder, fail = [] } = {}) {
   const calls = [];
   const logs = [];
   const fileStore = { ...files };
   const record = (name) => async (...args) => {
     calls.push([name, ...args]);
+    if (fail.includes(name)) throw new Error(`${name} reverted: Zero()`);
     return { status: config.dryRun ? "dry-run" : "sent", hash: config.dryRun ? null : "0xabc" };
   };
   const contract = {
@@ -160,13 +161,38 @@ test("runner: queue payable processes redemptions before any bridge", async () =
   assert.ok(!callNames(calls).includes("bridgeToCore"));
 });
 
-test("runner: queue refill moves perp to spot first, one step only", async () => {
+test("runner: queue refill pays the head first, then moves perp to spot, one move only", async () => {
   const state = makeState({ idleUsd: 90, queuedGrossUsd: 300, perpAccountValueUsd: 910 });
   const { runner, calls } = makeHarness({ state });
   const result = await runner.runCycle();
   assert.equal(result.status, "cash-move");
-  assert.deepEqual(callNames(calls), ["readState", "moveToSpot"]);
-  assert.equal(calls[1][1], 210);
+  // $90 covers at least one $10 entry, so the head is paid now instead of waiting for
+  // cash to cover all $300; then the state is read again and the refill planned.
+  const names = callNames(calls).filter((n) => n !== "readState"); // a live run reads again after paying
+  assert.deepEqual(names, ["processRedemptions", "moveToSpot"]);
+  assert.equal(calls[calls.length - 1][1], 210);
+});
+
+test("runner: a failed money move does not stop the hedge", async () => {
+  // Excess idle cash plans a bridge, and leverage is below the band. The bridge
+  // reverts; before the fix the whole cycle threw here and never hedged.
+  const state = makeState({ idleUsd: 400, signedNotionalUsd: -800, leverageBps: 8000 });
+  const { runner, calls, logs } = makeHarness({ state, fail: ["bridgeToCore"] });
+  const result = await runner.runCycle();
+  assert.equal(result.status, "ok");
+  assert.ok(logs.some((l) => l.event === "cash-move-failed"));
+  assert.ok(callNames(calls).includes("placeIocOrder"));
+});
+
+test("runner: hedges only the NAV that is not queued to leave", async () => {
+  // $500 of the $1,000 NAV is queued and cash covers it: the short is cut to $500.
+  const state = makeState({ idleUsd: 600, queuedGrossUsd: 500 });
+  const { runner, calls } = makeHarness({ state });
+  await runner.runCycle();
+  const order = calls.find((c) => c[0] === "placeIocOrder")?.[1];
+  assert.ok(order, "an order was placed");
+  assert.equal(order.isBuy, true);
+  assert.ok(Math.abs(Number(order.size) * 150 - 500) < 1);
 });
 
 test("runner: daily reset trades to 1x then checkpoints", async () => {

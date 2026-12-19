@@ -204,7 +204,7 @@ export function loadConfig(env = process.env, deps = {}) {
     bandHighBps: parseNumber(env, "BAND_HIGH_BPS", { def: 11100, min: 10000 }),
     cashTargetBps: parseNumber(env, "CASH_TARGET_BPS", { def: 1000, min: 0, max: 10000 }),
     cashToleranceBps: parseNumber(env, "CASH_TOLERANCE_BPS", { def: 200, min: 0 }),
-    bigHedgeUsd: parseNumber(env, "BIG_HEDGE_USD", { def: 250, min: 0 }),
+    bigHedgeUsd: parseNumber(env, "BIG_HEDGE_USD", { def: 10, min: 0 }),
     processRedemptionsN: parseNumber(env, "PROCESS_REDEMPTIONS_N", {
       def: 64,
       integer: true,

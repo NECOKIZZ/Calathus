@@ -127,7 +127,7 @@ Why these numbers: 0.25% sits just above the roughly 0.2% that funding, fees and
 **What happens.**
 
 - After each rebalance, daily reset, queue funding or breaker cut fills (not when the order is placed, and not on ordinary mint/sale trade flushes) the contract records the mark price, the spot price and the NAV. That record is the new starting point for the check.
-- Fees kept inside the token since the checkpoint are excluded from the token’s return, so the 0.05% trade-cost and closing charges and the kept low-cash fee cannot trip the tracking breaker.
+- Fees kept inside the token since the checkpoint are excluded from the token’s return, so the 0.05% trade-cost and closing charges and the kept low-cash fee cannot trip the tracking breaker. They are counted per share, not in dollars: holders who sell later take their part of them, and a dollar total overstated what was left, drove the gap negative as holders left and tripped the breaker 14 to 17 times a week in the 19 Dec 2026 week simulation with nothing wrong.
 - Anyone can call `checkTracking()` at any time. Past the warning limit it emits a warning event. Past the breaker limit it trips the breaker (§3.4): the position is brought back, mints pause, redeems stay open.
 - The spot-token check warns only, never trips the breaker, and runs on US trading days only.
 
