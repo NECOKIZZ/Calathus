@@ -54,6 +54,11 @@ export function createRunner(deps) {
   let consecutiveOrderFailures = 0;
   // Last non-frozen reading, for the unexplained NAV drop check.
   let lastSeen = null;
+  // When the token went frozen, and whether that has been alerted. A freeze now lasts
+  // until a bridge lands; one that hasn't landed in 30 minutes needs a person (the
+  // guardian can write it off after an hour).
+  let frozenSinceMs = null;
+  let frozenAlerted = false;
 
   function log(level, event, fields = {}) {
     logger({
@@ -99,10 +104,22 @@ export function createRunner(deps) {
     return { day: utcDay(nowFn()), notionalUsd: 0, trades: 0 };
   }
 
-  function dailyRemainingUsd() {
+  // Last cap worked out, for the heartbeat and alerts.
+  let lastDailyCapUsd = dailyCapUsd(0);
+
+  /** The day's trading limit for a fund of this size (see config.maxDailyNotionalBps). */
+  function dailyCapUsd(navUsd) {
+    const byNav = Math.max(0, navUsd) * (config.maxDailyNotionalBps ?? 0) / 10000;
+    let cap = Math.max(config.minDailyNotionalUsd ?? 0, byNav);
+    if (config.maxDailyNotionalUsd > 0) cap = Math.min(cap, config.maxDailyNotionalUsd);
+    return cap;
+  }
+
+  function dailyRemainingUsd(navUsd = 0) {
     const today = utcDay(nowFn());
     if (daily.day !== today) daily = { day: today, notionalUsd: 0, trades: 0 };
-    return Math.max(0, config.maxDailyNotionalUsd - daily.notionalUsd);
+    lastDailyCapUsd = dailyCapUsd(navUsd);
+    return Math.max(0, lastDailyCapUsd - daily.notionalUsd);
   }
 
   function recordTrade(notionalUsd) {
@@ -131,7 +148,7 @@ export function createRunner(deps) {
       breakerTripped: state?.breakerTripped ?? null,
       lastCheckpointAt: state?.lastCheckpointAt ?? null,
       dailyNotionalUsd: daily.notionalUsd,
-      dailyCapUsd: config.maxDailyNotionalUsd,
+      dailyCapUsd: lastDailyCapUsd,
     };
     try {
       writeFile(config.heartbeatFile, `${JSON.stringify(body, null, 2)}\n`);
@@ -232,11 +249,39 @@ export function createRunner(deps) {
       return { status: "not-seeded", actions, state: summarize(state) };
     }
     if (state.isFrozen) {
-      // A money move is settling; NAV reads can lag. No moves, no trades,
-      // no checkpoint until the freeze lifts.
-      log("info", "frozen-wait", {});
+      // A money move is settling or a bridge has not landed yet; the token counts the
+      // money in flight, but no moves, no trades and no checkpoint until it lands.
+      if (frozenSinceMs === null) frozenSinceMs = nowFn();
+      const frozenMinutes = (nowFn() - frozenSinceMs) / 60000;
+      if (frozenMinutes >= 30 && !frozenAlerted) {
+        frozenAlerted = true;
+        await alert("bridge-not-landed", {
+          frozenMinutes: Math.round(frozenMinutes),
+          note: "a bridge has not landed in 30 minutes; check Core, and the guardian can writeOffBridge() after an hour",
+        });
+      }
+      log("info", "frozen-wait", { frozenMinutes: Math.round(frozenMinutes) });
       writeHeartbeat("frozen", state);
       return { status: "frozen", actions, state: summarize(state) };
+    }
+
+    frozenSinceMs = null;
+    frozenAlerted = false;
+
+    // Fill buys that waited while money was moving between the chains, at today's
+    // NAV, before anything else moves money and freezes the token again.
+    if ((state.queuedMintUsd ?? 0) > 0) {
+      try {
+        const result = await contract.processMints(config.processRedemptionsN);
+        actions.push({ action: "processMints", result: result.status });
+        log("info", config.dryRun ? "dry-run-process-mints" : "process-mints", {
+          queuedMintUsd: round2(state.queuedMintUsd),
+          hash: result.hash ?? null,
+        });
+        if (!config.dryRun) state = await contract.readState();
+      } catch (err) {
+        log("warn", "process-mints-failed", { error: String(err?.shortMessage ?? err?.message ?? err) });
+      }
     }
 
     // Unexplained NAV drop. The agent key cannot withdraw, but it can trade at bad
@@ -359,7 +404,7 @@ export function createRunner(deps) {
     }
 
     // Hedge.
-    const remaining = dailyRemainingUsd();
+    const remaining = dailyRemainingUsd(state.navUsd);
     // Shares waiting in the queue are leaving: hedge only what stays, so the margin
     // the queue needs is not held by a short for money that is about to go.
     const hedgeNavUsd = Math.max(0, state.navUsd - queuedGrossUsd);
@@ -379,7 +424,7 @@ export function createRunner(deps) {
     let estimatedLeverageBps = state.leverageBps;
     if (hedge.action === "trade") {
       if (remaining < DEFAULTS.minTradeUsd) {
-        await alert("daily-cap-reached", { dailyCapUsd: config.maxDailyNotionalUsd });
+        await alert("daily-cap-reached", { dailyCapUsd: round2(lastDailyCapUsd), navUsd: round2(state.navUsd) });
       } else {
         let order;
         try {
@@ -457,7 +502,7 @@ export function createRunner(deps) {
           hedge.leverageBps < config.bandLowBps ||
           hedge.leverageBps > config.bandHighBps)
       ) {
-        await alert("daily-cap-reached", { dailyCapUsd: config.maxDailyNotionalUsd });
+        await alert("daily-cap-reached", { dailyCapUsd: round2(lastDailyCapUsd), navUsd: round2(state.navUsd) });
       }
       log("info", "hedge-hold", {
         reason: hedge.reason,

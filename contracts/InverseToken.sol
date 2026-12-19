@@ -30,11 +30,15 @@ import {ICoreWriter, ICoreDepositWallet, CoreActions} from "./interfaces/ICoreWr
 /// expects this model: its write lane signs orders with a trade-only agent that a
 /// HyperEVM contract approved, so a Kinetiq keeper can take one of the three slots later.
 ///
-/// NAV. Bounce's formula: USDC on HyperEVM + USDC bridged to Core in the current L1
-/// block + HyperCore spot USDC + perp account value. Account value already includes
-/// unrealised PnL and funding, so nothing is double counted. Right after any money move
-/// the reads can be one block out of date, so every move freezes mint, redeem and the
-/// queue for 5 seconds and 20 L1 blocks (Bounce's _freeze).
+/// NAV. Bounce's formula: USDC on HyperEVM + USDC bridging between the chains +
+/// HyperCore spot USDC + perp account value. Account value already includes unrealised
+/// PnL and funding, so nothing is double counted. Right after any money move the reads
+/// can be one block out of date, so every move freezes mint, redeem and the queue for
+/// 5 seconds and 20 L1 blocks (Bounce's _freeze). A bridge can take longer than that,
+/// so a bridge also keeps the token frozen until it lands, counted in NAV meanwhile
+/// (Bounce counts it only in the L1 block it was sent). Buyers aren't turned away:
+/// mintOrQueue queues a buy during a transfer and fills it at NAV once the money lands
+/// (docs/TRANSIT.md, which also records the LiquidV way as the alternative).
 ///
 /// WHAT STAYS OURS. Mint and redeem at NAV with minimum-out arguments, the 10% cash
 /// buffer and low-cash fee, a FIFO redeem queue that anyone can process (LiquidV), the
@@ -78,6 +82,8 @@ contract InverseToken is ERC20, ReentrancyGuard {
     uint64 internal constant STALE_LIMIT = 300;
     uint256 internal constant FREEZE_SECONDS = 5; // Bounce: 5 s ...
     uint64 internal constant FREEZE_L1_BLOCKS = 20; // ... and 20 HyperCore blocks after a money move
+    uint256 internal constant STUCK_TRANSFER_AFTER = 1 hours; // guardian may write off a bridge that never landed
+    uint256 internal constant MINT_CANCEL_AFTER = 1 hours; // a queued buy can be taken back after this
     uint256 internal constant HEARTBEAT = 26 hours; // daily reset at 21:00 UTC plus slack
     uint256 internal constant SEED_WINDOW = 7 days;
     uint256 internal constant RESET_HOUR_SECS = 21 hours;
@@ -104,7 +110,18 @@ contract InverseToken is ERC20, ReentrancyGuard {
     // Freeze after money moves (Bounce)
     uint256 public frozenUntilTime;
     uint64 public frozenUntilL1Block;
-    mapping(uint64 => uint256) public blockBridging; // USDC sent to Core in an L1 block, not yet visible there
+    // Bridges in flight. Hyperliquid doesn't promise when a bridge lands, and a fixed
+    // freeze (Bounce's 5 s / 20 L1 blocks) ends before a slow one does: NAV then reads
+    // the money as gone and a buyer mints cheap. So the token stays frozen until the
+    // money shows up on the other side, and counts it in NAV while it travels. One
+    // bridge at a time, and no money move while one is in flight, so the balances it
+    // is checked against only move because of that bridge.
+    uint256 public toCoreInFlightUsd; // sent from HyperEVM, not yet on Core spot
+    uint256 public toCoreSpotBase; //    Core spot USDC when it was sent
+    uint256 public toEvmInFlightUsd; //  asked of Core, not yet back on HyperEVM
+    uint256 public toEvmSpotBase; //     Core spot USDC when it was asked
+    uint256 public toEvmIdleBase; //     idle USDC on HyperEVM when it was asked
+    uint256 public bridgeSentAt;
 
     // Tracking checkpoint, taken by an operator at ~1x
     uint256 public checkpointNavPerShare;
@@ -139,12 +156,32 @@ contract InverseToken is ERC20, ReentrancyGuard {
     uint256 public queueHead;
     uint256 public queuedShares;
 
+    // Buy queue (forward pricing). A buy placed while money is moving between the chains
+    // waits here and is filled at NAV once it lands, so nobody buys at a price that
+    // misses money in transit, and nobody is turned away. The cash waits outside NAV.
+    struct MintRequest {
+        address payer; //    gets a refund if it can't be filled
+        address receiver; // gets the shares
+        uint128 usd;
+        uint64 requestedAt;
+        bool done;
+        uint256 minShares;
+    }
+
+    MintRequest[] public mintQueue;
+    uint256 public mintQueueHead;
+    uint256 public queuedMintUsd;
+
     // --------------------------------------------------------------------- events
     event AgentSet(uint256 indexed slot, address agent);
     event BridgedToCore(address indexed by, uint256 usd);
     event BridgedToEvm(address indexed by, uint256 usd);
     event MovedToPerp(address indexed by, uint256 usd);
     event MovedToSpot(address indexed by, uint256 usd);
+    event BridgeLanded(bool toCore, uint256 usd);
+    event MintQueued(uint256 indexed id, address indexed payer, address indexed receiver, uint256 usd);
+    event MintRefunded(uint256 indexed id, address indexed payer, uint256 usd);
+    event BridgeWrittenOff(bool toCore, uint256 usd, uint256 countedUsd);
     event Checkpoint(uint256 navPerShare, uint256 markPx, uint256 spotPx, bool dailyReset);
     event SeedCommitted(address indexed payer, address indexed receiver, uint256 usd, uint256 totalCommitUsd);
     event Seeded(uint256 totalCommitUsd, uint256 seedFee, uint256 sharesIssued);
@@ -179,6 +216,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
     error ZeroAddress();
     error Stale();
     error Frozen();
+    error BridgeInFlight();
     error WrongSign();
     error InsufficientCash();
     error NotDue();
@@ -294,13 +332,15 @@ contract InverseToken is ERC20, ReentrancyGuard {
     /// can go: seed commitments stay put until the seed executes.
     function bridgeToCore(uint256 usd) external onlyOperator nonReentrant {
         if (usd == 0) revert Zero();
+        IHyperCoreAccountReader.AccountState memory s = _beforeBridge();
         if (usd > idleUsd()) revert InsufficientCash();
-        uint64 l1 = state().l1Block;
         usdc.forceApprove(address(coreDepositWallet), usd);
         coreDepositWallet.deposit(usd, CoreActions.SPOT_DEX);
         usdc.forceApprove(address(coreDepositWallet), 0);
-        blockBridging[l1] += usd;
-        _freeze(l1);
+        toCoreInFlightUsd = usd;
+        toCoreSpotBase = s.spotUsdcUsd;
+        bridgeSentAt = block.timestamp;
+        _freeze(s.l1Block);
         emit BridgedToCore(msg.sender, usd);
     }
 
@@ -308,16 +348,22 @@ contract InverseToken is ERC20, ReentrancyGuard {
     /// address). Used to refill the 10% buffer and to pay the redeem queue.
     function bridgeToEvm(uint256 usd) external onlyOperator nonReentrant {
         if (usd == 0) revert Zero();
+        IHyperCoreAccountReader.AccountState memory s = _beforeBridge();
+        toEvmInFlightUsd = usd;
+        toEvmSpotBase = s.spotUsdcUsd;
+        toEvmIdleBase = idleUsd();
+        bridgeSentAt = block.timestamp;
         coreWriter.sendRawAction(
             CoreActions.sendUsdc(CoreActions.USDC_SYSTEM_ADDRESS, CoreActions.SPOT_DEX, CoreActions.SPOT_DEX, usd)
         );
-        _freeze(state().l1Block);
+        _freeze(s.l1Block);
         emit BridgedToEvm(msg.sender, usd);
     }
 
     /// Spot USDC to this account's perp dex (margin for the short), to itself.
     function moveToPerp(uint256 usd) external onlyOperator nonReentrant {
         if (usd == 0) revert Zero();
+        _noBridgeInFlight(_settleBridges(state()));
         coreWriter.sendRawAction(CoreActions.sendUsdc(address(this), CoreActions.SPOT_DEX, perpDexIndex, usd));
         _freeze(state().l1Block);
         emit MovedToPerp(msg.sender, usd);
@@ -326,6 +372,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
     /// Perp dex USDC back to this account's spot balance, to itself.
     function moveToSpot(uint256 usd) external onlyOperator nonReentrant {
         if (usd == 0) revert Zero();
+        _noBridgeInFlight(_settleBridges(state()));
         coreWriter.sendRawAction(CoreActions.sendUsdc(address(this), perpDexIndex, CoreActions.SPOT_DEX, usd));
         _freeze(state().l1Block);
         emit MovedToSpot(msg.sender, usd);
@@ -342,9 +389,103 @@ contract InverseToken is ERC20, ReentrancyGuard {
         return _frozen(state());
     }
 
+    /// Frozen for the fixed window after any money move, and for as long as a bridge
+    /// has not landed.
     function _frozen(IHyperCoreAccountReader.AccountState memory s) internal view returns (bool) {
-        return block.timestamp < frozenUntilTime || s.l1Block < frozenUntilL1Block;
+        if (block.timestamp < frozenUntilTime || s.l1Block < frozenUntilL1Block) return true;
+        return (toCoreInFlightUsd != 0 && !_toCoreLanded(s)) || (toEvmInFlightUsd != 0 && !_toEvmLanded());
     }
+
+    /// As _frozen, but first clears a bridge that has landed, so a later balance change
+    /// (a sale, the next move) can't make it look in flight again. Every function that
+    /// moves idle cash or Core spot calls this (or _settleBridges) first.
+    function _frozenNow(IHyperCoreAccountReader.AccountState memory s) internal returns (bool) {
+        _settleBridges(s);
+        return _frozen(s);
+    }
+
+    function _toCoreLanded(IHyperCoreAccountReader.AccountState memory s) internal view returns (bool) {
+        return s.spotUsdcUsd >= toCoreSpotBase + toCoreInFlightUsd;
+    }
+
+    function _toEvmLanded() internal view returns (bool) {
+        return idleUsd() >= toEvmIdleBase + toEvmInFlightUsd;
+    }
+
+    /// USDC between the two chains, counted in NAV. To Core: what spot hasn't received
+    /// yet. To HyperEVM: what has left spot and not reached idle cash yet (before Core
+    /// runs the action, the money is still in spot and counted there). A gift to either
+    /// balance can only make this read low, never high.
+    function _inFlightUsd(IHyperCoreAccountReader.AccountState memory s) internal view returns (uint256 usd) {
+        uint256 a = toCoreInFlightUsd;
+        if (a != 0) {
+            uint256 got = s.spotUsdcUsd > toCoreSpotBase ? s.spotUsdcUsd - toCoreSpotBase : 0;
+            usd += got >= a ? 0 : a - got;
+        }
+        uint256 b = toEvmInFlightUsd;
+        if (b != 0) {
+            uint256 left = toEvmSpotBase > s.spotUsdcUsd ? toEvmSpotBase - s.spotUsdcUsd : 0;
+            if (left > b) left = b;
+            uint256 idle = idleUsd();
+            uint256 arrived = idle > toEvmIdleBase ? idle - toEvmIdleBase : 0;
+            usd += left > arrived ? left - arrived : 0;
+        }
+    }
+
+    function _settleBridges(IHyperCoreAccountReader.AccountState memory s)
+        internal
+        returns (IHyperCoreAccountReader.AccountState memory)
+    {
+        uint256 a = toCoreInFlightUsd;
+        if (a != 0 && _toCoreLanded(s)) {
+            toCoreInFlightUsd = 0;
+            emit BridgeLanded(true, a);
+        }
+        uint256 b = toEvmInFlightUsd;
+        if (b != 0 && _toEvmLanded()) {
+            toEvmInFlightUsd = 0;
+            emit BridgeLanded(false, b);
+        }
+        return s;
+    }
+
+    function _noBridgeInFlight(IHyperCoreAccountReader.AccountState memory) internal view {
+        if (toCoreInFlightUsd != 0 || toEvmInFlightUsd != 0) revert BridgeInFlight();
+    }
+
+    /// A bridge needs the last move done (frozen window over) and no bridge in flight,
+    /// so the balances it is checked against start still.
+    function _beforeBridge() internal returns (IHyperCoreAccountReader.AccountState memory s) {
+        s = state();
+        _fresh(s);
+        _settleBridges(s);
+        _noBridgeInFlight(s);
+        if (_frozen(s)) revert Frozen();
+    }
+
+    /// Anyone can record a bridge that has landed (the next sale or move would anyway).
+    function settleBridges() external nonReentrant {
+        _settleBridges(state());
+    }
+
+    /// A bridge that still hasn't landed an hour on (Core dropped the action, or the
+    /// transfer failed): the guardian writes it off so the token can trade again. NAV
+    /// stops counting it; if it lands later, NAV goes up by that much.
+    function writeOffBridge() external onlyGuardian nonReentrant {
+        if (bridgeSentAt == 0 || block.timestamp < bridgeSentAt + STUCK_TRANSFER_AFTER) revert NotDue();
+        IHyperCoreAccountReader.AccountState memory s = state();
+        _settleBridges(s);
+        uint256 counted = _inFlightUsd(s);
+        if (toCoreInFlightUsd != 0) {
+            emit BridgeWrittenOff(true, toCoreInFlightUsd, counted);
+            toCoreInFlightUsd = 0;
+        }
+        if (toEvmInFlightUsd != 0) {
+            emit BridgeWrittenOff(false, toEvmInFlightUsd, counted);
+            toEvmInFlightUsd = 0;
+        }
+    }
+
 
     // ----------------------------------------------------------------- accounting
     function state() public view returns (IHyperCoreAccountReader.AccountState memory) {
@@ -363,14 +504,15 @@ contract InverseToken is ERC20, ReentrancyGuard {
     /// waiting for the seed to execute.
     function idleUsd() public view returns (uint256) {
         uint256 bal = usdc.balanceOf(address(this));
-        return bal > seedCommitUsd ? bal - seedCommitUsd : 0;
+        uint256 held = seedCommitUsd + queuedMintUsd;
+        return bal > held ? bal - held : 0;
     }
 
     function _totalAssets(IHyperCoreAccountReader.AccountState memory s) internal view returns (uint256) {
         // Floored at zero like Bounce's HyperliquidHandler: a perp account cannot owe more
         // than it holds on Hyperliquid (it is liquidated first).
         uint256 perp = s.perpAccountValueUsd > 0 ? uint256(s.perpAccountValueUsd) : 0;
-        return idleUsd() + blockBridging[s.l1Block] + s.spotUsdcUsd + perp;
+        return idleUsd() + _inFlightUsd(s) + s.spotUsdcUsd + perp;
     }
 
     function totalAssetsUsd() public view returns (uint256) {
@@ -396,6 +538,26 @@ contract InverseToken is ERC20, ReentrancyGuard {
     /// USD per share, 1e18 = $1. Shares have 18 decimals, USDC 6.
     function navPerShare() public view returns (uint256) {
         return _navPerShare(state());
+    }
+
+    /// NAV per share for other contracts to price the token by (a basket, a lender), with
+    /// whether it can be trusted right now: seeded, a fresh Core read, and no money move
+    /// or bridge in flight (NAV is only indicative then, as Bounce marks with isFrozen).
+    /// Never reverts.
+    function navPerShareChecked() external view returns (uint256 usdWad, bool ok) {
+        if (!seeded || totalSupply() == 0) return (0, false);
+        IHyperCoreAccountReader.AccountState memory s;
+        try reader.accountState(address(this), perpAsset, perpDexIndex) returns (
+            IHyperCoreAccountReader.AccountState memory st
+        ) {
+            s = st;
+        } catch {
+            return (0, false);
+        }
+        uint256 nav = _totalAssets(s);
+        if (nav == 0) return (0, false);
+        usdWad = Math.mulDiv(nav, 1e30, totalSupply());
+        ok = _freshOk(s) && !_frozen(s);
     }
 
     function _leverageBps(IHyperCoreAccountReader.AccountState memory s) internal view returns (uint256) {
@@ -540,29 +702,142 @@ contract InverseToken is ERC20, ReentrancyGuard {
         if (receiver == address(0)) revert ZeroAddress();
         if (!seeded) revert NotSeeded();
         if (woundDown || mintsPaused || breakerTripped) revert Paused();
-        if (usd < MIN_MINT_USD) revert MintTooSmall(usd);
         if (block.timestamp > lastCheckpointAt + HEARTBEAT) revert HeartbeatMissed();
         IHyperCoreAccountReader.AccountState memory s = state();
         _fresh(s);
-        if (_frozen(s)) revert Frozen();
+        if (_frozenNow(s)) revert Frozen();
+        (shares,) = _mintFor(msg.sender, false, receiver, usd, minShares, s, true);
+    }
+
+    /// One mint at the NAV of `s`. `held`: the USDC is already here (a queued buy), and
+    /// joins idle cash only now. Strict reverts with the reason; otherwise returns
+    /// why = 1 (too few shares, too small) or 2 (unhedged cash cap) and changes nothing.
+    function _mintFor(
+        address payer,
+        bool held,
+        address receiver,
+        uint256 usd,
+        uint256 minShares,
+        IHyperCoreAccountReader.AccountState memory s,
+        bool strict
+    ) internal returns (uint256 shares, uint8 why) {
         if (s.signedNotionalUsd > 0) revert WrongSign();
-        uint256 navBefore = _navPerShare(s);
-        uint256 before = usdc.balanceOf(address(this));
-        usdc.safeTransferFrom(msg.sender, address(this), usd);
-        uint256 got = usdc.balanceOf(address(this)) - before;
-        if (got < MIN_MINT_USD) revert MintTooSmall(got);
+        if (usd < MIN_MINT_USD) revert MintTooSmall(usd);
+        uint256 navBefore = _navPerShare(s); // before this cash counts in NAV
+        uint256 got = usd;
+        if (held) {
+            queuedMintUsd -= usd;
+        } else {
+            uint256 before = usdc.balanceOf(address(this));
+            usdc.safeTransferFrom(payer, address(this), usd);
+            got = usdc.balanceOf(address(this)) - before;
+            if (got < MIN_MINT_USD) revert MintTooSmall(got);
+        }
         uint256 tradeCost = (got * TRADE_COST_BPS + 9999) / 10000;
         shares = Math.mulDiv(got - tradeCost, 1e30, navBefore);
-        if (shares == 0) revert Zero();
-        if (shares < minShares) revert TooLittleShares(shares, minShares);
+        if (shares == 0 || shares < minShares) {
+            if (strict) {
+                if (shares == 0) revert Zero();
+                revert TooLittleShares(shares, minShares);
+            }
+            queuedMintUsd += usd;
+            return (0, 1);
+        }
         // Cap on cash the short does not cover yet: a mint far larger than the token
         // would leave holders under-hedged until the agents trade.
         uint256 idle = idleUsd();
         uint256 cap = Math.max(_totalAssets(s) * MAX_IDLE_BPS / 10000, IDLE_FLOOR_USD);
-        if (idle > cap) revert HedgeBacklog(idle, cap);
+        if (idle > cap) {
+            if (strict) revert HedgeBacklog(idle, cap);
+            queuedMintUsd += usd;
+            return (0, 2);
+        }
         _mint(receiver, shares);
         keptFeesPerShare += Math.mulDiv(tradeCost, 1e30, totalSupply());
-        emit Minted(msg.sender, receiver, got, shares, tradeCost);
+        emit Minted(payer, receiver, got, shares, tradeCost);
+    }
+
+    /// Buy now if the price can be trusted; if money is moving between the chains, wait
+    /// in the buy queue instead of failing, and be filled at NAV once it lands (anyone,
+    /// and the agents every round, can call processMints). minShares still protects the
+    /// buyer: a queued buy that would get fewer shares is refunded. Routers that need
+    /// shares in the same transaction keep using mint().
+    function mintOrQueue(uint256 usd, uint256 minShares, address receiver)
+        external
+        nonReentrant
+        returns (uint256 shares, uint256 queueId)
+    {
+        if (receiver == address(0)) revert ZeroAddress();
+        if (!seeded) revert NotSeeded();
+        if (woundDown || mintsPaused || breakerTripped) revert Paused();
+        if (block.timestamp > lastCheckpointAt + HEARTBEAT) revert HeartbeatMissed();
+        IHyperCoreAccountReader.AccountState memory s = state();
+        _fresh(s);
+        if (!_frozenNow(s) && mintQueueHead == mintQueue.length) {
+            (shares,) = _mintFor(msg.sender, false, receiver, usd, minShares, s, true);
+            return (shares, type(uint256).max);
+        }
+        // Behind a transfer, or behind earlier queued buys (first come, first filled).
+        if (usd < MIN_QUEUE_GROSS_USD) revert QueueTooSmall(usd);
+        uint256 before = usdc.balanceOf(address(this));
+        usdc.safeTransferFrom(msg.sender, address(this), usd);
+        uint256 got = usdc.balanceOf(address(this)) - before;
+        if (got < MIN_QUEUE_GROSS_USD) revert QueueTooSmall(got);
+        queuedMintUsd += got;
+        queueId = mintQueue.length;
+        mintQueue.push(MintRequest(msg.sender, receiver, uint128(got), uint64(block.timestamp), false, minShares));
+        emit MintQueued(queueId, msg.sender, receiver, got);
+    }
+
+    /// Fill queued buys at the current NAV, oldest first. Anyone can call it once nothing
+    /// is moving between the chains. A buy that can no longer be filled as asked (mints
+    /// paused, breaker, missed heartbeat, fewer shares than its minimum) is refunded; one
+    /// that would push unhedged cash past the cap waits for the agents to hedge.
+    function processMints(uint256 n) external nonReentrant returns (uint256 filled) {
+        IHyperCoreAccountReader.AccountState memory s = state();
+        _fresh(s);
+        if (_frozenNow(s)) revert Frozen();
+        uint256 h = mintQueueHead;
+        uint256 end = mintQueue.length;
+        if (end > h + MAX_QUEUE_SCAN) end = h + MAX_QUEUE_SCAN;
+        for (; h < end && filled < n; ++h) {
+            MintRequest storage r = mintQueue[h];
+            if (r.done) continue;
+            uint256 usd = r.usd;
+            bool refund = woundDown || mintsPaused || breakerTripped || block.timestamp > lastCheckpointAt + HEARTBEAT;
+            if (!refund) {
+                if (s.signedNotionalUsd > 0) break; // wrong-sign position: wait for the agents
+                (, uint8 why) = _mintFor(r.payer, true, r.receiver, usd, r.minShares, s, false);
+                if (why == 2) break; // unhedged cash cap: keep the order, wait for the hedge
+                if (why == 0) {
+                    r.done = true;
+                    ++filled;
+                    continue;
+                }
+            }
+            r.done = true;
+            queuedMintUsd -= usd;
+            usdc.safeTransfer(r.payer, usd);
+            emit MintRefunded(h, r.payer, usd);
+        }
+        while (h < mintQueue.length && mintQueue[h].done) ++h;
+        mintQueueHead = h;
+    }
+
+    /// Take back a queued buy that hasn't been filled after an hour.
+    function cancelMint(uint256 id) external nonReentrant {
+        MintRequest storage r = mintQueue[id];
+        if (r.payer != msg.sender) revert NotOwner();
+        if (r.done) revert AlreadyDone();
+        if (block.timestamp < r.requestedAt + MINT_CANCEL_AFTER) revert NotDue();
+        r.done = true;
+        queuedMintUsd -= r.usd;
+        usdc.safeTransfer(msg.sender, r.usd);
+        emit MintRefunded(id, msg.sender, r.usd);
+    }
+
+    function mintQueueLength() external view returns (uint256) {
+        return mintQueue.length;
     }
 
     // --------------------------------------------------------------------- redeem
@@ -604,7 +879,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
         if (receiver == address(0)) revert ZeroAddress();
         IHyperCoreAccountReader.AccountState memory s = state();
         _fresh(s);
-        if (_frozen(s)) revert Frozen();
+        if (_frozenNow(s)) revert Frozen();
         return _redeemInstant(msg.sender, shares, minPayout, receiver, s);
     }
 
@@ -662,7 +937,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
             IHyperCoreAccountReader.AccountState memory st
         ) {
             s = st;
-            ok = _freshOk(st) && !_frozen(st) && _totalAssets(st) != 0;
+            ok = _freshOk(st) && !_frozenNow(st) && _totalAssets(st) != 0;
         } catch {}
         // No trustworthy price right now (stale, frozen, reader down): queue the whole
         // amount so a basket sale still exits, and price it when it is paid.
@@ -740,7 +1015,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
     function processRedemptions(uint256 n) external nonReentrant returns (uint256 paid) {
         IHyperCoreAccountReader.AccountState memory s = state();
         _fresh(s);
-        if (_frozen(s)) revert Frozen();
+        if (_frozenNow(s)) revert Frozen();
         uint256 navShare = _navPerShare(s);
         uint256 end = queueHead + MAX_QUEUE_SCAN;
         if (end > redeemQueue.length) end = redeemQueue.length;
@@ -791,7 +1066,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
         if (!seeded) revert NotSeeded();
         IHyperCoreAccountReader.AccountState memory s = state();
         _fresh(s);
-        if (_frozen(s)) revert Frozen();
+        if (_frozenNow(s)) revert Frozen();
         if (s.signedNotionalUsd > 0) revert WrongSign();
         if (!_nearOneX(s)) revert NotDue();
         if (_checkGap(s)) return; // tripped: keep the old checkpoint as evidence
@@ -886,7 +1161,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
             _trip("stale");
             return 0;
         }
-        if (_frozen(s)) revert Frozen();
+        if (_frozenNow(s)) revert Frozen();
         gap = _gap(s, checkpointMarkPx, s.markPx);
         _checkGap(s);
     }
@@ -915,7 +1190,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
         }
         if (!_freshOk(s)) return _trip("stale");
         if (s.signedNotionalUsd > 0) return _trip("wrong sign");
-        if (_frozen(s)) revert Frozen(); // NAV is mid-move; leverage would be wrong
+        if (_frozenNow(s)) revert Frozen(); // NAV is mid-move; leverage would be wrong
         if (_totalAssets(s) == 0) {
             if (totalSupply() != 0) return _trip("bad nav");
             revert NotDue();
@@ -929,7 +1204,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
     function clearBreaker() external onlyGuardian {
         IHyperCoreAccountReader.AccountState memory s = state();
         _fresh(s);
-        if (_frozen(s)) revert Frozen();
+        if (_frozenNow(s)) revert Frozen();
         if (s.signedNotionalUsd > 0) revert WrongSign();
         uint256 lev = _leverageBps(s);
         if (lev < BAND_LOW_BPS || lev > BAND_HIGH_BPS) revert NotDue();
@@ -943,6 +1218,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
     /// and stop mints for good. Callable again after the agents bridge the rest back.
     function windDown() external onlyGuardian nonReentrant returns (uint256 swept) {
         if (totalSupply() != 0 || queuedShares != 0 || seedCommitUsd != 0) revert NotDue();
+        _noBridgeInFlight(_settleBridges(state()));
         woundDown = true;
         mintsPaused = true;
         swept = usdc.balanceOf(address(this));

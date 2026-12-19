@@ -43,6 +43,8 @@ export const INVERSE_TOKEN_ABI = [
   { type: "function", name: "trackingGapBps", stateMutability: "view", inputs: [], outputs: [{ type: "int256" }] },
   { type: "function", name: "queuedGrossEstimateUsd", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   { type: "function", name: "isFrozen", stateMutability: "view", inputs: [], outputs: [{ type: "bool" }] },
+  { type: "function", name: "queuedMintUsd", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "processMints", stateMutability: "nonpayable", inputs: [{ type: "uint256" }], outputs: [{ type: "uint256" }] },
   { type: "function", name: "seeded", stateMutability: "view", inputs: [], outputs: [{ type: "bool" }] },
   { type: "function", name: "breakerTripped", stateMutability: "view", inputs: [], outputs: [{ type: "bool" }] },
   { type: "function", name: "lastCheckpointAt", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
@@ -180,6 +182,7 @@ export function createContractClient(config, deps = {}) {
         queuedGross,
         trackingGap,
         isOperator,
+        queuedMint,
       ] = await Promise.all([
         read("state"),
         read("idleUsd"),
@@ -200,6 +203,7 @@ export function createContractClient(config, deps = {}) {
         config.agentAddress
           ? optional(read("isOperator", [config.agentAddress]))
           : Promise.resolve({ value: null, error: "no agent key configured" }),
+        optional(read("queuedMintUsd")),
       ]);
 
       return {
@@ -217,6 +221,7 @@ export function createContractClient(config, deps = {}) {
         rebalanceDue,
         trackingGapBps: trackingGap.value === null ? null : Number(trackingGap.value),
         queuedGrossUsd: queuedGross.value === null ? null : unitsToUsd(queuedGross.value),
+        queuedMintUsd: queuedMint.value === null ? 0 : unitsToUsd(queuedMint.value),
         isFrozen,
         seeded,
         breakerTripped,
@@ -263,6 +268,7 @@ export function createContractClient(config, deps = {}) {
     moveToSpot: (usd) => write("moveToSpot", [usdToUnits(usd)]),
     checkpoint: () => write("checkpoint", []),
     processRedemptions: (n) => write("processRedemptions", [BigInt(n)]),
+    processMints: (n) => write("processMints", [BigInt(n)]),
     tripBreaker: () => write("tripBreaker", []),
   };
 }
