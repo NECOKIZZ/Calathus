@@ -17,7 +17,7 @@ Data: the calathus-sim-v3 runs `week-I-seed1-moves.json` and `week-T-seed11-move
 2. **Nobody is turned away (forward pricing).** `mintOrQueue` buys at once when nothing is moving. If money is moving, or earlier buys are still waiting, the buy waits in the buy queue and is filled at the NAV after the money lands (`processMints`, which anyone can call and the runner calls every round). Its `minShares` still protects the buyer: if it would get fewer shares, it is refunded. Paused mints, the breaker or a missed heartbeat also refund it. The buyer can take it back after an hour. Sells already work this way: `redeemUpTo` queues the whole sale while frozen and prices it when it is paid. `mint` itself still reverts while frozen, because routers need shares in the same transaction.
 3. The app should call `mintOrQueue` for i token buys and show "settling, a few seconds" while a buy waits.
 
-In the simulated slow-transfer week (3 in 100 bridges taking about 2 minutes), this kept NAV from ever reading low, the bot that times transfers made nothing ($629 before), and tracking trips fell from 40 to 11.
+In the simulated slow-transfer week (3 in 100 bridges taking about 2 minutes), this kept NAV from ever reading low, the bot that times transfers made nothing ($629 before), and tracking trips fell from 40 to 11. In a worst-case week where every trader acts right after the agents move money (so every buy lands inside a freeze), no buy was turned away (99 were refused without the queue), queued buys were filled in the next round, NAV never read wrong, and value added up on every action.
 
 ## The LiquidV way (kept here in case we revisit it)
 
