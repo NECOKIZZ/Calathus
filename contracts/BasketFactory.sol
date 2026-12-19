@@ -42,7 +42,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         address[] tokens; //       sorted ascending, no duplicates
         uint16[] weightsBps; //    sum 10_000
         uint256[] seedAmounts; //  raw token units the creator puts in
-        uint16 creatorFeeBps; //   0–100, charged on zaps in
+        uint16 creatorFeeBps; //   0–50, charged on zaps in; the app defaults to 25
         BasketVault.Mode mode;
         string thesis; //          why this basket: 40–1,000 bytes, stored in the basket for good
     }
@@ -55,8 +55,9 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     uint16 public constant MAX_CRYPTO_BPS = 2000; //       20% together
     uint16 public constant MIN_GAP_BPS = 1000; //          10% apart from a basket with the same tokens
     uint16 public constant SEED_TOLERANCE_BPS = 500; //    the seed may differ from the declared weights by 5 points
-    uint16 public constant MAX_CREATOR_FEE_BPS = 100; //   1%
+    uint16 public constant MAX_CREATOR_FEE_BPS = 50; //    0.5%; the app defaults to 0.25%
     uint256 public constant MIN_SEED_USD = 10e18; //       $10
+    uint256 public constant INVERSE_SEED_USD = 200e18; //  every new inverse token's seed
     uint256 public constant INITIAL_SHARE_USD = 10e18; //  a new basket's share starts at $10
     uint256 public constant MAX_VARIANTS = 5; //           live baskets with the same token set
     uint256 public constant MIN_THESIS_BYTES = 40;
@@ -166,22 +167,22 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         TokenInfo memory info = tokenInfo[token];
         if (info.kind == Kind.NONE || !info.mintable) return false;
         // An inverse token that has not seeded cannot be minted into a basket
-        // yet; creation with a >= $100 seed slice is the one exception below.
+        // yet; creation with a >= $200 seed slice is the one exception below.
         if (info.kind == Kind.INVERSE && !inverseLive(token)) return false;
         return true;
     }
 
     /// @notice Seed target (USD, 18 decimals): the largest of 1 HYPE at the
-    /// current HYPE price, $12 / smallest weight, and $100 / weight of each
+    /// current HYPE price, $12 / smallest weight, and $200 / weight of each
     /// inverse token that is not live yet. Every first order then clears
-    /// Hyperliquid's $10 minimum and a new inverse token gets its $100 seed.
+    /// Hyperliquid's $10 minimum and a new inverse token gets its $200 seed.
     function seedTargetFor(address[] memory tokens, uint16[] memory weightsBps) public view returns (uint256 target) {
         target = hypePriceUsd18;
         uint256 smallest = type(uint256).max;
         for (uint256 i = 0; i < weightsBps.length; ++i) {
             if (weightsBps[i] < smallest) smallest = weightsBps[i];
             if (tokenInfo[tokens[i]].kind == Kind.INVERSE && !inverseLive(tokens[i])) {
-                uint256 need = Math.mulDiv(100e18, 10_000, weightsBps[i], Math.Rounding.Ceil);
+                uint256 need = Math.mulDiv(INVERSE_SEED_USD, 10_000, weightsBps[i], Math.Rounding.Ceil);
                 if (need > target) target = need;
             }
         }

@@ -70,7 +70,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
     uint256 internal constant IDLE_FLOOR_USD = 2_500e6; // ...or $2,500, whichever is larger
     uint256 internal constant MIN_MINT_USD = 1e6;
     uint256 internal constant MIN_QUEUE_GROSS_USD = 10e6;
-    uint256 internal constant SEED_TARGET_USD = 100e6;
+    uint256 internal constant SEED_TARGET_USD = 200e6; // every i token seeds at $200
     uint256 internal constant MIN_SEED_COMMIT_USD = 1e6;
     uint256 internal constant MAX_SEED_COMMITTERS = 256;
     uint256 internal constant MAX_QUEUE_SCAN = 256;
@@ -473,7 +473,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
         emit SeedCommitted(msg.sender, receiver, got, total);
     }
 
-    /// Once $100 is committed, anyone can execute the seed. Shares are issued at $1.00
+    /// Once $200 is committed, anyone can execute the seed. Shares are issued at $1.00
     /// after the 1% seed fee, pro rata, in this call. No order is placed here: the money
     /// is idle cash, and the agents bridge it and open the short, as they do for any mint.
     function executeSeed() external nonReentrant returns (uint256 sharesIssued) {
@@ -795,7 +795,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
     }
 
     /// Short within max(1% of NAV, $12) of NAV. A pure 1% rule cannot be met by a small
-    /// token: at $100 of NAV, 1% is $1 and Hyperliquid's smallest order is $10, so the
+    /// token: at $200 of NAV, 1% is $2 and Hyperliquid's smallest order is $10, so the
     /// agents could never land inside it, the daily reset would never be marked and mints
     /// would pause after 26 hours. Above $1,200 of NAV the 1% rule is the binding one.
     function _nearOneX(IHyperCoreAccountReader.AccountState memory s) internal view returns (bool) {

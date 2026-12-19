@@ -106,21 +106,21 @@ contract VariantsTest is BasketTest {
             ws[0] = 500; ws[1] = 1500;
             assertEq(factory.seedTargetFor(ts, ws), 240e18);
         }
-        // New inverse at 20%: $100 / 20% = $500 wins.
+        // New inverse at 20%: $200 / 20% = $1,000 wins.
         {
             address[] memory ts = new address[](3);
             uint16[] memory ws = new uint16[](3);
             (ts[0], ts[1], ts[2]) = (address(tqqq), address(nvda), address(msft));
             (ws[0], ws[1], ws[2]) = (2000, 4000, 4000);
-            assertEq(factory.seedTargetFor(ts, ws), 500e18);
+            assertEq(factory.seedTargetFor(ts, ws), 1000e18);
         }
-        // New inverse at 50%: $100 / 50% = $200 wins.
+        // New inverse at 50%: $200 / 50% = $400 wins.
         {
             address[] memory ts = new address[](3);
             uint16[] memory ws = new uint16[](3);
             (ts[0], ts[1], ts[2]) = (address(tqqq), address(nvda), address(msft));
             (ws[0], ws[1], ws[2]) = (5000, 2500, 2500);
-            assertEq(factory.seedTargetFor(ts, ws), 200e18);
+            assertEq(factory.seedTargetFor(ts, ws), 400e18);
         }
     }
 
