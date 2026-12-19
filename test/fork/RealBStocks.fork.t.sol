@@ -61,6 +61,7 @@ contract RealBStocksForkTest is Test {
         forked = true;
         prices = new MockPriceAdapter();
         factory = new BasketFactory(address(this), prices);
+        factory.setHypePriceUsd18(66.47e18);
 
         // ascending addresses: NVDAB < TSLAB < AVGOB < MSFTB
         toks = [NVDAB, TSLAB, AVGOB, MSFTB];

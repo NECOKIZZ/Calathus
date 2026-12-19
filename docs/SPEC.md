@@ -23,7 +23,7 @@ The core copies two teams already live on Hyperliquid, and nothing else.
 Calathus lets people hold a basket of stocks as one token.
 
 1. **Normal stock tokens** already exist on Hyperliquid (EQNVDA, NVDAX and so on). Calathus doesn’t make them. Holding one is holding the stock: 1x long, never rebalanced.
-2. **Inverse tokens** are Calathus’s own. iNVDA goes up when NVIDIA goes down, by the same percentage each day. Behind it sit USDC and a short NVIDIA perp on Hyperliquid, in an account that belongs to iNVDA alone. A keeper keeps the short at −1x.
+2. **Inverse tokens** are Calathus’s own. iNVDA goes up when NVIDIA goes down, by the same percentage each day. Behind it sit USDC and a short NVIDIA perp on Hyperliquid, in an account that belongs to iNVDA alone. Trade-only agent keys, approved by iNVDA’s contract, keep the short at −1x; they can trade but never withdraw (§6).
 3. **Baskets** hold any mix of normal stock tokens and inverse tokens, for example 50% NVDA, 30% MSFT, 20% iTSLA. A basket is either a **Rider** (weights drift with prices, never trades) or a **Rebalancer** (trades back to its weights when they drift).
 4. **Seeding:** every new inverse token and every new basket starts empty. People commit money until it reaches its seed target. Then it buys what it needs and everyone gets tokens at the same price. If it never fills, everyone is refunded.
 5. **Pricing:** every price and every NAV is read from Hyperliquid through Elysium’s precompile.
@@ -57,19 +57,22 @@ At today’s numbers that covers NVIDIA, Micron, SK hynix, Alphabet, Meta, Tesla
 
 ### 3.2 NAV
 
-NAV per token = (USDC + unrealized PnL at mark price − funding owed + USDC in transit) ÷ supply.
+NAV per token = (USDC on HyperEVM + USDC sent to HyperCore in the current L1 block + HyperCore spot USDC + perp account value) ÷ supply. This is Bounce’s formula (`LeveragedToken.totalAssets` and `HyperliquidHandler`).
 
-Read every block from the account through the precompile. Each reading carries HyperCore’s block time; a reading older than the limit is refused, and mints and redeems pause until a fresh one arrives.
+USDC on HyperEVM is the contract’s real balance minus seed money still waiting for its seed. Perp account value (accountValue for the token’s perp dex) already nets unrealised PnL and settled funding, so funding is never subtracted again and position notional is never added; like Bounce, it is floored at zero. USDC bridged to HyperCore shows up there only in the next L1 block, so the contract counts it under that block number until then. Every money move (bridge in, bridge out, spot to perp, perp to spot) freezes mint, instant sale and the queue for 5 seconds and 20 L1 blocks, Bounce’s `_freeze`, because reads can lag the move by a block. There is no arrival proof to get wrong: the earlier design proved each transfer and each fill on chain, and most of the bugs found in review lived there.
+
+Read every block from the account through the precompile. Each reading carries HyperCore’s block time; a reading older than the limit is refused, and instant mints and sales pause until a fresh one arrives. Queuing a sale still works, frozen or stale.
 
 ### 3.3 Mint and redeem
 
 Selling is copied from LiquidV’s Price and backing and Fees pages (read 16 Dec 2026).
 
-- **Mint:** new money adds to the short at exactly −1x of the new money, so existing holders’ leverage doesn’t change. Tokens are issued at NAV. No mint fee (LiquidV’s default is 0% too).
-- **Sell:** a sale is paid at once from cash on hand, at NAV, minus the exit fee.
+- **Mint:** tokens are issued at NAV with a minimum-shares argument (Bounce and LiquidV both do this). A 0.05% trade-cost charge is kept inside the token on every mint to cover the hedge trade it causes; it is not revenue. The USDC lands as cash on HyperEVM and the agents bridge it and grow the short. To stop a large mint leaving holders under-hedged, a mint reverts if cash the short doesn’t cover yet would pass 50% of NAV or $2,500, whichever is larger. Mints also pause on their own if the agents haven’t recorded an at-1x checkpoint for 26 hours (§3.4); LiquidV pauses buys on a missed keeper heartbeat the same way.
+- **Sell:** a sale is paid at once from cash on hand above what the queue is owed, at NAV with a minimum-payout argument, minus the exit fee and the same 0.05% trade-cost charge kept in the token. The agents then cut the short and refill cash toward the 10% target.
 - **Exit fee:** 0.1% on every sale, to the treasury. On top, a low-cash fee from 0% to 1%: 0% while cash on hand is still at its target after the sale, rising in a straight line to 1% as the sale empties it. The low-cash fee stays in the token for the holders who remain, up to 0.5% of the sale; anything above that goes to the treasury. The quote shows the fee before the seller signs. LiquidV does the same: 0% base, up to 1% when idle cash is low, kept in the vault up to a cap per sale.
-- **Queue:** a sale bigger than cash on hand waits instead of forcing a rushed sale. The keeper closes that part of the short and the USDC moves from Hyperliquid to the token, which takes seconds (LiquidV’s docs). The seller is then paid the value at the moment the short closed, minus the 0.1% and the closing trade’s fee. No low-cash fee, since the seller waited. They can cancel until then.
-- **Money in transit:** USDC moving between HyperEVM and Hyperliquid still counts in NAV. Instant sales and mints pause until it lands; queuing still works, as on LiquidV.
+- **Queue:** a sale bigger than cash on hand waits instead of forcing a rushed sale (LiquidV’s `requestRedeem` and `processRedemptions`; Bounce’s `prepareRedeem` and `executeRedemptions`). Entries have a $10 minimum so dust cannot clog it. The agents bring USDC back from HyperCore, and then anyone can call `processRedemptions`, which pays entries from the head at the NAV of that moment, strictly first in, first out, minus the 0.1% exit fee and a 0.05% closing fee kept in the token; no low-cash fee applies, since the seller waited. A seller can cancel until paid. Each call looks at no more than 256 entries, so cancelled entries cannot stall it.
+- **Sell what cash covers, queue the rest:** `redeemUpTo` (and `redeemUpToFor`, used by the basket router) pays what cash covers now and queues the remainder. The queued claim belongs to the seller, not the router, so the seller can cancel it. If the reading is stale or the token is frozen, the whole amount queues instead of reverting, so a basket sale always exits. A remainder under $10 goes back to the seller.
+- **Trades:** the agents trade on HyperCore with their own keys, the way Bounce and LiquidV do. Hyperliquid’s $10 minimum, tick sizes, IOC versus resting orders and netting buys against sales are their job, off chain; the contract checks the result through NAV, leverage and tracking, not order by order.
 
 ### 3.4 When it rebalances
 
@@ -85,10 +88,10 @@ How the main issuers do it:
 **The rule, proposed:**
 
 - **Band (the only trigger):** 0.90x to 1.11x. Leverage leaves it after about a 5% move either way. Checked every block, weekends included, because stock perps trade around the clock.
-- **Daily reset:** every day at 21:00 UTC (the US close), weekends included, back to exactly 1.00x, even if leverage is already close. It costs at most about 0.005% a day and means funding never builds up for more than a day, which keeps the tracking check in §3.5 clean.
-- **Hard limit and breaker:** past 1.5x, or if the price reading is stale, anyone can trip the breaker. It brings the short back down, pauses mints and keeps redeems open. 1.5x is reached by a rise of about 20% in one jump, before the band can act.
+- **Daily reset:** every day at 21:00 UTC (the US close), weekends included, back to exactly 1.00x. The agents trade, then call `checkpoint()`, which only succeeds at 0.99x to 1.01x; after 21:00 UTC it marks the day’s reset done and restarts the tracking stretch. `rebalanceDue()` tells monitors when the band or the reset needs a trade. A checkpoint that finds a tracking gap past 0.5% trips the breaker and keeps the old checkpoint, so a gap can’t be wiped by checkpointing over it. It costs at most about 0.005% a day and means funding never builds up for more than a day, which keeps the tracking check in §3.5 clean.
+- **Hard limit and breaker:** past 1.5x, a stale or reverting reader, a wrong-sign position, non-positive NAV or a tracking gap past 0.5% all trip the breaker; anyone can call the check and it does not revert on the failures it exists for. The breaker pauses mints and keeps sales and the queue open; the agents cut the position back toward 1.0x, and the guardian clears it once leverage is back in the band. The leverage check waits out a freeze, since NAV is mid-move then. 1.5x is reached by a rise of about 20% in one jump, before the band can act.
 
-**What it costs:** after a 5% move the keeper trades about 10% of the token’s value. At Hyperliquid’s base taker fee (0.045%) that is about 0.005% of the token’s value per rebalance. Choppy weeks cost more in compounding than in fees.
+**What it costs:** after a 5% move the agents trade about 10% of the token’s value. At Hyperliquid’s base taker fee (0.045%) that is about 0.005% of the token’s value per rebalance. Choppy weeks cost more in compounding than in fees.
 
 **What holders should see before buying:** the token tracks −1x of each day’s move, not of the move since they bought. In choppy markets it lags (a +10% day then a −10% day ends about −1%); in trends it gains a little.
 
@@ -123,9 +126,10 @@ Why these numbers: 0.25% sits just above the roughly 0.2% that funding, fees and
 
 **What happens.**
 
-- At each rebalance the contract records the mark price, the spot price and the NAV. That record is the new starting point for the check.
-- Anyone can call `checkTracking()` at any time. Past the warning limit it emits a warning. Past the breaker limit it trips the breaker (§3.4): the position is brought back, mints pause, redeems stay open.
-- The spot-token check runs on US trading days only.
+- After each rebalance, daily reset, queue funding or breaker cut fills (not when the order is placed, and not on ordinary mint/sale trade flushes) the contract records the mark price, the spot price and the NAV. That record is the new starting point for the check.
+- Fees kept inside the token since the checkpoint are excluded from the token’s return, so the 0.05% trade-cost and closing charges and the kept low-cash fee cannot trip the tracking breaker.
+- Anyone can call `checkTracking()` at any time. Past the warning limit it emits a warning event. Past the breaker limit it trips the breaker (§3.4): the position is brought back, mints pause, redeems stay open.
+- The spot-token check warns only, never trips the breaker, and runs on US trading days only.
 
 **What the app shows, kept apart.**
 
@@ -145,7 +149,7 @@ Every buy after seed mints at the current NAV, exactly as LiquidV does after see
 | NVIDIA falls 10% | $90 | $1.10 | Worth $110, up 10% | Buys 100 for $110 |
 | NVIDIA rises 5% | $94.50 | $1.045 | Worth $104.50, up 4.5% overall | Worth $104.50, down 5% |
 
-When the late buyer’s $110 comes in, the keeper adds $110 to the short, so the token stays at −1x. The earlier 10% gain stays with the early holder. Both get the same −5% from the last move.
+When the late buyer’s $110 comes in, the agents add $110 to the short, so the token stays at −1x. The earlier 10% gain stays with the early holder. Both get the same −5% from the last move.
 
 **A basket (Rider).**
 
@@ -164,7 +168,7 @@ In a Rebalancer, a late buyer’s money buys the target weights instead of the c
 
 ### 4.1 Creating one
 
-As in the current spec: 3 to 10 tokens, each 5% to 50%, no near-clones, plus a short thesis. New: tokens may be normal stock tokens or seeded inverse tokens.
+As in the current spec: 3 to 10 tokens, each 5% to 50%, no near-clones, plus a short thesis. Tokens may be normal stock tokens or inverse tokens. An inverse token should already be seeded; the one exception is a basket whose seed slice for a not-yet-live inverse token is at least $100, which can fill that inverse token’s seed from its own seed (§5). The coordinator that does this inside zap-create is not built yet (the seed-target rule already prices it in, and commitSeedFor exists on the inverse token), so until it lands a basket can only be created once its inverse legs are seeded and live. In-kind basket mints wait until an inverse leg is seeded and live.
 
 ### 4.2 Rider and Rebalancer
 
@@ -184,22 +188,24 @@ They never mix. A Rider basket holding iTSLA never trades, but iTSLA still rebal
 ### 4.4 Mint and redeem
 
 - **In kind (free):** put in every token in the basket’s proportions, get shares; redeem and get every token back. Free so that anyone can keep the basket’s price close to its value.
-- **Zap (after seed):** money in through Relay, the router buys each token, then mints in kind with what it got (§7). It costs 0.20% to the treasury plus the creator’s fee of 0% to 1%, both on the way in and on the way out.
+- **Zap (after seed):** money in through Relay, the router buys each token, then mints in kind with what it got (§7). It costs a 0.25% basket fee to Calathus plus the creator’s fee of 0% to 1% on the way in, and the 0.25% basket fee on the way out. Lowering the basket fee takes effect at once; raising it is queued on chain and only takes effect after 72 hours, so the app can warn buyers. The basket fee is hard-capped at 0.5% each way, so a round trip never costs more than 1% in basket fees.
+- **Inverse legs in a zap:** an inverse-token leg mints at NAV on the way in and redeems at NAV on the way out, cutting the short in the same step (or accruing the cut to the pending trade obligation while an earlier order is outstanding, so zap-ins do not revert on a busy inverse leg), with any part cash cannot cover queued for the seller. When cash covers the whole leg it redeems in full with no haircut; a remainder under the $10 queue minimum is handed back to the seller as inverse shares, never stranded in the router. The leg’s 0.05% trade-cost charge stays inside the inverse token, so the whole 0.25% basket fee goes to Calathus. The basket fee is taken once, on the instant proceeds; the queued remainder is the seller’s claim.
 
 ## 5. Seeding
 
 For every new inverse token and every new basket, following LiquidV.
 
 - **Open.** Anyone creates it. It starts in Seeding and holds nothing.
-- **Commit.** Anyone commits, in one go or many. Commitments only go in until seed or expiry.
-- **Target.** Enough to place every first order above Hyperliquid’s $10 minimum: for a basket, $10 ÷ its smallest weight, at least $100; for an inverse token, $100. Variations of a basket double the target each time.
-- **Seed.** When the target is met, it buys what it needs in one batch and issues tokens in proportion to each commitment. Everyone enters at the same price.
+- **Commit.** Anyone commits, in one go or many, at least $1 per commitment and at most 256 committers per inverse token, so dust commitments cannot bloat the seed payout loop past the block gas limit and strand a filled seed. Commitments only go in until seed or expiry.
+- **Target (basket).** The seed target is the largest of: 1 HYPE, $12 ÷ the smallest weight, and $100 ÷ the weight of each not-yet-live inverse token in the basket. It is fixed in USD at basket creation from the HYPE spot price then, so a later HYPE move does not change it. Until a precompile price read exists the owner sets that price on chain with a timestamp, and basket creation reverts while it is unset or older than a day, so the 1-HYPE leg is never silently ignored or priced from a stale number. At HYPE $66.47: five tokens at 20% with the inverse already live need $66.47; ten tokens with a 5% smallest weight need $240; a new inverse at 20% needs $500; a new inverse at 50% needs $200. Variations of a basket also keep the doubling minimum, and the required seed is whichever is larger.
+- **Target (inverse token).** $100, once per inverse token, not per basket. Calathus seeds the starters (iNVDA, iTSLA) at about $100 each; anyone can seed the rest the same way. The seed is not spent: the seeder holds inverse tokens and can sell them back. Once an inverse token is live, later baskets simply mint into it. A basket can fill a new inverse token from its own seed when that slice is at least $100.
+- **Seed.** The seed fee is taken first, at fill. When the target is met, the first short opens once the target is met and shares are priced from the fresh NAV at fill, in proportion to each commitment. Everyone enters at the same price.
 - **Seed alone.** A creator can commit the whole target at once; the page shows they hold most of the supply.
-- **Expiry.** Proposed 7 days (LiquidV states no deadline). After that anyone can trigger refunds, paid in full.
+- **Expiry.** Proposed 7 days (LiquidV states no deadline), starting at the first commitment rather than at deployment, so a starter token need not be seeded within 7 days of deploying it. After that anyone can trigger refunds, paid in full. If an expiry leaves no commitments, the guardian may reopen the window once.
 - **Seed fee.** 1% of each commitment, taken only when the seed fills. For a basket, half goes to its creator and half to the treasury; for an inverse token, all goes to the treasury. No zap fee on top. LiquidV charges 1% on every buy before seed and splits it between its early-backer pot, itself and the trader.
 - **No early-backer reward in v1.** LiquidV pays one from a slice of that 1%. Calathus can add it later the same way, from the seed fee.
 
-A basket can only add an inverse token that has already seeded.
+A basket normally adds an inverse token that has already seeded; the basket-fills-it case above is the exception, and only when the slice is at least $100. That coordinator is deferred: the seed-target rule keeps the $100 slice term, but zap-create does not yet call commitSeedFor for a not-yet-live leg or finish the basket once that seed fills, so today the inverse token must seed first.
 
 ## 6. Accounts: one per inverse token
 
@@ -207,10 +213,13 @@ A basket can only add an inverse token that has already seeded.
 
 This is the design, not a fallback: each inverse token’s contract lives on HyperEVM and owns its own Hyperliquid account.
 
-- **Why HyperEVM.** A HyperEVM contract that calls CoreWriter acts as its own Hyperliquid user: the contract’s address is the account. It holds its own USDC, places its own perp orders and moves USDC between its spot and perp balances. Orders land a few seconds after the call (Chainstack’s CoreWriter docs).
-- **Why not Elysium.** Kinetiq’s planned ElysiumCoreWriter only turns a contract’s request into an order that a keeper signs on a user’s own account, using money already in that account. No contract owns an account there. It isn’t live yet either (Chainstack, 27 Nov 2026).
-- **Reading it.** On HyperEVM the token reads its own position, balances and prices through HyperEVM’s read precompiles, which are live. Baskets on Elysium would read it through Kinetiq’s market-data precompile, which is planned to read balances and positions but isn’t live (open question 1).
-- **No trading key.** Orders come from the token contract itself, so there is no key to leak. The keeper can only call what the contract allows.
+- **Why HyperEVM.** A HyperEVM contract acts as its own Hyperliquid user through CoreWriter: the contract’s address is the account. It holds its own USDC and moves it between HyperEVM, its spot balance and its perp balance, only ever to itself.
+- **Who trades.** The contract approves up to three trade-only API wallets (`setAgent`, CoreWriter’s addApiWallet action, named AGENT_0 to AGENT_2), as Bounce’s `addAgent` does. Hyperliquid lets an API wallet place and cancel orders for the account but never withdraw or transfer out of it. The guardian revokes one in one call. The agents also call the contract’s money moves (`bridgeToCore`, `bridgeToEvm`, `moveToPerp`, `moveToSpot`), which can only move the token’s own USDC between its own balances, and `checkpoint()`.
+- **Why not orders from the contract.** The first version placed IOC orders from the contract through CoreWriter and proved each fill on chain. Neither Bounce nor LiquidV does that: both trade through approved agent keys. Orders from a contract land a block later and can fail silently, so the contract had to prove fills, partial fills and transfers itself, and most of the review findings were in that layer. Agents with a trade-only key, plus on-chain NAV, leverage and tracking checks, give the same safety with much less code.
+- **Elysium.** Kinetiq’s ElysiumCoreWriter is built for this model: an Elysium contract asks for an order, and a keeper signs it with a trade-only agent that a HyperEVM contract approved on its own account. Kinetiq’s founder described exactly that setup: custody on the HyperEVM contract, which authorizes the agent tied to the Elysium contract; withdrawals through HyperEVM; Elysium deposits come over the canonical bridge to HyperEVM first. So a Kinetiq keeper can take one of the three agent slots later without changing custody. Its callbacks are not atomic, which is fine here because the contract never waits on a fill.
+- **Reading it.** On HyperEVM the token reads its own balances, position and prices through HyperEVM’s read precompiles, which are live; the fields follow Bounce’s `HyperliquidHandler` (§11). Baskets on Elysium would read it through Kinetiq’s market-data precompile or the canonical-bridge beacon (open question 1).
+- **What the agents can and can’t do.** They can’t take money out. They could trade badly, so the guardrails are on the result: the permissionless 1.5x breaker, the 0.5% tracking breaker, the 26-hour heartbeat that pauses mints, the cap on unhedged cash after a mint, and sales and the queue staying open throughout. An operator could also keep the token frozen by moving money over and over; the guardian revokes such an agent.
+- **Moving USDC in and out.** USDC goes to HyperCore through Circle’s CoreDepositWallet (`deposit(amount, spot)`), never by sending it to CoreWriter, which would lose it. It comes back with CoreWriter’s sendAsset action (id 13) to USDC’s system address 0x2000…0000, and moves between spot and the perp dex with the same action sent to the token itself. HyperCore USDC has 8 decimals and HyperEVM USDC 6, so amounts are multiplied by 100. These encodings are hyper-evm-lib’s (MIT, Obsidian Audits) and the tests check the exact bytes.
 
 Why one account per token, not one shared:
 
@@ -245,9 +254,9 @@ The deposit asset stays an open choice; Relay is the default route.
 - **Basket:** the sum of each holding’s units times its price.
 - Moving from the current keeper-pushed prices to the precompile stays one `setReader` call.
 
-## 9. The keeper
+## 9. Agents and the keeper
 
-One rebalance keeper does both layers: the token-level short adjustments and the basket-level `rebalance()` calls. Contracts set every limit (band, size per trade, price checks), so the keeper can only act inside them, and anyone can call a rebalance that the contract says is due. A future agent for the economic side would sit above this keeper and tune its settings within on-chain limits. It isn’t specced here.
+Each inverse token has up to three approved agents (§6) that keep its short at −1x, bring cash back for the queue and call `checkpoint()`. A separate keeper calls basket-level `rebalance()`, which anyone can call when the contract says it is due. Anyone can also trip an inverse token’s breaker, check its tracking and process its queue. A future agent for the economic side would sit above this keeper and tune its settings within on-chain limits. It isn’t specced here.
 
 ## 10. Revenue
 
@@ -256,13 +265,15 @@ Every fee Calathus charges, adapted from LiquidV’s fee table (read 16 Dec 2026
 | Fee | Rate | Who pays | Who gets it | When |
 | --- | --- | --- | --- | --- |
 | Seed fee | 1% of each commitment | Everyone who commits before seed | Basket: half its creator, half the treasury. Inverse token: the treasury | At seed. Nothing if the seed fails |
-| Zap fee | 0.20% | Anyone zapping into or out of a basket after seed | Treasury | Each zap, in and out |
+| Basket fee | 0.25%, hard cap 0.5% each way; lowering instant, raising after a 72-hour on-chain queue | Anyone zapping into or out of a basket after seed | Calathus treasury | Each zap, in and out |
+| Inverse trade-cost charge | 0.05% | Anyone minting or instantly selling an inverse token, including through a basket zap | Stays in the inverse token for its holders; not revenue | Each mint and instant sale. Queued sales pay the closing fee instead |
+| Closing fee | 0.05%, fixed on chain | Anyone whose queued inverse sale is paid | Stays in the inverse token; not revenue | When the queue entry is paid |
 | Creator fee | 0% to 1%, set by the creator | The same zappers | The basket’s creator | Each zap, in and out |
 | Exit fee | 0.1% | Anyone selling an inverse token | Treasury | Each sale |
 | Low-cash fee | 0% to 1%, rising as cash on hand runs low | Sellers paid at once while cash on hand is low | Stays in the token for the holders who remain, up to 0.5% of the sale; the rest to the treasury | Sales paid at once |
 | Performance fee | 10% of new gains above the basket’s previous high, on Rebalancer baskets only | A Rebalancer basket, so every holder, through new shares. Rider baskets pay none | Half its creator, half the treasury, released over 30 days | Checked daily at 21:00 UTC |
 
-- **Free:** minting an inverse token, minting and redeeming a basket in kind (so anyone can keep its price close to its value), and a queued sale beyond its 0.1%.
+- **Free:** minting and redeeming a basket in kind (so anyone can keep its price close to its value). Minting an inverse token carries the 0.05% trade-cost charge kept in the token, not a fee to Calathus.
 - **No yearly fee.** LiquidV charges none; Bounce charges 2% a year.
 - **Paid away, not revenue:** Relay, Hyperliquid’s trading fees (perp 0.045%, spot 0.07%), slippage, $1 activation per account, gas, and the 0.05% tip to whoever calls a basket rebalance that is due.
 
@@ -272,15 +283,17 @@ In the simulation, $10,500 went in and the fees over 26 days came to $44.50 for 
 
 ## 11. Open before building
 
-Everything still open on the core. The first four need an answer from Kinetiq, Relay or a test on chain; the rest are our own decisions. Settled since the last version: an inverse token’s account is owned by its HyperEVM contract (§6), fees are in §10, and selling when cash is short follows LiquidV (§3.3).
+Everything still open on the core. Settled since the last version: an inverse token’s account is owned by its HyperEVM contract (§6), fees are in §10, selling when cash is short follows LiquidV (§3.3), and questions 2 and 3 below were answered on chain on 19 Dec 2026.
 
 1. **Reading the token from Elysium.** Kinetiq’s planned market-data precompile reads balances and positions, but it isn’t live, and nothing published says whether it can read any account or only one registered with an app. Can a basket on Elysium read a HyperEVM token’s account? If not, baskets that hold inverse tokens live on HyperEVM too.
-2. **Builder-dex margin.** Does HyperEVM’s own read precompile return positions and margin on xyz, io and para? The CoreWriter docs I read don’t cover these dexes.
-3. **Funding.** Can the precompile read funding owed? NAV needs it (§3.2).
+2. **Builder-dex margin (answered on chain, 19 Dec 2026).** Yes: HyperEVM builder-dex positions and margin are readable and reconciled against the Hyperliquid API. Trap: the read index is not the asset ID; the two must not be confused.
+3. **Funding (answered, 19 Dec 2026).** Funding owed has no precompile, and none is needed: accountValue already nets settled funding, so NAV must not subtract it again (§3.2). Only the current hour’s unsettled accrual is unreadable, about 0.000625% of notional per hour at the baseline rate.
+
+Still to verify before production, none of it blocking the testnet build: the production reader, which maps `IHyperCoreAccountReader` onto the precompiles as Bounce’s `HyperliquidHandler` does (spotBalance for USDC, accountMarginSummary for the perp dex, position for size, l1BlockNumber, coreUserExists) and needs a fork test against a real account; the CoreDepositWallet address and that its `deposit` matches hyper-evm-lib’s interface on mainnet; the agent runner itself (trading, netting, $10 minimums, bridging back for the queue, daily checkpoint); and the basket-fills-a-new-inverse-token coordinator in zap-create (§5).
 4. **Getting back from Elysium.** Kinetiq hasn’t published how long its bridge takes from Elysium back to HyperEVM on mainnet. If it’s days, someone holding an inverse token on Elysium waits days to cash it out, or sells it on Elysium. And does Relay’s Elysium route carry USDC, and how fast? One small test transfer each way answers both.
 5. **Which price values a basket at night.** Spot stock tokens trade around the clock, but thinly (about $3,900 a day on EQNVDA on 16 Dec), and their issuers only create and redeem them in US hours. So outside those hours a spot token’s price can wander from the real stock while the perp stays close to it. Should a basket’s spot legs be valued from the spot book or the perp at night, and should zaps pause then?
 6. **Zap fee level.** A zap in and out still costs about 1% before any price move, the biggest cost for every buyer who zaps. Is that the level we want? (The performance fee is settled: Rebalancer baskets only, §10.)
-7. **A backup keeper.** The band handles big moves because prices pass through every level: Tesla’s 18% hour meant three rebalances, never above 1.12x. The real risk is the keeper being down. Then a 20% rise reaches the 1.5x breaker. Who runs a second keeper, and is the caller tip enough for others to step in?
+7. **A backup agent.** The band handles big moves because prices pass through every level: Tesla’s 18% hour meant three rebalances, never above 1.12x. The real risk is the agents being down. Then a 20% rise reaches the 1.5x breaker, and mints pause after 26 hours without a checkpoint. There are three agent slots: who runs the second and third?
 8. **Spot depth.** Slippage on spot stock tokens was assumed at 0.10% for $1,000 orders. On 16 Dec the EQNVDA book was 0.23% wide with about $13,700 of bids within 0.5% of the price, so $1,000 orders fit, but bigger zaps and rebalances would cost more.
 9. **SpaceX.** Listed stock or pre-IPO? Today §2.2 bans it; the simulation ran it anyway.
 10. **The deposit asset,** with Relay as the route.
@@ -391,5 +404,9 @@ The low-cash fee kept $0.73 inside iNVDA for its remaining holders. Paid away: $
 - Hyperliquid docs: Sub-accounts.
 - LiquidV docs, read 16 Dec 2026: Start here, How it works, Price and backing, Conviction reward, Mirror engine, Fees.
 - Chainstack: Hyperliquid CoreWriter docs; Elysium tooling docs; Elysium and HyperCore article (note dated 27 Nov 2026).
+- Bounce Tech smart contracts, github.com/bounce-tech/bounce-smart-contracts (MIT), read 19 Dec 2026: `LeveragedToken` (NAV, freeze, agents, redemption queue) and `HyperliquidHandler` (account reads).
+- hyper-evm-lib, github.com/hyperliquid-dev/hyper-evm-lib (MIT, Obsidian Audits), read 19 Dec 2026: CoreWriter action encodings, `bridgeToCore`, `bridgeToEvm`, `sendAsset`, `addApiWallet`.
+- LiquidV docs, liquidv.xyz/llms-full.txt, read 19 Dec 2026: vault, trade-only agent, keeper heartbeat, breaker, queue.
+- Kinetiq: Trading on HyperCore from Elysium, elysium.kinetiq.xyz/docs/trading-on-hypercore-from-elysium, read 19 Dec 2026; Kinetiq founder’s note on the agent model, shared by the owner on 19 Dec 2026.
 - Titan Locker: How to bridge HYPE to Elysium (updated 9 Nov 2026).
 - Calathus repo at commit 81e9c36: SPEC.md §2.2, §3, §11.5, §12; CHAINS.md.

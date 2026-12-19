@@ -26,6 +26,9 @@ contract BasketTest is Test {
     function setUp() public {
         prices = new MockPriceAdapter();
         factory = new BasketFactory(address(this), prices);
+        // Fresh HYPE price: creation reverts while unset/stale. $40 keeps the
+        // 1-HYPE leg under the $48 seed target the Variants tests exercise.
+        factory.setHypePriceUsd18(40e18);
         nvda = stock("NVIDIA", "NVDAB", 18, 200e18, BasketFactory.Kind.STOCK);
         msft = stock("Microsoft", "MSFTB", 18, 500e18, BasketFactory.Kind.STOCK);
         avgo = stock("Broadcom", "AVGOB", 18, 350e18, BasketFactory.Kind.STOCK);
@@ -136,6 +139,25 @@ contract BasketTest is Test {
         assertEq(v.creator(), kemi);
     }
 
+    function test_create_reverts_when_hype_price_unset_or_stale_until_refreshed() public {
+        BasketFactory.NewBasket memory p = aiKings(100e18);
+        factory.setHypePriceUsd18(0);
+        vm.prank(kemi);
+        vm.expectRevert(BasketFactory.HypePriceStale.selector);
+        factory.createBasket(p);
+
+        factory.setHypePriceUsd18(66.47e18);
+        assertEq(factory.hypePriceUpdatedAt(), block.timestamp);
+        vm.warp(block.timestamp + 1 days + 1);
+        vm.prank(kemi);
+        vm.expectRevert(BasketFactory.HypePriceStale.selector);
+        factory.createBasket(p);
+
+        factory.setHypePriceUsd18(66.47e18);
+        create(p);
+        assertEq(factory.basketCount(), 1);
+    }
+
     function test_rules_token_count() public {
         MockStock[] memory ts = new MockStock[](2);
         (ts[0], ts[1]) = (nvda, msft);
@@ -236,8 +258,9 @@ contract BasketTest is Test {
         (ts[0], ts[1], ts[2]) = (nvda, msft, spy);
         uint16[] memory ws = new uint16[](3);
         (ws[0], ws[1], ws[2]) = (3000, 2000, 5000);
-        BasketVault v = create(params(ts, ws, 50e18));
-        assertApproxEqAbs(v.totalSupply(), 5e18, 1e14, "$50 -> 5 shares (6-decimal rounding)");
+        // Smallest weight 20% sets the seed target at $12 / 20% = $60.
+        BasketVault v = create(params(ts, ws, 100e18));
+        assertApproxEqAbs(v.totalSupply(), 10e18, 1e14, "$100 -> 10 shares (6-decimal rounding)");
     }
 
     function test_rules_name_fee_and_mode() public {

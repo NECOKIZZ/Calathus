@@ -1,0 +1,647 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+import {Test} from "forge-std/Test.sol";
+import {InverseToken} from "../contracts/InverseToken.sol";
+import {MockStock} from "../contracts/mocks/MockStock.sol";
+import {MockHyperCore} from "../contracts/mocks/MockHyperCore.sol";
+import {CoreActions} from "../contracts/interfaces/ICoreWriter.sol";
+
+/// Agent model (Bounce / LiquidV): the token owns its HyperCore account, approved
+/// trade-only agents hedge, NAV = EVM USDC + bridging + spot USDC + perp account value.
+/// The mock HyperCore decodes the real CoreWriter bytes and keeps real balances.
+contract InverseTokenTest is Test {
+    MockStock usdc;
+    MockHyperCore core;
+    InverseToken token;
+    address alice = makeAddr("alice");
+    address bob = makeAddr("bob");
+    address agent = makeAddr("agent");
+    address treasury = makeAddr("treasury");
+    uint256 constant USD = 1e6;
+    uint32 constant DEX = 1; // a HIP-3 perp dex index
+    uint32 constant SPOT = type(uint32).max;
+
+    function setUp() public {
+        vm.warp(1_800_000_000); // Friday 2027-01-15 08:00 UTC
+        usdc = new MockStock("USD Coin", "USDC", 6);
+        core = new MockHyperCore(address(usdc), DEX);
+        token = _deploy();
+        core.setAccount(address(token));
+        core.setExists(true);
+        token.setAgent(0, agent);
+        usdc.mint(alice, 1_000_000 * USD);
+        usdc.mint(bob, 1_000_000 * USD);
+        vm.prank(alice);
+        usdc.approve(address(token), type(uint256).max);
+        vm.prank(bob);
+        usdc.approve(address(token), type(uint256).max);
+    }
+
+    function _deploy() internal returns (InverseToken) {
+        return new InverseToken(
+            "Inverse NVIDIA",
+            "iNVDA",
+            address(usdc),
+            treasury,
+            address(core),
+            address(core),
+            address(core),
+            7,
+            DEX,
+            address(this)
+        );
+    }
+
+    /// Let a money move settle: past the 5 s and 20 L1 block freeze.
+    function settle() internal {
+        vm.warp(block.timestamp + 6);
+        vm.roll(block.number + 1);
+        core.advance(21);
+    }
+
+    /// What an agent does off chain, through its own key: keep 10% cash on HyperEVM,
+    /// the rest as perp margin, short = NAV, then record a checkpoint.
+    function hedge() internal {
+        uint256 nav = token.navUsd();
+        uint256 idle = token.idleUsd();
+        uint256 target = nav / 10;
+        vm.startPrank(agent);
+        if (idle > target) {
+            token.bridgeToCore(idle - target);
+            vm.stopPrank();
+            settle();
+            vm.startPrank(agent);
+            token.moveToPerp(core.spotUsdc());
+        } else if (target > idle) {
+            token.moveToSpot(target - idle);
+            vm.stopPrank();
+            settle();
+            vm.startPrank(agent);
+            token.bridgeToEvm(target - idle);
+        }
+        vm.stopPrank();
+        settle();
+        nav = token.navUsd();
+        int256 notional = core.size() * int256(core.markPx()) / 1e30;
+        vm.prank(agent);
+        core.agentTradeUsd(-int256(nav) - notional);
+        core.advance(1);
+        vm.prank(agent);
+        token.checkpoint();
+    }
+
+    function seed(uint256 usd) internal returns (uint256 shares) {
+        vm.prank(alice);
+        token.commitSeed(usd);
+        token.executeSeed();
+        hedge();
+        shares = token.balanceOf(alice);
+    }
+
+    // ------------------------------------------------------------------ seeding
+    function test_seed_fee_first_shares_at_one_dollar() public {
+        uint256 shares = seed(1000 * USD);
+        assertEq(shares, 990e18, "net of the 1% seed fee, at $1");
+        assertEq(usdc.balanceOf(treasury), 10 * USD, "seed fee to treasury");
+        assertApproxEqAbs(token.navUsd(), 990 * USD, 2);
+        assertApproxEqAbs(token.navPerShare(), 1e18, 1e13);
+        assertApproxEqAbs(token.leverageBps(), 10000, 1);
+        assertApproxEqAbs(token.idleUsd(), 99 * USD, 1, "10% stays on HyperEVM");
+    }
+
+    function test_seed_pro_rata_and_commit_for() public {
+        vm.prank(alice);
+        token.commitSeed(60 * USD);
+        vm.prank(bob);
+        token.commitSeedFor(alice, 20 * USD);
+        vm.prank(bob);
+        token.commitSeed(20 * USD);
+        assertEq(token.seedCommitterCount(), 2);
+        token.executeSeed();
+        assertEq(token.balanceOf(alice), 79.2e18);
+        assertEq(token.balanceOf(bob), 19.8e18);
+    }
+
+    function test_seed_needs_target_and_commit_minimum() public {
+        vm.prank(alice);
+        token.commitSeed(50 * USD);
+        vm.expectRevert(InverseToken.NotDue.selector);
+        token.executeSeed();
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(InverseToken.CommitTooSmall.selector, USD / 2));
+        token.commitSeed(USD / 2);
+        vm.expectRevert(InverseToken.NotSeeded.selector);
+        vm.prank(alice);
+        token.mint(10 * USD, 0, alice);
+    }
+
+    function test_seed_money_cannot_be_bridged_before_seed() public {
+        vm.prank(alice);
+        token.commitSeed(50 * USD);
+        assertEq(token.idleUsd(), 0);
+        vm.prank(agent);
+        vm.expectRevert(InverseToken.InsufficientCash.selector);
+        token.bridgeToCore(1 * USD);
+    }
+
+    function test_seed_refund_and_one_reopen() public {
+        vm.prank(alice);
+        token.commitSeed(40 * USD);
+        vm.prank(alice);
+        vm.expectRevert(InverseToken.SeedClosed.selector);
+        token.refundSeed();
+        vm.warp(block.timestamp + 7 days + 1);
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.SeedClosed.selector);
+        token.commitSeed(60 * USD);
+        uint256 before = usdc.balanceOf(alice);
+        vm.prank(alice);
+        token.refundSeed();
+        assertEq(usdc.balanceOf(alice) - before, 40 * USD);
+        token.reopenSeedWindow();
+        vm.expectRevert(InverseToken.SeedClosed.selector);
+        token.reopenSeedWindow();
+        vm.prank(bob);
+        token.commitSeed(100 * USD);
+        token.executeSeed();
+        assertTrue(token.seeded());
+    }
+
+    function test_seed_committer_cap() public {
+        for (uint256 i = 0; i < 256; ++i) {
+            address who = address(uint160(0x1000 + i));
+            vm.prank(alice);
+            token.commitSeedFor(who, 1 * USD);
+        }
+        vm.prank(alice);
+        vm.expectRevert(InverseToken.TooManyCommitters.selector);
+        token.commitSeedFor(bob, 1 * USD);
+    }
+
+    // ------------------------------------------------------------------- agents
+    function test_set_agent_sends_real_add_api_wallet_action() public {
+        address a2 = makeAddr("agent2");
+        token.setAgent(1, a2);
+        assertEq(core.lastActionId(), CoreActions.ADD_API_WALLET);
+        assertEq(core.lastAction(), abi.encodePacked(uint8(1), uint24(9), abi.encode(a2, "AGENT_1")));
+        assertEq(core.agentByName("AGENT_1"), a2);
+        assertTrue(token.isOperator(a2));
+        token.setAgent(1, address(0));
+        assertFalse(core.isAgent(a2), "revoked on Core");
+        assertFalse(token.isOperator(a2), "and on HyperEVM");
+        vm.expectRevert(InverseToken.BadSlot.selector);
+        token.setAgent(3, a2);
+        vm.prank(agent);
+        vm.expectRevert(InverseToken.NotGuardian.selector);
+        token.setAgent(1, agent);
+    }
+
+    function test_set_agent_needs_core_account() public {
+        MockHyperCore c2 = new MockHyperCore(address(usdc), DEX);
+        InverseToken t2 = new InverseToken(
+            "x", "x", address(usdc), treasury, address(c2), address(c2), address(c2), 7, DEX, address(this)
+        );
+        c2.setAccount(address(t2));
+        vm.expectRevert(InverseToken.NoCoreAccount.selector);
+        t2.setAgent(0, agent);
+    }
+
+    function test_only_operators_move_money() public {
+        seed(1000 * USD);
+        vm.startPrank(bob);
+        vm.expectRevert(InverseToken.NotOperator.selector);
+        token.bridgeToCore(1 * USD);
+        vm.expectRevert(InverseToken.NotOperator.selector);
+        token.bridgeToEvm(1 * USD);
+        vm.expectRevert(InverseToken.NotOperator.selector);
+        token.moveToPerp(1 * USD);
+        vm.expectRevert(InverseToken.NotOperator.selector);
+        token.moveToSpot(1 * USD);
+        vm.expectRevert(InverseToken.NotOperator.selector);
+        token.checkpoint();
+        vm.stopPrank();
+    }
+
+    function test_money_moves_use_hyper_evm_lib_encoding() public {
+        seed(1000 * USD);
+        vm.prank(agent);
+        token.moveToSpot(5 * USD);
+        assertEq(
+            core.lastAction(),
+            abi.encodePacked(
+                uint8(1), uint24(13), abi.encode(address(token), address(0), DEX, SPOT, uint64(0), uint64(5e8))
+            )
+        );
+        settle();
+        vm.prank(agent);
+        token.bridgeToEvm(5 * USD);
+        assertEq(
+            core.lastAction(),
+            abi.encodePacked(
+                uint8(1),
+                uint24(13),
+                abi.encode(
+                    address(0x2000000000000000000000000000000000000000), address(0), SPOT, SPOT, uint64(0), uint64(5e8)
+                )
+            )
+        );
+        settle();
+        assertEq(core.failedActions(), 0);
+        assertApproxEqAbs(token.idleUsd(), 104 * USD, 1);
+    }
+
+    // ------------------------------------------------------- NAV and the freeze
+    function test_nav_holds_across_a_bridge_and_freeze_blocks_trading() public {
+        vm.prank(alice);
+        token.commitSeed(1000 * USD);
+        token.executeSeed();
+        uint256 nav = token.navUsd();
+        vm.prank(agent);
+        token.bridgeToCore(500 * USD);
+        assertEq(token.navUsd(), nav, "USDC in flight counted this L1 block");
+        assertTrue(token.isFrozen());
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.Frozen.selector);
+        token.mint(10 * USD, 0, bob);
+        vm.prank(alice);
+        vm.expectRevert(InverseToken.Frozen.selector);
+        token.redeem(1e18, 0, alice);
+        vm.expectRevert(InverseToken.Frozen.selector);
+        token.processRedemptions(1);
+        // 5 seconds pass but only 1 L1 block: still frozen.
+        vm.warp(block.timestamp + 6);
+        core.advance(1);
+        assertEq(token.navUsd(), nav, "landed in spot next block");
+        assertTrue(token.isFrozen());
+        core.advance(20);
+        assertFalse(token.isFrozen());
+        vm.prank(bob);
+        token.mint(10 * USD, 0, bob);
+    }
+
+    function test_nav_tracks_minus_one_x() public {
+        seed(1000 * USD);
+        core.setPrices(110e18, 110e18);
+        assertApproxEqRel(token.navPerShare(), 0.9e18, 1e14, "stock +10% = token -10%");
+        assertApproxEqAbs(token.trackingGapBps(), 0, 1);
+        assertTrue(token.rebalanceDue(), "1.22x is outside the band");
+        hedge();
+        assertApproxEqAbs(token.leverageBps(), 10000, 2);
+        assertApproxEqRel(token.navPerShare(), 0.9e18, 1e14);
+    }
+
+    function test_funding_flows_into_nav() public {
+        seed(1000 * USD);
+        core.applyFunding(int256(2 * USD));
+        assertApproxEqAbs(token.navUsd(), 992 * USD, 2);
+    }
+
+    // ---------------------------------------------------------------------- mint
+    function test_mint_at_nav_keeps_trade_cost() public {
+        seed(1000 * USD);
+        uint256 nps = token.navPerShare();
+        vm.prank(bob);
+        uint256 shares = token.mint(100 * USD, 0, bob);
+        assertEq(shares, uint256(99.95e6) * 1e30 / nps, "0.05% stays in the token");
+        assertGt(token.navPerShare(), nps, "kept fee lifts NAV for holders");
+        assertEq(usdc.balanceOf(treasury), 10 * USD, "no new treasury fee on mint");
+    }
+
+    function test_mint_min_shares_and_minimum() public {
+        seed(1000 * USD);
+        vm.prank(bob);
+        vm.expectRevert();
+        token.mint(100 * USD, 100e18, bob);
+        vm.prank(bob);
+        vm.expectRevert(abi.encodeWithSelector(InverseToken.MintTooSmall.selector, USD / 2));
+        token.mint(USD / 2, 0, bob);
+    }
+
+    function test_mint_capped_while_unhedged() public {
+        seed(1000 * USD);
+        vm.prank(bob);
+        vm.expectRevert();
+        token.mint(3000 * USD, 0, bob);
+        vm.prank(bob);
+        token.mint(2000 * USD, 0, bob);
+        hedge();
+        vm.prank(bob);
+        token.mint(2000 * USD, 0, bob);
+    }
+
+    function test_mint_pauses_on_missed_heartbeat() public {
+        seed(1000 * USD);
+        vm.warp(block.timestamp + 26 hours + 1);
+        core.advance(1);
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.HeartbeatMissed.selector);
+        token.mint(10 * USD, 0, bob);
+        vm.prank(agent);
+        token.checkpoint();
+        vm.prank(bob);
+        token.mint(10 * USD, 0, bob);
+    }
+
+    function test_mint_blocked_when_stale_wrong_sign_or_paused() public {
+        seed(1000 * USD);
+        core.setCoreTime(uint64(block.timestamp - 301));
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.Stale.selector);
+        token.mint(10 * USD, 0, bob);
+        core.advance(1);
+        vm.prank(agent);
+        core.agentTradeUsd(2000 * int256(USD));
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.WrongSign.selector);
+        token.mint(10 * USD, 0, bob);
+        vm.prank(agent);
+        core.agentTradeUsd(-2000 * int256(USD));
+        token.setMintsPaused(true);
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.Paused.selector);
+        token.mint(10 * USD, 0, bob);
+    }
+
+    // -------------------------------------------------------------------- redeem
+    function test_instant_redeem_fees_exact() public {
+        seed(1000 * USD);
+        (uint256 gross, uint256 exitFee, uint256 lowCashFee, uint256 tradeCost, uint256 payout) =
+            token.quoteRedeem(50e18);
+        assertApproxEqAbs(gross, 50 * USD, 1);
+        assertEq(exitFee, (gross * 10 + 9999) / 10000);
+        assertEq(tradeCost, (gross * 5 + 9999) / 10000);
+        assertGt(lowCashFee, 0, "sale takes cash below the 10% buffer");
+        uint256 before = usdc.balanceOf(treasury);
+        vm.prank(alice);
+        uint256 got = token.redeem(50e18, payout, alice);
+        assertEq(got, payout);
+        assertEq(payout, gross - exitFee - lowCashFee - tradeCost);
+        uint256 keep = lowCashFee < gross * 50 / 10000 ? lowCashFee : gross * 50 / 10000;
+        assertEq(usdc.balanceOf(treasury) - before, exitFee + lowCashFee - keep);
+    }
+
+    function test_instant_redeem_needs_cash() public {
+        seed(1000 * USD);
+        vm.prank(alice);
+        vm.expectRevert(InverseToken.InsufficientCash.selector);
+        token.redeem(200e18, 0, alice);
+    }
+
+    function test_redeem_up_to_splits_and_queues() public {
+        seed(1000 * USD);
+        vm.prank(alice);
+        (uint256 payout, uint256 redeemed, uint256 queued) = token.redeemUpTo(300e18, 0, alice);
+        assertGt(payout, 0);
+        assertGt(queued, 0);
+        assertEq(redeemed + queued, 300e18);
+        assertEq(token.queuedShares(), queued);
+        assertEq(token.redeemRequest(0).owner, alice);
+    }
+
+    function test_redeem_up_to_queues_all_when_stale_or_frozen() public {
+        seed(1000 * USD);
+        core.setCoreTime(uint64(block.timestamp - 301));
+        vm.prank(alice);
+        (uint256 payout,, uint256 queued) = token.redeemUpTo(20e18, 0, alice);
+        assertEq(payout, 0);
+        assertEq(queued, 20e18);
+        core.advance(1);
+        vm.prank(agent);
+        token.moveToSpot(1 * USD);
+        vm.prank(alice);
+        (payout,, queued) = token.redeemUpTo(20e18, 0, alice);
+        assertEq(payout, 0, "frozen: no instant price");
+        assertEq(queued, 20e18);
+    }
+
+    function test_redeem_up_to_for_gives_claim_to_seller() public {
+        seed(1000 * USD);
+        address router = makeAddr("router");
+        vm.prank(alice);
+        token.transfer(router, 300e18);
+        vm.prank(router);
+        (,, uint256 queued) = token.redeemUpToFor(300e18, 0, router, alice);
+        assertGt(queued, 0);
+        InverseToken.RedeemRequest memory r = token.redeemRequest(0);
+        assertEq(r.owner, alice);
+        assertEq(r.receiver, alice);
+        vm.prank(router);
+        vm.expectRevert(InverseToken.NotOwner.selector);
+        token.cancelRedeem(0);
+        uint256 before = token.balanceOf(alice);
+        vm.prank(alice);
+        token.cancelRedeem(0);
+        assertEq(token.balanceOf(alice) - before, queued);
+    }
+
+    function test_small_remainder_goes_back_to_seller() public {
+        seed(1000 * USD);
+        uint256 avail = token.availableForInstantUsd();
+        uint256 sharesForCash = avail * 1e30 / token.navPerShare();
+        address router = makeAddr("router");
+        vm.prank(alice);
+        token.transfer(router, sharesForCash + 5e18);
+        vm.prank(router);
+        (,, uint256 queued) = token.redeemUpToFor(sharesForCash + 5e18, 0, router, alice);
+        assertEq(queued, 0, "the remainder is under $10");
+        assertEq(token.balanceOf(router), 0, "nothing stranded with the router");
+    }
+
+    // --------------------------------------------------------------------- queue
+    function test_queue_paid_after_agent_brings_cash_back() public {
+        seed(1000 * USD);
+        vm.prank(alice);
+        uint256 id = token.requestRedeem(500e18, alice);
+        assertEq(token.processRedemptions(5), 0, "no cash yet");
+        vm.prank(agent);
+        token.moveToSpot(500 * USD);
+        settle();
+        vm.prank(agent);
+        token.bridgeToEvm(500 * USD);
+        settle();
+        uint256 nps = token.navPerShare();
+        uint256 gross = uint256(500e18) * nps / 1e30;
+        uint256 before = usdc.balanceOf(alice);
+        assertEq(token.processRedemptions(5), 1);
+        uint256 fees = (gross * 10 + 9999) / 10000 + (gross * 5 + 9999) / 10000;
+        assertEq(usdc.balanceOf(alice) - before, gross - fees);
+        assertTrue(token.redeemRequest(id).done);
+        assertEq(token.queuedShares(), 0);
+    }
+
+    function test_queue_minimum_and_cancel() public {
+        seed(1000 * USD);
+        vm.prank(alice);
+        vm.expectRevert();
+        token.requestRedeem(5e18, alice);
+        vm.prank(alice);
+        uint256 id = token.requestRedeem(20e18, alice);
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.NotOwner.selector);
+        token.cancelRedeem(id);
+        vm.prank(alice);
+        token.cancelRedeem(id);
+        vm.prank(alice);
+        vm.expectRevert(InverseToken.AlreadyDone.selector);
+        token.cancelRedeem(id);
+    }
+
+    function test_queue_spam_cannot_stall_processing() public {
+        seed(1000 * USD);
+        vm.prank(bob);
+        token.mint(20 * USD, 0, bob);
+        for (uint256 i = 0; i < 300; ++i) {
+            vm.prank(bob);
+            uint256 id = token.requestRedeem(11e18, bob);
+            vm.prank(bob);
+            token.cancelRedeem(id);
+        }
+        vm.prank(alice);
+        token.requestRedeem(20e18, alice);
+        uint256 paid;
+        for (uint256 i = 0; i < 3 && paid == 0; ++i) {
+            paid = token.processRedemptions(1);
+        }
+        assertEq(paid, 1, "real entry reached within three calls");
+    }
+
+    function test_queue_is_fifo() public {
+        seed(1000 * USD);
+        vm.prank(alice);
+        token.requestRedeem(200e18, alice);
+        vm.prank(alice);
+        token.requestRedeem(20e18, bob);
+        // About $99 of cash: the first entry ($200) cannot be paid, so the second waits.
+        assertEq(token.processRedemptions(5), 0);
+    }
+
+    // ------------------------------------------------------------------- breaker
+    function test_breaker_trips_on_leverage_and_pauses_mints_only() public {
+        seed(1000 * USD);
+        vm.expectRevert(InverseToken.NotDue.selector);
+        token.tripBreaker();
+        core.setPrices(125e18, 125e18);
+        token.tripBreaker();
+        assertTrue(token.breakerTripped());
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.Paused.selector);
+        token.mint(10 * USD, 0, bob);
+        vm.prank(alice);
+        token.redeem(10e18, 0, alice);
+        vm.expectRevert(InverseToken.NotDue.selector);
+        token.clearBreaker();
+        hedge();
+        token.clearBreaker();
+        assertFalse(token.breakerTripped());
+    }
+
+    function test_breaker_trips_on_stale() public {
+        seed(1000 * USD);
+        core.setCoreTime(uint64(block.timestamp - 301));
+        token.tripBreaker();
+        assertTrue(token.breakerTripped());
+    }
+
+    function test_breaker_trips_on_reader_revert() public {
+        seed(1000 * USD);
+        core.setBroken(true);
+        token.tripBreaker();
+        assertTrue(token.breakerTripped());
+    }
+
+    function test_breaker_trips_on_wrong_sign() public {
+        seed(1000 * USD);
+        vm.prank(agent);
+        core.agentTradeUsd(2000 * int256(USD));
+        token.tripBreaker();
+        assertTrue(token.breakerTripped());
+    }
+
+    function test_breaker_waits_while_frozen() public {
+        seed(1000 * USD);
+        core.setPrices(125e18, 125e18);
+        vm.prank(agent);
+        token.moveToSpot(1 * USD);
+        vm.expectRevert(InverseToken.Frozen.selector);
+        token.tripBreaker();
+    }
+
+    // ------------------------------------------------------------------ tracking
+    function test_tracking_gap_trips_breaker() public {
+        seed(1000 * USD);
+        core.applyFunding(-int256(10 * USD)); // -1% that the stock did not explain
+        int256 gap = token.checkTracking();
+        assertLt(gap, -50);
+        assertTrue(token.breakerTripped());
+    }
+
+    function test_checkpoint_cannot_wipe_a_gap() public {
+        seed(1000 * USD);
+        uint256 cpBefore = token.checkpointNavPerShare();
+        core.applyFunding(-int256(10 * USD));
+        vm.prank(agent);
+        core.agentTradeUsd(10 * int256(USD)); // back to 1x on the smaller NAV
+        vm.prank(agent);
+        token.checkpoint();
+        assertTrue(token.breakerTripped());
+        assertEq(token.checkpointNavPerShare(), cpBefore, "old checkpoint kept as evidence");
+    }
+
+    function test_checkpoint_only_at_one_x() public {
+        seed(1000 * USD);
+        core.setPrices(110e18, 110e18);
+        vm.prank(agent);
+        vm.expectRevert(InverseToken.NotDue.selector);
+        token.checkpoint();
+    }
+
+    function test_daily_reset_marked_after_21_utc() public {
+        seed(1000 * USD);
+        assertFalse(token.rebalanceDue());
+        vm.warp((block.timestamp / 1 days) * 1 days + 21 hours + 60);
+        core.advance(1);
+        assertTrue(token.rebalanceDue(), "reset due after 21:00 UTC");
+        vm.prank(agent);
+        token.checkpoint();
+        assertEq(token.lastResetDay(), block.timestamp / 1 days);
+        assertFalse(token.rebalanceDue());
+    }
+
+    // ---------------------------------------------------------------- governance
+    function test_guardian_handover_is_two_step() public {
+        token.proposeGuardian(bob);
+        assertEq(token.guardian(), address(this));
+        vm.prank(alice);
+        vm.expectRevert(InverseToken.NotGuardian.selector);
+        token.acceptGuardian();
+        vm.prank(bob);
+        token.acceptGuardian();
+        assertEq(token.guardian(), bob);
+    }
+
+    function test_wind_down_sweeps_when_empty() public {
+        seed(1000 * USD);
+        vm.expectRevert(InverseToken.NotDue.selector);
+        token.windDown();
+        // Everyone leaves through the queue; agents close the short and bring cash home.
+        uint256 all = token.balanceOf(alice);
+        vm.prank(alice);
+        token.requestRedeem(all, alice);
+        int256 sz = core.size();
+        vm.prank(agent);
+        core.agentTrade(-sz);
+        uint256 margin = core.perpCollateral();
+        vm.prank(agent);
+        token.moveToSpot(margin);
+        settle();
+        uint256 spot = core.spotUsdc();
+        vm.prank(agent);
+        token.bridgeToEvm(spot);
+        settle();
+        assertEq(token.processRedemptions(1), 1);
+        token.windDown();
+        assertTrue(token.woundDown());
+        assertEq(usdc.balanceOf(address(token)), 0);
+    }
+}

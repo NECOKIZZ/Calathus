@@ -46,6 +46,7 @@ contract RobinhoodStocksForkTest is Test {
         forked = true;
         prices = new ChainlinkPriceAdapter(address(this));
         factory = new BasketFactory(address(this), prices);
+        factory.setHypePriceUsd18(66.47e18);
         toks = [SPY, TSLA, AAPL, NVDA];
         feeds = [SPY_FEED, TSLA_FEED, AAPL_FEED, NVDA_FEED];
         for (uint256 i; i < 4; ++i) {

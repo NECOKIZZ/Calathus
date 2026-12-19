@@ -9,6 +9,8 @@ import {MockStock} from "../contracts/mocks/MockStock.sol";
 import {MockPriceAdapter} from "../contracts/mocks/MockPriceAdapter.sol";
 import {MockV3Pool} from "../contracts/mocks/MockV3Pool.sol";
 import {IPoolManager} from "../contracts/ZapRouter.sol";
+import {InverseToken} from "../contracts/InverseToken.sol";
+import {MockHyperCore} from "../contracts/mocks/MockHyperCore.sol";
 
 /// Zaps with USDG (6 decimals) into a basket of three 18-decimal stocks, through v3-style pools.
 abstract contract ZapFixture is Test {
@@ -27,6 +29,7 @@ abstract contract ZapFixture is Test {
     function setUp() public virtual {
         prices = new MockPriceAdapter();
         factory = new BasketFactory(address(this), prices);
+        factory.setHypePriceUsd18(40e18);
         usdg = new MockStock("Global Dollar", "USDG", 6);
         zap = new ZapRouter(address(this), usdg, address(factory), IPoolManager(address(0)), treasury);
         factory.setZapper(address(zap));
@@ -99,6 +102,47 @@ abstract contract ZapFixture is Test {
 
 }
 
+
+/// Minimal inverse-token stand-in for router tests: mints at $1 NAV and
+/// redeems instantly up to a cash cap, queueing the rest for the seller.
+contract MockInverseForZap is MockStock {
+    MockStock public usdToken;
+    uint256 public instantCapUsd;
+    address public lastQueueReceiver;
+    uint256 public lastQueuedShares;
+
+    constructor(MockStock usd_) MockStock("Inverse NVDA", "iNVDA", 18) {
+        usdToken = usd_;
+        instantCapUsd = type(uint256).max;
+    }
+
+    function seeded() external pure returns (bool) { return true; }
+    function setInstantCapUsd(uint256 cap) external { instantCapUsd = cap; }
+
+    function mint(uint256 usd, uint256, address receiver) external returns (uint256 shares) {
+        usdToken.transferFrom(msg.sender, address(this), usd);
+        shares = usd * 1e12;
+        _mint(receiver, shares);
+    }
+
+    function redeemUpToFor(uint256 shares, uint256, address payoutReceiver, address queueReceiver)
+        external
+        returns (uint256 payout, uint256 sharesRedeemed, uint256 sharesQueued)
+    {
+        uint256 grossUsd = shares / 1e12;
+        payout = grossUsd < instantCapUsd ? grossUsd : instantCapUsd;
+        sharesRedeemed = payout * 1e12;
+        sharesQueued = shares - sharesRedeemed;
+        if (sharesRedeemed > 0) _burn(msg.sender, sharesRedeemed);
+        if (sharesQueued > 0) {
+            _transfer(msg.sender, address(this), sharesQueued);
+            lastQueueReceiver = queueReceiver;
+            lastQueuedShares = sharesQueued;
+        }
+        if (payout > 0) usdToken.transfer(payoutReceiver, payout);
+    }
+}
+
 /// Zaps with USDG into a basket of three stocks, through v3-style pools.
 contract ZapRouterTest is ZapFixture {
     function test_zap_in_mints_what_was_bought_and_pays_fees() public {
@@ -106,11 +150,11 @@ contract ZapRouterTest is ZapFixture {
         uint256[] memory s = split();
         vm.prank(kemi);
         uint256 shares = zap.zapIn(address(v), 1_000e6, s, all1(), 1, kemi);
-        // $1,000 − 0.2% − 0.5% − 0.3% pool fee ≈ $990 at $10 a share ≈ 99 shares
+        // $1,000 - 0.25% basket fee - 0.5% creator - 0.3% pool fee, about $990 at $10 a share
         assertApproxEqRel(shares, 99e18, 0.003e18, "about 99 shares");
         assertEq(v.balanceOf(kemi), shares);
         assertEq(v.totalSupply(), supply0 + shares);
-        assertEq(usdg.balanceOf(treasury), 2e6, "0.20% protocol");
+        assertEq(usdg.balanceOf(treasury), 2.5e6, "0.25% basket fee to Calathus");
         assertEq(usdg.balanceOf(creator), 5e6, "0.50% creator");
         assertEq(usdg.balanceOf(address(zap)), 0, "router keeps nothing");
         for (uint256 i; i < 3; ++i) assertEq(st[i].balanceOf(address(zap)), 0, "router keeps no stock");
@@ -140,7 +184,7 @@ contract ZapRouterTest is ZapFixture {
         uint256 before = usdg.balanceOf(kemi);
         uint256 out = zap.zapOut(address(v), shares, all1(), 1, kemi);
         vm.stopPrank();
-        // ≈ $990 of stock, less 0.3% pool fee and 0.2% protocol
+        // about $990 of stock, less 0.3% pool fee and 0.25% basket fee
         assertApproxEqRel(out, 985e6, 0.003e18);
         assertEq(usdg.balanceOf(kemi) - before, out);
         assertEq(v.balanceOf(kemi), 0);
@@ -239,8 +283,9 @@ contract ZapRouterTest is ZapFixture {
         vm.prank(kemi);
         BasketVault b = BasketVault(zap.zapCreate(p, 50e6, all1(), 1));
         assertEq(b.creator(), kemi, "kemi is the creator");
-        assertGt(b.balanceOf(kemi), 4.8e18, "about $49.75 of seed: ~4.9 shares (less the dead shares)");
-        assertEq(usdg.balanceOf(treasury), 0.1e6, "0.20% protocol");
+        assertGt(b.balanceOf(kemi), 4.8e18, "seed after 1% seed fee and pool fees, less dead shares");
+        // 1% seed fee on $50 = $0.50, half to treasury, half refunded to creator.
+        assertEq(usdg.balanceOf(treasury), 0.25e6, "half the 1% seed fee");
         assertEq(usdg.balanceOf(address(zap)), 0);
         for (uint256 i; i < 3; ++i) assertEq(st[i].balanceOf(address(zap)), 0);
     }
@@ -283,4 +328,189 @@ contract ZapRouterTest is ZapFixture {
         assertLt(out, a, "a round trip costs fees, never earns");
         assertEq(usdg.balanceOf(address(zap)), 0);
     }
+
+    function test_basket_fee_lower_instant_raise_timelocked_and_capped() public {
+        assertEq(zap.basketFeeBps(), 25, "starts at 0.25%");
+        // Cap: 0.5% each way is the hard maximum (1% for a round trip).
+        vm.expectRevert(ZapRouter.BadFee.selector);
+        zap.queueRaise(51);
+        // Raise queues for 72 hours and does not apply early.
+        zap.queueRaise(50);
+        assertEq(zap.basketFeeBps(), 25);
+        assertEq(zap.pendingBasketFeeBps(), 50);
+        vm.expectRevert(ZapRouter.FeeRaiseNotDue.selector);
+        zap.executeRaise();
+        vm.warp(block.timestamp + 72 hours);
+        zap.executeRaise();
+        assertEq(zap.basketFeeBps(), 50);
+        // Lowering is instant and cancels any queued raise.
+        zap.lowerFee(10);
+        assertEq(zap.basketFeeBps(), 10);
+        zap.queueRaise(40);
+        zap.lowerFee(5);
+        assertEq(zap.pendingBasketFeeBps(), 0, "queued raise cancelled by a cut");
+        vm.warp(block.timestamp + 72 hours);
+        vm.expectRevert(ZapRouter.BadFee.selector);
+        zap.executeRaise();
+    }
+
+    function test_zap_inverse_leg_mints_at_nav_and_queues_on_exit() public {
+        MockInverseForZap inv = new MockInverseForZap(usdg);
+        factory.setToken(address(inv), BasketFactory.Kind.INVERSE, true);
+        prices.set(address(inv), 1e18);
+        usdg.mint(address(inv), 100_000e6);
+        // Basket: two stocks + inverse, sorted by address as the factory wants.
+        address[3] memory toks = [address(st[0]), address(st[2]), address(inv)];
+        uint16[3] memory w = [uint16(4000), 4000, 2000];
+        for (uint256 i; i < 3; ++i) {
+            for (uint256 j = i + 1; j < 3; ++j) {
+                if (toks[j] < toks[i]) (toks[i], toks[j], w[i], w[j]) = (toks[j], toks[i], w[j], w[i]);
+            }
+        }
+        BasketFactory.NewBasket memory p;
+        p.name = "Long Short";
+        p.symbol = "LS";
+        p.thesis = "A test thesis: these stocks belong together for reasons this test does not need to argue.";
+        p.tokens = new address[](3);
+        p.weightsBps = new uint16[](3);
+        p.seedAmounts = new uint256[](3);
+        for (uint256 i; i < 3; ++i) {
+            p.tokens[i] = toks[i];
+            p.weightsBps[i] = w[i];
+            p.seedAmounts[i] = uint256(1000e18) * w[i] / 10_000 * 1e18 / prices.price(toks[i]) + 1;
+            MockStock(toks[i]).mint(creator, 10_000e18);
+            vm.prank(creator);
+            MockStock(toks[i]).approve(address(factory), type(uint256).max);
+        }
+        p.mode = BasketVault.Mode.RIDER;
+        vm.prank(creator);
+        BasketVault b = BasketVault(factory.createBasket(p));
+
+        // Zap in $1,000: the inverse leg mints at NAV, no pool route needed.
+        uint256[] memory splitB = new uint256[](3);
+        address[] memory bt = b.tokens();
+        uint256[] memory held = b.holdings();
+        for (uint256 i; i < 3; ++i) splitB[i] = held[i] * prices.price(bt[i]) / 1e18;
+        vm.prank(kemi);
+        uint256 shares = zap.zapIn(address(b), 1_000e6, splitB, all1(), 1, kemi);
+        assertGt(shares, 90e18);
+        assertGt(inv.balanceOf(address(b)), 200e18, "inverse leg landed in the basket");
+        assertEq(usdg.balanceOf(treasury), 2.5e6, "0.25% basket fee once");
+
+        // Zap out with the inverse leg cash-capped: instant part pays through
+        // the router (fee taken once on instant gross), rest queues for kemi.
+        inv.setInstantCapUsd(50e6);
+        vm.startPrank(kemi);
+        b.approve(address(zap), shares);
+        uint256 out = zap.zapOut(address(b), shares, all1(), 1, kemi);
+        vm.stopPrank();
+        assertGt(out, 700e6, "stock legs plus instant inverse part paid out");
+        assertEq(inv.lastQueueReceiver(), kemi, "queued claim belongs to the seller");
+        assertGt(inv.lastQueuedShares(), 0, "remainder queued, not lost");
+        assertEq(usdg.balanceOf(address(zap)), 0, "router keeps nothing");
+    }
+    /// A real inverse token on the agent model inside a basket: the inverse leg mints at
+    /// NAV on zap in, and on zap out the part cash cannot cover queues for the seller,
+    /// with nothing stranded in the router.
+    function test_zap_with_real_inverse_token() public {
+        vm.warp(1_800_000_000);
+        factory.setHypePriceUsd18(40e18);
+        address agent = makeAddr("agent");
+        MockHyperCore core = new MockHyperCore(address(usdg), 1);
+        InverseToken inv = new InverseToken(
+            "Inverse NVIDIA",
+            "iNVDA",
+            address(usdg),
+            treasury,
+            address(core),
+            address(core),
+            address(core),
+            7,
+            1,
+            address(this)
+        );
+        core.setAccount(address(inv));
+        core.setExists(true);
+        inv.setAgent(0, agent);
+        factory.setToken(address(inv), BasketFactory.Kind.INVERSE, true);
+        prices.set(address(inv), 1e18);
+        // Seed the inverse token with the creator: $1,000 in, 990 shares out.
+        usdg.mint(creator, 2_000e6);
+        vm.startPrank(creator);
+        usdg.approve(address(inv), type(uint256).max);
+        inv.commitSeed(1_000e6);
+        vm.stopPrank();
+        inv.executeSeed();
+        assertEq(inv.balanceOf(creator), 990e18);
+        // The agent hedges: 10% stays as cash, the rest is margin, short = NAV.
+        // Absolute times: under via-IR a test may read block.timestamp only once.
+        vm.prank(agent);
+        inv.bridgeToCore(891e6);
+        vm.warp(1_800_000_006);
+        core.advance(21);
+        vm.prank(agent);
+        inv.moveToPerp(891e6);
+        vm.warp(1_800_000_012);
+        core.advance(21);
+        vm.prank(agent);
+        core.agentTradeUsd(-990e6);
+        vm.prank(agent);
+        inv.checkpoint();
+
+        address[3] memory toks = [address(st[0]), address(st[2]), address(inv)];
+        uint16[3] memory w = [uint16(4000), 4000, 2000];
+        for (uint256 i = 0; i < 3; ++i) {
+            for (uint256 j = i + 1; j < 3; ++j) {
+                if (toks[j] < toks[i]) (toks[i], toks[j], w[i], w[j]) = (toks[j], toks[i], w[j], w[i]);
+            }
+        }
+        BasketFactory.NewBasket memory p;
+        p.name = "Long Short Real";
+        p.symbol = "LSR";
+        p.thesis = "A test thesis: these stocks belong together for reasons this test does not need to argue.";
+        p.tokens = new address[](3);
+        p.weightsBps = new uint16[](3);
+        p.seedAmounts = new uint256[](3);
+        for (uint256 i = 0; i < 3; ++i) {
+            p.tokens[i] = toks[i];
+            p.weightsBps[i] = w[i];
+            p.seedAmounts[i] = uint256(1000e18) * w[i] / 10_000 * 1e18 / prices.price(toks[i]) + 1;
+            if (toks[i] != address(inv)) MockStock(toks[i]).mint(creator, 10_000e18);
+            vm.prank(creator);
+            MockStock(toks[i]).approve(address(factory), type(uint256).max);
+        }
+        p.mode = BasketVault.Mode.RIDER;
+        vm.prank(creator);
+        BasketVault b = BasketVault(factory.createBasket(p));
+        uint256 invHeldBefore = inv.balanceOf(address(b));
+
+        // Zap in $500: the inverse leg mints at NAV.
+        uint256[] memory splitB = new uint256[](3);
+        address[] memory bt = b.tokens();
+        uint256[] memory held = b.holdings();
+        for (uint256 i = 0; i < 3; ++i) splitB[i] = held[i] * prices.price(bt[i]) / 1e18;
+        vm.prank(kemi);
+        uint256 shares = zap.zapIn(address(b), 500e6, splitB, all1(), 1, kemi);
+        assertGt(shares, 40e18, "zap-in succeeded");
+        assertGt(inv.balanceOf(address(b)), invHeldBefore, "inverse leg landed in basket");
+        assertEq(inv.balanceOf(address(zap)), 0, "router holds no inverse shares");
+
+        // Zap out: uncovered inverse remainder queues for kemi, none strands.
+        vm.startPrank(kemi);
+        b.approve(address(zap), shares);
+        uint256 out = zap.zapOut(address(b), shares, all1(), 1, kemi);
+        vm.stopPrank();
+        assertGt(out, 300e6);
+        // The creator's bigger exit exceeds the inverse leg's cash: the
+        // uncovered remainder queues for the creator instead of stranding.
+        uint256 creatorShares = b.balanceOf(creator);
+        vm.startPrank(creator);
+        b.approve(address(zap), creatorShares);
+        zap.zapOut(address(b), creatorShares, all1(), 1, creator);
+        vm.stopPrank();
+        assertGt(inv.queuedShares(), 0, "remainder queued for the seller");
+        assertEq(inv.balanceOf(address(zap)), 0, "no inverse shares stranded in router");
+        assertEq(usdg.balanceOf(address(zap)), 0, "router keeps nothing");
+    }
+
 }
