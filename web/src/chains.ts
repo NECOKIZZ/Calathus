@@ -108,6 +108,9 @@ export interface Deployment {
   reader?: `0x${string}`;
   zap?: `0x${string}`; //  the ZapRouter, where the chain has one (Robinhood: USDG)
   league?: `0x${string}`; // the FundingLeague
+  seeder?: `0x${string}`; // the BasketSeeder: shared basket seeds
+  /** Calathus inverse tokens on this chain, live or still seeding, by symbol (iNVDA => NVDA). */
+  inverse?: Record<string, { token: `0x${string}`; stock: string }>;
   dollar?: { symbol: string; token: `0x${string}`; decimals: number };
   markets: Record<string, { token: `0x${string}`; routes?: { dex: string; kind: string; pool: string; liquidityUsd: number }[] }>;
 }

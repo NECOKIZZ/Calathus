@@ -1586,3 +1586,102 @@ img {
     gap: 10px !important;
   }
 }
+
+/* ---------------------------------------------------------------- seeding */
+.seed-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+.seed-card {
+  background: var(--sheen-soft), var(--bg-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 18px;
+}
+.seed-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.seedbar-top,
+.seedbar-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.seedbar-meta {
+  font-size: 12px;
+  margin-top: 8px;
+}
+.seedbar-track {
+  height: 8px;
+  margin-top: 10px;
+  background: var(--field);
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.seedbar-fill {
+  height: 100%;
+  background: var(--metal-lime);
+  border-radius: 999px;
+  transition: width 0.6s ease;
+}
+.seedbar.refunding .seedbar-fill {
+  background: var(--faint);
+}
+.seed-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--f-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--text-2);
+}
+.seed-chip.seeded,
+.seed-chip.ready {
+  color: var(--metal-ink);
+  background: var(--metal-lime);
+  border-color: transparent;
+}
+.seedbar-mine {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--text);
+}
+.seed-act {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 14px;
+}
+.seed-act .field {
+  flex: 1;
+  height: 34px;
+  font-size: 14px;
+}
+.seeded-alert {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 24px;
+  padding: 14px 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--sheen), var(--bg-2);
+  color: var(--accent);
+}
+.seeded-alert b {
+  color: var(--text);
+  font-weight: 600;
+}
