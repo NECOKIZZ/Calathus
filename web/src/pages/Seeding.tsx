@@ -5,6 +5,7 @@ import { Steps } from "../components/Steps";
 import { SeedBar, SeededAlert } from "../components/SeedBar";
 import type { Step } from "../onchain";
 import { commitToSeed, completeSeed, markSeen, newlySeeded, readBasketSeeds, readInverseSeeds, refundSeed, type Seed } from "../seeding";
+import { creatorFeeLabel, weightsLabel } from "../seedingLogic";
 import { friendly, onRightChain, openWallet, useWallet } from "../wallet";
 
 /**
@@ -61,17 +62,29 @@ export function Seeding() {
 
       <section className="section" style={{ paddingTop: 32 }}>
         <div className="eyebrow">i tokens · $200 seed each</div>
-        <div className="seed-grid">
-          {seeds === null ? <p className="muted">Loading…</p> : inverse.map((s) => <SeedCard key={s.id} seed={s} me={me} onDone={load} />)}
-        </div>
+        {seeds !== null && inverse.length === 0 ? (
+          <p className="muted" style={{ marginTop: 12 }}>
+            No i token is seeding on {CURRENT.name} right now.
+          </p>
+        ) : (
+          <div className="seed-grid">
+            {seeds === null ? <p className="muted">Loading…</p> : inverse.map((s) => <SeedCard key={s.id} seed={s} me={me} onDone={load} />)}
+          </div>
+        )}
       </section>
 
       <section className="section" style={{ paddingTop: 32 }}>
         <div className="eyebrow">Baskets seeded together</div>
         {seeds !== null && baskets.length === 0 ? (
-          <p className="muted" style={{ marginTop: 12 }}>
-            No basket is seeding right now. <a href="#/create">Create one</a> and seed it alone or with others.
-          </p>
+          DEPLOYMENT && !DEPLOYMENT.seeder ? (
+            <p className="muted" style={{ marginTop: 12 }}>
+              Seeding a basket together is not open on {CURRENT.name} yet.
+            </p>
+          ) : (
+            <p className="muted" style={{ marginTop: 12 }}>
+              No basket is seeding right now. <a href="#/create">Create one</a> and seed it alone or with others.
+            </p>
+          )
         ) : (
           <div className="seed-grid">{baskets.map((s) => <SeedCard key={s.id} seed={s} me={me} onDone={load} />)}</div>
         )}
@@ -86,7 +99,11 @@ function SeedCard({ seed, me, onDone }: { seed: Seed; me?: `0x${string}`; onDone
   const [steps, setSteps] = useState<Step[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const live = !!DEPLOYMENT && !!DEPLOYMENT.dollar;
+  // An example seed is never live, whatever the deployment says. Its card keeps the
+  // Example label and offers no Seed button.
+  const live = !seed.example && !!DEPLOYMENT && !!DEPLOYMENT.dollar;
+  const fee = seed.kind === "basket" ? creatorFeeLabel(seed.creatorFeeBps) : undefined;
+  const weights = seed.kind === "basket" ? weightsLabel(seed.legs) : undefined;
   const left = Math.max(0, seed.targetUsd - seed.committedUsd);
   const value = parseFloat(amount) || 0;
 
@@ -123,10 +140,21 @@ function SeedCard({ seed, me, onDone }: { seed: Seed; me?: `0x${string}`; onDone
         )}
       </div>
       <SeedBar seed={seed} />
+      {(weights || fee) && (
+        <p className="dim" style={{ fontSize: 12, marginTop: 10, lineHeight: 1.5 }}>
+          {weights}
+          {weights && fee ? <br /> : null}
+          {fee}
+        </p>
+      )}
 
-      {!live ? (
+      {seed.example ? (
         <p className="dim" style={{ fontSize: 12, marginTop: 12 }}>
           Example on the {CURRENT.name} preview. Seeding opens when the contracts go live.
+        </p>
+      ) : !live ? (
+        <p className="dim" style={{ fontSize: 12, marginTop: 12 }}>
+          Seeding is not open on {CURRENT.name} yet.
         </p>
       ) : seed.status === "seeding" ? (
         <div className="seed-act">
@@ -153,7 +181,7 @@ function SeedCard({ seed, me, onDone }: { seed: Seed; me?: `0x${string}`; onDone
           <span className="muted" style={{ fontSize: 13, flex: 1 }}>
             The target is met. Anyone can finish it.
           </span>
-          <button className="btn btn-lime btn-sm" disabled={busy || needWallet || wrongChain} onClick={() => act(() => completeSeed(seed, setSteps))}>
+          <button className="btn btn-lime btn-sm" disabled={busy || needWallet || wrongChain} onClick={() => act(() => completeSeed(seed, setSteps, me))}>
             {seed.kind === "itoken" ? "Open for trading" : "Create basket"}
           </button>
         </div>

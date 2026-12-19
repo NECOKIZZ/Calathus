@@ -16,6 +16,7 @@ contract MockV3Pool {
     uint256 public px1e18; // token1 raw units per token0 raw unit, × 1e18
     uint16 public feeBps;
     bool public greedy;
+    uint16 public fillBps = 10_000; // partial fill: take only this share of the input
 
     constructor(address t0, address t1, uint256 px, uint16 fee) {
         token0 = t0;
@@ -32,12 +33,16 @@ contract MockV3Pool {
         greedy = g;
     }
 
+    function setFillBps(uint16 bps) external {
+        fillBps = bps;
+    }
+
     function swap(address recipient, bool zeroForOne, int256 amountSpecified, uint160, bytes calldata data)
         external
         returns (int256 amount0, int256 amount1)
     {
         require(amountSpecified > 0, "exact input only");
-        uint256 inAmt = uint256(amountSpecified);
+        uint256 inAmt = uint256(amountSpecified) * fillBps / 10_000; // partial fill leaves the rest with the caller
         uint256 net = inAmt * (10_000 - feeBps) / 10_000;
         uint256 out = zeroForOne ? net * px1e18 / 1e18 : net * 1e18 / px1e18;
         (IERC20 tin, IERC20 tout) = zeroForOne ? (IERC20(token0), IERC20(token1)) : (IERC20(token1), IERC20(token0));

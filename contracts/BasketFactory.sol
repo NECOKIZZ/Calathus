@@ -238,7 +238,8 @@ contract BasketFactory is Ownable, ReentrancyGuard {
 
     /// @notice Check a basket against every creation rule without creating it, and return the seed it
     /// needs (USD, 18 decimals). The shared-seeding contract calls this when a seed opens, so a basket
-    /// that could never be created never collects money. `p.seedAmounts` must have one entry per token
+    /// that fails a creation rule at open never collects money. It does not promise fill-time prices
+    /// or route liquidity; the seeder's 98% value check guards the fill. `p.seedAmounts` needs one entry per token
     /// (values are ignored).
     function previewCreate(NewBasket calldata p) external view returns (uint256 requiredUsd18) {
         (, requiredUsd18,) = _required(p, 0);

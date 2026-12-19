@@ -14,7 +14,10 @@
 // market is added by adding it to the config and running again.
 //
 // Before go-live, check each reader with verifyMarket() (this script does, except on a local fork,
-// where HyperCore's read precompiles don't exist), then approve the runner's agent wallets with
+// where HyperCore's read precompiles don't exist). verifyMarket asserts coin and size decimals
+// on chain and the reader constructor cross-checks asset id/dex arithmetic, but no precompile
+// names the spot pair: spotPairIndex in the config is trusted as written, check it by eye.
+// Then approve the runner's agent wallets with
 // setAgent from the guardian, then seed the token.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { getAddress } from "viem";

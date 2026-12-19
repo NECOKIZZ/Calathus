@@ -13,6 +13,9 @@ import {IHyperCoreAccountReader} from "../interfaces/IHyperCoreAccountReader.sol
 /// the caller passes the read index, so wiring an asset id into InverseToken.perpAsset fails
 /// loudly at the first read instead of silently pricing nothing. verifyMarket() additionally
 /// asserts on chain that the read index really is the expected coin; the deploy flow calls it.
+/// What verifyMarket cannot assert: no precompile names the spot pair, so spotPairIndex is
+/// config-only (a wrong pair prices the tracking spot check wrong, nothing else). The asset
+/// id and dex index are cross-checked arithmetically in the constructor instead.
 ///
 /// Reads follow Bounce's HyperliquidHandler (github.com/bounce-tech/bounce-smart-contracts,
 /// MIT): spotBalance for spot USDC, accountMarginSummary for perp equity. Keep the token in
@@ -59,6 +62,12 @@ contract HyperCoreAccountReader is IHyperCoreAccountReader {
         if (perpSzDecimals_ > 6 || spotSzDecimals_ > 8 || bytes(expectedCoin_).length == 0) {
             revert BadConfig();
         }
+        // Index arithmetic (measured, probe-results.md): readIndex = dex * 10000 + indexInMeta,
+        // assetId = 100000 + readIndex. A config that breaks it is wiring the trap in by hand.
+        if (perpReadIndex_ < perpDexIndex_ * 10_000 || perpReadIndex_ >= (perpDexIndex_ + 1) * 10_000) {
+            revert BadConfig();
+        }
+        if (perpAssetId_ != 100_000 + perpReadIndex_) revert BadConfig();
         perpReadIndex = perpReadIndex_;
         perpAssetId = perpAssetId_;
         perpDexIndex = perpDexIndex_;
