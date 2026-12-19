@@ -168,6 +168,18 @@ contract InverseTokenTest is Test {
         assertTrue(token.seeded());
     }
 
+    function test_execute_seed_after_deadline_reverts_refunds_only() public {
+        vm.prank(alice);
+        token.commitSeed(200 * USD);
+        vm.warp(block.timestamp + 7 days + 1);
+        vm.expectRevert(InverseToken.SeedClosed.selector);
+        token.executeSeed(); // full, but late: deadline means deadline
+        uint256 before = usdc.balanceOf(alice);
+        vm.prank(alice);
+        token.refundSeed();
+        assertEq(usdc.balanceOf(alice) - before, 200 * USD);
+    }
+
     function test_seed_committer_cap() public {
         for (uint256 i = 0; i < 256; ++i) {
             address who = address(uint160(0x1000 + i));

@@ -151,5 +151,11 @@ contract HyperCoreAccountReaderTest is Test {
         new HyperCoreAccountReader(10_002, 110_002, 1, 3, 702, 9, "xyz:NVDA"); // spot szDecimals > 8
         vm.expectRevert(HyperCoreAccountReader.BadConfig.selector);
         new HyperCoreAccountReader(10_002, 110_002, 1, 3, 702, 2, ""); // empty coin
+        vm.expectRevert(HyperCoreAccountReader.BadConfig.selector);
+        new HyperCoreAccountReader(110_002, 110_002, 1, 3, 702, 2, "xyz:NVDA"); // asset id as read index
+        vm.expectRevert(HyperCoreAccountReader.BadConfig.selector);
+        new HyperCoreAccountReader(10_002, 10_002, 1, 3, 702, 2, "xyz:NVDA"); // read index as asset id
+        vm.expectRevert(HyperCoreAccountReader.BadConfig.selector);
+        new HyperCoreAccountReader(10_002, 110_002, 2, 3, 702, 2, "xyz:NVDA"); // wrong dex for the index
     }
 }

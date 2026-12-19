@@ -451,8 +451,8 @@ contract InverseToken is ERC20, ReentrancyGuard {
         return _commitSeed(msg.sender, usd);
     }
 
-    /// Commit for someone else (for example a basket filling a new i token from its
-    /// own seed slice). Shares go to the receiver when the seed executes.
+    /// Commit for someone else. Shares go to the receiver when the seed executes.
+    /// Baskets hold only already-live i tokens, so this is for seeding on another's behalf.
     function commitSeedFor(address receiver, uint256 usd) external nonReentrant returns (uint256 total) {
         if (receiver == address(0)) revert ZeroAddress();
         return _commitSeed(receiver, usd);
@@ -483,7 +483,8 @@ contract InverseToken is ERC20, ReentrancyGuard {
     function executeSeed() external nonReentrant returns (uint256 sharesIssued) {
         if (seeded || woundDown) revert AlreadySeeded();
         uint256 total = seedCommitUsd;
-        // Allowed after the deadline too, as long as nobody has refunded below target.
+        // Deadline means deadline, same as BasketSeeder: after it, refunds only.
+        if (seedDeadline != 0 && block.timestamp > seedDeadline) revert SeedClosed();
         if (total < SEED_TARGET_USD) revert NotDue();
         if (totalSupply() != 0) revert ResidualNav();
         uint256 fee = (total * SEED_FEE_BPS + 9999) / 10000;

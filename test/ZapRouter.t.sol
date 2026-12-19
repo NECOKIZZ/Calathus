@@ -145,6 +145,21 @@ contract MockInverseForZap is MockStock {
 
 /// Zaps with USDG into a basket of three stocks, through v3-style pools.
 contract ZapRouterTest is ZapFixture {
+    /// A partial fill's unspent dollars go back to whoever paid, not to the receiver of the shares.
+    function test_zap_in_change_goes_to_the_payer() public {
+        for (uint256 i; i < 3; ++i) pools[i].setFillBps(9900);
+        address friend = makeAddr("friend");
+        uint256 paid0 = usdg.balanceOf(kemi);
+        uint256[] memory s = split(); // reads the basket: before the prank, which the next call uses
+        uint16[] memory f = all1();
+        vm.prank(kemi);
+        zap.zapIn(address(v), 1_000e6, s, f, 1, friend);
+        assertGt(v.balanceOf(friend), 0, "the friend gets the shares");
+        assertEq(usdg.balanceOf(friend), 0, "and none of the change");
+        assertApproxEqAbs(paid0 - usdg.balanceOf(kemi), 1_000e6 - 9.925e6, 0.01e6, "kemi gets 1% of the swapped dollars back");
+        assertEq(usdg.balanceOf(address(zap)), 0, "router keeps nothing");
+    }
+
     function test_zap_in_mints_what_was_bought_and_pays_fees() public {
         uint256 supply0 = v.totalSupply();
         uint256[] memory s = split();
