@@ -49,7 +49,7 @@ function makeState(overrides = {}) {
   };
 }
 
-function makeHarness({ config = makeConfig(), state = makeState(), nowMs = NOW_MS, files = {} } = {}) {
+function makeHarness({ config = makeConfig(), state = makeState(), nowMs = NOW_MS, files = {}, placeIocOrder } = {}) {
   const calls = [];
   const logs = [];
   const fileStore = { ...files };
@@ -73,12 +73,12 @@ function makeHarness({ config = makeConfig(), state = makeState(), nowMs = NOW_M
   };
   const hyperliquid = {
     validateMarket: async () => ({ coin: config.coin, assetId: 110002, szDecimals: 3, markPx: 150 }),
-    placeIocOrder: async (order) => {
+    placeIocOrder: placeIocOrder ?? (async (order) => {
       calls.push(["placeIocOrder", order]);
       return config.dryRun
         ? { status: "dry-run", filledSize: 0, avgPx: null, oid: null }
         : { status: "filled", filledSize: Number(order.size), avgPx: 150, oid: 7 };
-    },
+    }),
   };
   const runner = createRunner({
     config,
@@ -308,4 +308,60 @@ test("clients: validateMarket fails closed on asset id mismatch", async () => {
     }),
   });
   await assert.rejects(() => wrong.validateMarket(), /PERP_ASSET_ID/);
+});
+
+test("runner: alerts after three failed orders in a row and still writes the heartbeat", async () => {
+  const config = makeConfig({ DRY_RUN: "false", AGENT_PRIVATE_KEY: TEST_KEY });
+  const state = makeState({ signedNotionalUsd: -800, leverageBps: 8000 });
+  const placeIocOrder = async () => {
+    throw new Error("exchange order error: Order could not immediately match");
+  };
+  const { runner, logs, fileStore } = makeHarness({ config, state, placeIocOrder });
+  for (let i = 0; i < 2; i++) {
+    const r = await runner.runCycle();
+    assert.equal(r.status, "order-failed");
+  }
+  assert.ok(!logs.some((l) => l.event === "orders-failing"), "no alert for one or two");
+  await runner.runCycle();
+  assert.ok(logs.some((l) => l.event === "orders-failing" && l.level === "alert"));
+  assert.equal(runner.consecutiveOrderFailures, 3);
+  assert.ok(fileStore["heartbeat.json"].includes('"status": "order-failed"'));
+  assert.equal(runner.daily.notionalUsd, 0, "failed orders spend no cap");
+});
+
+test("runner: a filled order resets the failure count", async () => {
+  const config = makeConfig({ DRY_RUN: "false", AGENT_PRIVATE_KEY: TEST_KEY });
+  const state = makeState({ signedNotionalUsd: -800, leverageBps: 8000 });
+  let fail = true;
+  const placeIocOrder = async (order) => {
+    if (fail) throw new Error("no liquidity");
+    return { status: "filled", filledSize: Number(order.size), avgPx: 150, oid: 1 };
+  };
+  const { runner } = makeHarness({ config, state, placeIocOrder });
+  await runner.runCycle();
+  await runner.runCycle();
+  fail = false;
+  await runner.runCycle();
+  assert.equal(runner.consecutiveOrderFailures, 0);
+});
+
+test("runner: alerts on a NAV drop the stock move does not explain", async () => {
+  const state = makeState();
+  const { runner, logs } = makeHarness({ state });
+  await runner.runCycle();
+  // Stock flat, NAV per share down 2%: bad fills or a stolen key.
+  state.navPerShare = 0.98;
+  await runner.runCycle();
+  assert.ok(logs.some((l) => l.event === "unexplained-nav-drop" && l.level === "alert"));
+});
+
+test("runner: no NAV alert when the stock move explains the drop", async () => {
+  const state = makeState();
+  const { runner, logs } = makeHarness({ state });
+  await runner.runCycle();
+  // Stock +3%, token -3% at 1x: tracking as designed.
+  state.markPx = 150 * 1.03;
+  state.navPerShare = 0.97;
+  await runner.runCycle();
+  assert.ok(!logs.some((l) => l.event === "unexplained-nav-drop"));
 });

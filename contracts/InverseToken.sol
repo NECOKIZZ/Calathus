@@ -54,8 +54,8 @@ contract InverseToken is ERC20, ReentrancyGuard {
     uint256 internal constant CASH_TARGET_BPS = 1000; // 10% of NAV kept as USDC on HyperEVM
     uint256 internal constant BAND_LOW_BPS = 9000; // 0.90x
     uint256 internal constant BAND_HIGH_BPS = 11100; // 1.11x
-    uint256 internal constant CHECKPOINT_LOW_BPS = 9900; // a checkpoint is only taken at ~1x
-    uint256 internal constant CHECKPOINT_HIGH_BPS = 10100;
+    uint256 internal constant CHECKPOINT_GAP_BPS = 100; // a checkpoint is only taken at ~1x: short within 1% of NAV...
+    uint256 internal constant CHECKPOINT_MIN_GAP_USD = 12e6; // ...or within $12, Hyperliquid's $10 minimum order plus slack
     uint256 internal constant BREAKER_BPS = 15000; // 1.5x
     uint256 internal constant EXIT_FEE_BPS = 10; // 0.1% to treasury
     uint256 internal constant TRADE_COST_BPS = 5; // 0.05% kept in the token on mint and instant sale
@@ -776,7 +776,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
     }
 
     // ------------------------------------------------------------ tracking, reset
-    /// Agents call this after hedging, at ~1x. It restarts the tracking stretch, proves
+    /// Agents call this after hedging, at ~1x (short within max(1% of NAV, $12) of NAV). It restarts the tracking stretch, proves
     /// the agents are alive (the mint heartbeat) and, after 21:00 UTC, marks the daily
     /// reset done. A tracking gap past 0.5% since the last checkpoint trips the breaker
     /// instead of being wiped by the new checkpoint.
@@ -786,13 +786,24 @@ contract InverseToken is ERC20, ReentrancyGuard {
         _fresh(s);
         if (_frozen(s)) revert Frozen();
         if (s.signedNotionalUsd > 0) revert WrongSign();
-        uint256 lev = _leverageBps(s);
-        if (lev < CHECKPOINT_LOW_BPS || lev > CHECKPOINT_HIGH_BPS) revert NotDue();
+        if (!_nearOneX(s)) revert NotDue();
         if (_checkGap(s)) return; // tripped: keep the old checkpoint as evidence
         bool reset = _resetPending();
         if (reset) lastResetDay = block.timestamp / 1 days;
         _takeCheckpoint(s);
         emit Checkpoint(checkpointNavPerShare, s.markPx, s.spotPx, reset);
+    }
+
+    /// Short within max(1% of NAV, $12) of NAV. A pure 1% rule cannot be met by a small
+    /// token: at $100 of NAV, 1% is $1 and Hyperliquid's smallest order is $10, so the
+    /// agents could never land inside it, the daily reset would never be marked and mints
+    /// would pause after 26 hours. Above $1,200 of NAV the 1% rule is the binding one.
+    function _nearOneX(IHyperCoreAccountReader.AccountState memory s) internal view returns (bool) {
+        uint256 nav = _totalAssets(s);
+        if (nav == 0) return false;
+        uint256 absN = s.signedNotionalUsd < 0 ? uint256(-s.signedNotionalUsd) : uint256(s.signedNotionalUsd);
+        uint256 diff = absN > nav ? absN - nav : nav - absN;
+        return diff <= Math.max(nav * CHECKPOINT_GAP_BPS / 10000, CHECKPOINT_MIN_GAP_USD);
     }
 
     function _takeCheckpoint(IHyperCoreAccountReader.AccountState memory s) internal {

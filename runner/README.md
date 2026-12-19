@@ -18,21 +18,28 @@ itself:
    fresh reads after the freeze.
 3. **Daily reset + heartbeat.** At/after 21:00 UTC, trade back to 1.00x and
    call `checkpoint()` (also after any big hedge). The contract only
-   checkpoints at 0.99x-1.01x, and pauses mints if no checkpoint lands for
-   26 hours. The runner warns at 20h and alerts at 26h.
+   checkpoints with the short within max(1% of NAV, $12) of NAV (the $12
+   floor lets a $100 token checkpoint despite Hyperliquid's $10 minimum
+   order), and pauses mints if no checkpoint lands for 26 hours. The runner warns at 20h and alerts at 26h.
 4. **Watch.** `rebalanceDue`, `trackingGapBps`, `leverageBps`, the breaker.
    Optionally trips the breaker above 1.5x (`TRIP_BREAKER_ON_LEVERAGE=true`;
    anyone can trip it, it only pauses mints).
 
 ## Safety model
 
-- **The agent key cannot steal.** Hyperliquid API wallets can place and
-  cancel orders but never withdraw or transfer out. This codebase contains
-  no withdrawal/transfer/approve code paths at all; the only money moves
-  are the token's own operator functions (`bridgeToCore`, `bridgeToEvm`,
-  `moveToPerp`, `moveToSpot`), whose destination is always the token
-  itself. The worst a leaked agent key can do is trade badly, bounded by
-  the caps below, until the guardian revokes it.
+- **The agent key cannot withdraw, but it is not harmless.** Hyperliquid
+  API wallets can place and cancel orders but never withdraw or transfer
+  out. This codebase contains no withdrawal/transfer/approve code paths at
+  all; the only money moves are the token's own operator functions
+  (`bridgeToCore`, `bridgeToEvm`, `moveToPerp`, `moveToSpot`), whose
+  destination is always the token itself. But the caps below live in this
+  program, not on chain: someone who steals the key can sign orders
+  directly, for example selling into their own resting orders at a bad
+  price on a thin stock book, and drain value that way. Nothing bounds that
+  except speed: the guardian revokes the key with `setAgent(slot,
+  address(0))`. So keep the key in a file readable only by the runner's
+  user (`chmod 600`, `AGENT_KEY_FILE`), give the agent only a little HYPE
+  for gas, and act on the `unexplained-nav-drop` alert below at once.
 - **Dry-run by default.** `DRY_RUN` must be exactly `false` to send
   anything. In dry-run the runner reads chain and Hyperliquid state, logs
   intended orders/moves/checkpoints as `dry-run-*` JSON lines, and sends
@@ -50,6 +57,12 @@ itself:
   token's immutable `perpAsset`/`perpDexIndex` against config, and (live)
   that the agent address `isOperator` on the token. Any mismatch stops
   the runner before it can trade the wrong thing.
+- **Alerts.** `unexplained-nav-drop` when NAV per share falls more than
+  `NAV_DROP_ALERT_BPS` (default 0.5%) between two cycles beyond what the
+  mark explains; `orders-failing` after `ORDER_FAIL_ALERT_COUNT` (default
+  3) failed orders in a row, since a thin book can leave the token
+  unhedged; plus the heartbeat, tracking, breaker and daily-cap alerts.
+  Set `ALERT_WEBHOOK_URL` so these reach a person, not only the log.
 - **Keys never logged.** Startup logs a redacted config; the key is read
   from env or `AGENT_KEY_FILE` and only its address is printed.
 
@@ -122,6 +135,8 @@ From the repo root, tests are `node --test "runner/test/*.test.mjs"`.
 | `BIG_HEDGE_USD` | `250` | checkpoint after hedges at least this big |
 | `PROCESS_REDEMPTIONS_N` | `64` | queue entries per crank |
 | `TRIP_BREAKER_ON_LEVERAGE` | `false` | trip breaker above 1.5x |
+| `NAV_DROP_ALERT_BPS` | `50` | alert when NAV per share falls this far beyond what the mark explains |
+| `ORDER_FAIL_ALERT_COUNT` | `3` | alert after this many failed orders in a row |
 | `KILL_SWITCH_FILE` | `kill-switch` | presence halts the runner |
 | `HEARTBEAT_FILE` | `heartbeat.json` | written every cycle |
 | `STATE_FILE` | `runner-state.json` | daily notional accounting |

@@ -596,6 +596,24 @@ contract InverseTokenTest is Test {
         token.checkpoint();
     }
 
+    /// A $100 token cannot get within 1% with Hyperliquid's $10 minimum order, so the
+    /// checkpoint also accepts a gap of up to $12; past that it still refuses.
+    function test_small_token_checkpoints_within_twelve_dollars() public {
+        seed(100 * USD);
+        core.setPrices(105e18, 105e18); // short now ~$104 against NAV ~$94: $10 off
+        vm.warp(block.timestamp + 60);
+        core.advance(1);
+        assertGt(token.leverageBps(), 10100, "outside the 1% window");
+        vm.prank(agent);
+        token.checkpoint();
+        assertEq(token.lastCheckpointAt(), block.timestamp, "accepted under the $12 rule");
+        core.setPrices(112e18, 112e18); // ~$23 off: too far
+        core.advance(1);
+        vm.prank(agent);
+        vm.expectRevert(InverseToken.NotDue.selector);
+        token.checkpoint();
+    }
+
     function test_daily_reset_marked_after_21_utc() public {
         seed(1000 * USD);
         assertFalse(token.rebalanceDue());

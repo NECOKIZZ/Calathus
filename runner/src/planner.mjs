@@ -12,8 +12,9 @@
 export const DEFAULTS = Object.freeze({
   bandLowBps: 9000, // 0.90x
   bandHighBps: 11100, // 1.11x
-  checkpointLowBps: 9900, // contract only checkpoints at 0.99x-1.01x
+  checkpointLowBps: 9900, // contract checkpoints with the short within 1% of NAV...
   checkpointHighBps: 10100,
+  checkpointMinGapUsd: 12, // ...or within $12 ($10 minimum order plus slack), whichever is wider
   breakerBps: 15000, // 1.5x
   minTradeUsd: 10, // Hyperliquid minimum order notional
   slippageBps: 15, // IOC limit price offset from mark
@@ -283,20 +284,33 @@ export function resetDue(now, lastResetDay) {
   return secsOfDay >= 21 * 3600 && Number(lastResetDay) !== day;
 }
 
-/** True when leverage is inside the contract's checkpoint window. */
-export function checkpointInRange(leverageBps) {
-  return leverageBps >= DEFAULTS.checkpointLowBps && leverageBps <= DEFAULTS.checkpointHighBps;
+/**
+ * True when the contract would accept a checkpoint: the short within
+ * max(1% of NAV, $12) of NAV, the same rule as InverseToken._nearOneX. Without
+ * NAV only the 1% window can be checked. The $12 floor exists because a small
+ * token (a $100 seed) can never get within 1% with Hyperliquid's $10 minimum.
+ * @param {number} leverageBps
+ * @param {number} [navUsd]
+ */
+export function checkpointInRange(leverageBps, navUsd) {
+  if (leverageBps >= DEFAULTS.checkpointLowBps && leverageBps <= DEFAULTS.checkpointHighBps) {
+    return true;
+  }
+  if (!(navUsd > 0)) return false;
+  const gapUsd = (Math.abs(leverageBps - 10000) / 10000) * navUsd;
+  return gapUsd <= Math.max(navUsd / 100, DEFAULTS.checkpointMinGapUsd);
 }
 
 /**
  * Heartbeat status from the last on-chain checkpoint. Warn past 20h;
  * critical past 26h, when the contract pauses mints. A checkpoint is only
- * possible at 0.99x-1.01x, so `canCheckpoint` folds leverage in when given.
+ * possible near 1x (see checkpointInRange), so `canCheckpoint` folds leverage
+ * and NAV in when given.
  * @param {number} lastCheckpointAt epoch seconds (0 = never)
  * @param {Date|number} now
  * @param {number} [leverageBps]
  */
-export function heartbeatDue(lastCheckpointAt, now, leverageBps) {
+export function heartbeatDue(lastCheckpointAt, now, leverageBps, navUsd) {
   const nowSec = toEpochSeconds(now);
   const last = Number(lastCheckpointAt) || 0;
   const ageSeconds = last > 0 ? Math.max(0, nowSec - last) : Infinity;
@@ -312,8 +326,8 @@ export function heartbeatDue(lastCheckpointAt, now, leverageBps) {
     ageSeconds: Number.isFinite(ageSeconds) ? ageSeconds : null,
     ageHours: Number.isFinite(ageHours) ? ageHours : null,
     mintsPausedRisk: level === "critical",
-    canCheckpoint: leverageBps === undefined ? null : checkpointInRange(leverageBps),
+    canCheckpoint: leverageBps === undefined ? null : checkpointInRange(leverageBps, navUsd),
     shouldCheckpoint:
-      level !== "ok" && (leverageBps === undefined || checkpointInRange(leverageBps)),
+      level !== "ok" && (leverageBps === undefined || checkpointInRange(leverageBps, navUsd)),
   };
 }

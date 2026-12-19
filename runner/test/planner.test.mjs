@@ -248,3 +248,16 @@ test("heartbeatDue: ok / warn / critical and checkpoint range", () => {
   assert.equal(heartbeatDue(now - 27 * 3600, now, 12000).canCheckpoint, false);
   assert.equal(heartbeatDue(0, now, 10000).level, "critical"); // never checkpointed
 });
+
+test("planner: checkpoint window allows a $12 gap for small tokens", async () => {
+  const { checkpointInRange } = await import("../src/planner.mjs");
+  // $100 NAV at 1.05x is $5 off: inside the $12 floor, outside 1%.
+  assert.equal(checkpointInRange(10500, 100), true);
+  // $100 NAV at 1.2x is $20 off: refused.
+  assert.equal(checkpointInRange(12000, 100), false);
+  // $10,000 NAV at 1.005x: inside 1%. At 1.02x: $200 off, refused.
+  assert.equal(checkpointInRange(10050, 10000), true);
+  assert.equal(checkpointInRange(10200, 10000), false);
+  // Without NAV only the 1% window applies.
+  assert.equal(checkpointInRange(10500), false);
+});

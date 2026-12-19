@@ -50,6 +50,10 @@ export function createRunner(deps) {
 
   let stopped = false;
   let daily = loadDaily();
+  // Orders that failed in a row; an alert goes out every orderFailAlertCount.
+  let consecutiveOrderFailures = 0;
+  // Last non-frozen reading, for the unexplained NAV drop check.
+  let lastSeen = null;
 
   function log(level, event, fields = {}) {
     logger({
@@ -185,9 +189,9 @@ export function createRunner(deps) {
   async function maybeCheckpoint(state, { tradedNotionalUsd = 0, estimatedLeverageBps }) {
     const now = nowFn();
     const reset = resetDue(now, state.lastResetDay);
-    const heartbeat = heartbeatDue(state.lastCheckpointAt, now, estimatedLeverageBps);
+    const heartbeat = heartbeatDue(state.lastCheckpointAt, now, estimatedLeverageBps, state.navUsd);
     const bigHedge = tradedNotionalUsd >= config.bigHedgeUsd;
-    const inRange = checkpointInRange(estimatedLeverageBps);
+    const inRange = checkpointInRange(estimatedLeverageBps, state.navUsd);
     if (!inRange) return { checkpointed: false, reason: "leverage-out-of-checkpoint-range" };
     if (!reset && !bigHedge && heartbeat.level === "ok") {
       return { checkpointed: false, reason: "not-due" };
@@ -235,8 +239,30 @@ export function createRunner(deps) {
       return { status: "frozen", actions, state: summarize(state) };
     }
 
+    // Unexplained NAV drop. The agent key cannot withdraw, but it can trade at bad
+    // prices (into someone's resting orders on a thin book) if it is stolen, and
+    // the runner's own caps do not bind a thief. That shows up as NAV per share
+    // falling more than the mark explains: token return + mark return x leverage
+    // should be about zero for a -1x token. Alert so the guardian can revoke.
+    if (lastSeen && state.navPerShare !== null && lastSeen.navPerShare > 0 && lastSeen.markPx > 0) {
+      const tokenRet = state.navPerShare / lastSeen.navPerShare - 1;
+      const markRet = state.markPx / lastSeen.markPx - 1;
+      const unexplainedBps = (tokenRet + markRet * (lastSeen.leverageBps / 10000)) * 10000;
+      if (unexplainedBps < -config.navDropAlertBps) {
+        await alert("unexplained-nav-drop", {
+          unexplainedBps: Math.round(unexplainedBps),
+          navPerShare: state.navPerShare,
+          previousNavPerShare: lastSeen.navPerShare,
+          note: "NAV fell more than the stock moved; check fills, and revoke the agent if unexpected",
+        });
+      }
+    }
+    if (state.navPerShare !== null) {
+      lastSeen = { navPerShare: state.navPerShare, markPx: state.markPx, leverageBps: state.leverageBps };
+    }
+
     // Breaker / tracking watch.
-    const heartbeat = heartbeatDue(state.lastCheckpointAt, nowFn(), state.leverageBps);
+    const heartbeat = heartbeatDue(state.lastCheckpointAt, nowFn(), state.leverageBps, state.navUsd);
     if (heartbeat.level === "critical") {
       await alert("heartbeat-critical", {
         ageHours: heartbeat.ageHours,
@@ -333,12 +359,41 @@ export function createRunner(deps) {
       if (remaining < DEFAULTS.minTradeUsd) {
         await alert("daily-cap-reached", { dailyCapUsd: config.maxDailyNotionalUsd });
       } else {
-        const order = await hyperliquid.placeIocOrder({
-          assetId: config.perpAssetId,
-          isBuy: hedge.side === "buy",
-          price: hedge.price,
-          size: hedge.size,
-        });
+        let order;
+        try {
+          order = await hyperliquid.placeIocOrder({
+            assetId: config.perpAssetId,
+            isBuy: hedge.side === "buy",
+            price: hedge.price,
+            size: hedge.size,
+          });
+        } catch (err) {
+          // An IOC that finds no liquidity comes back as an error. One is routine on a
+          // thin stock book; several in a row mean the token is drifting unhedged, so
+          // alert instead of only logging, and still finish the cycle (heartbeat file).
+          consecutiveOrderFailures += 1;
+          log("warn", "order-failed", {
+            consecutiveOrderFailures,
+            error: String(err?.message ?? err),
+          });
+          if (consecutiveOrderFailures % config.orderFailAlertCount === 0) {
+            await alert("orders-failing", {
+              consecutiveOrderFailures,
+              leverageBps: state.leverageBps,
+              lastError: String(err?.message ?? err).slice(0, 200),
+            });
+          }
+          actions.push({ action: "order", side: hedge.side, size: hedge.size, result: "failed" });
+          writeHeartbeat("order-failed", state);
+          return {
+            status: "order-failed",
+            actions,
+            hedge: { action: hedge.action, reason: hedge.reason },
+            state: summarize(state),
+          };
+        }
+        if (order.status === "filled" && order.filledSize > 0) consecutiveOrderFailures = 0;
+        else if (order.status !== "dry-run") consecutiveOrderFailures += 1;
         const filledNotional =
           order.status === "filled" && order.avgPx
             ? order.filledSize * order.avgPx
@@ -438,6 +493,9 @@ export function createRunner(deps) {
     },
     get daily() {
       return { ...daily };
+    },
+    get consecutiveOrderFailures() {
+      return consecutiveOrderFailures;
     },
   };
 }

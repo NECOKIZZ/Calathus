@@ -212,6 +212,11 @@ export function loadConfig(env = process.env, deps = {}) {
       max: 256,
     }),
     tripBreakerOnLeverage: parseBoolStrict(env, "TRIP_BREAKER_ON_LEVERAGE", false),
+    // Alert when NAV per share falls this far between two cycles beyond what the
+    // mark explains: the sign of bad fills, a stolen agent key or a reader fault.
+    navDropAlertBps: parseNumber(env, "NAV_DROP_ALERT_BPS", { def: 50, min: 1, max: 5000 }),
+    // Alert after this many order failures in a row (thin books, rejected IOCs).
+    orderFailAlertCount: parseNumber(env, "ORDER_FAIL_ALERT_COUNT", { def: 3, integer: true, min: 1 }),
     killSwitchFile: (env.KILL_SWITCH_FILE ?? "kill-switch").trim(),
     heartbeatFile: (env.HEARTBEAT_FILE ?? "heartbeat.json").trim(),
     stateFile: (env.STATE_FILE ?? "runner-state.json").trim(),
