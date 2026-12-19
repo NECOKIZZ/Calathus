@@ -16,15 +16,8 @@ interface IRouterForSeeder {
         uint16[] calldata firstBps,
         uint256 minShares,
         address creator,
-        uint256[] calldata preBought,
         uint256 fixedRequiredUsd18
     ) external returns (address basket);
-}
-
-interface IInverseSeedable {
-    function seeded() external view returns (bool);
-    function commitSeedFor(address receiver, uint256 usd) external returns (uint256);
-    function executeSeed() external returns (uint256);
 }
 
 /// @title BasketSeeder: several people seed a new basket together (SPEC section 5).
@@ -38,13 +31,14 @@ interface IInverseSeedable {
 ///   inside a block. Others may take their money back before the seed fills; the creator may take
 ///   back only what is above the locked 10%.
 /// - FILL. Once commitments reach the target, anyone can fill it, as LiquidV lets anyone process its
-///   queue. Each not-yet-live inverse token in the basket is seeded first from its slice of the
-///   money (the slice is at least $200 by the seed-target rule), which pays that i token's own 1%
-///   seed fee. The rest pays the basket's 1% seed fee, half to the creator and half to the treasury,
-///   and the router buys the other legs and creates the basket. Every committer gets shares in
+///   queue. The 1% seed fee comes off first, half to the creator and half to the treasury; the router
+///   buys every leg (inverse legs at NAV) and creates the basket. Every committer gets shares in
 ///   proportion to what they put in: one price for all. A fill reverts if the seed comes out worth
 ///   less than 98% of the dollars spent at the factory's prices, so a filler cannot let the seed be
 ///   bought at a bad price.
+/// - ONLY LIVE I TOKENS. A basket may hold only inverse tokens that are already live (owner's
+///   decision, 19 Dec 2026): its money must never sit waiting on another seed. An i token seeds on its
+///   own, directly, at $200; the factory refuses an unseeded one at open and at fill.
 /// - REFUND. If the seed has not filled 7 days after it opened, everyone takes back exactly what they
 ///   put in, the creator included.
 /// Bootstrapping, compared: LiquidV puts in every seed itself and refunds a trader token that never
@@ -206,44 +200,20 @@ contract BasketSeeder is ReentrancyGuard {
         if (r.status != Status.Open) revert NotOpen();
         if (r.totalUsd < r.targetUsd) revert NotFull(r.totalUsd, r.targetUsd);
         BasketFactory.NewBasket memory p = _params[id];
-        uint256 n = p.tokens.length;
         uint256 total = r.totalUsd;
 
-        // 1. Seed each new inverse token from its slice; those shares go into the basket as that leg.
-        uint256[] memory pre = new uint256[](n);
-        uint256 sliceSum;
-        for (uint256 i; i < n; ++i) {
-            address t = p.tokens[i];
-            if (!factory.isInverse(t) || factory.inverseLive(t)) continue;
-            uint256 slice = total * p.weightsBps[i] / 10_000;
-            sliceSum += slice;
-            uint256 before = IERC20(t).balanceOf(address(this));
-            usd.forceApprove(t, slice);
-            IInverseSeedable(t).commitSeedFor(address(this), slice);
-            usd.forceApprove(t, 0);
-            if (!IInverseSeedable(t).seeded()) IInverseSeedable(t).executeSeed();
-            pre[i] = IERC20(t).balanceOf(address(this)) - before;
-            IERC20(t).forceApprove(address(router), pre[i]);
-        }
-
-        // 2. The basket's 1% seed fee on the rest (an inverse slice paid its i token's own 1%).
-        uint256 rest = total - sliceSum;
-        uint256 fee = rest * SEED_FEE_BPS / 10_000;
-        uint256 toRouter = rest - fee;
-
-        // 3. Buy the other legs and create the basket; it must be worth >= 98% of what was spent.
-        uint256 spentUsd = toRouter + sliceSum - sliceSum / 100;
-        uint256 minShares = Math.mulDiv(spentUsd * MIN_VALUE_BPS / 10_000, 1e18 * 1e18 / usdUnit, INITIAL_SHARE_USD18);
+        // 1. The 1% seed fee, then 2. buy every leg and create the basket; it must be worth >= 98% of
+        // what was spent at the factory's prices.
+        uint256 fee = total * SEED_FEE_BPS / 10_000;
+        uint256 toRouter = total - fee;
+        uint256 minShares = Math.mulDiv(toRouter * MIN_VALUE_BPS / 10_000, 1e18 * 1e18 / usdUnit, INITIAL_SHARE_USD18);
         usd.forceApprove(address(router), toRouter);
-        basket = router.seedCreate(p, toRouter, firstBps, minShares, r.creator, pre, r.requiredUsd18);
+        basket = router.seedCreate(p, toRouter, firstBps, minShares, r.creator, r.requiredUsd18);
         usd.forceApprove(address(router), 0);
-        for (uint256 i; i < n; ++i) {
-            if (pre[i] != 0) IERC20(p.tokens[i]).forceApprove(address(router), 0);
-        }
         r.status = Status.Filled;
         r.basket = basket;
 
-        // 4. Fees, then shares to everyone in proportion to what they put in.
+        // 3. Fees, then shares to everyone in proportion to what they put in.
         uint256 creatorFee = fee / 2;
         if (creatorFee != 0) usd.safeTransfer(r.creator, creatorFee);
         if (fee - creatorFee != 0) usd.safeTransfer(router.feeTo(), fee - creatorFee);

@@ -216,10 +216,10 @@ contract BasketSeederTest is ZapFixture {
         seeder.fill(id, ones(3));
     }
 
-    // ------------------------------------------------- new inverse token leg
-    /// A basket with a not-yet-live i token at 20%: the target is $200 / 20% = $1,000, and the fill
-    /// seeds the i token from the basket's $200 slice before buying the rest.
-    function test_fill_seeds_a_new_inverse_token_from_the_basket_slice() public {
+    // ------------------------------------------------------- i token legs
+    /// Baskets hold only i tokens that are already live (owner's decision, 19 Dec 2026). An unseeded one
+    /// is refused at open; once it has seeded on its own, the basket seeds and buys it at NAV.
+    function test_only_live_i_tokens_go_into_a_basket() public {
         MockHyperCore core = new MockHyperCore(address(usdg), 1);
         InverseToken inv = new InverseToken(
             "Inverse NVIDIA", "iNVDA", address(usdg), treasury, address(core), address(core), address(core), 7, 1, address(this)
@@ -227,7 +227,6 @@ contract BasketSeederTest is ZapFixture {
         core.setAccount(address(inv));
         factory.setToken(address(inv), BasketFactory.Kind.INVERSE, true);
         prices.set(address(inv), 1e18);
-        assertFalse(factory.inverseLive(address(inv)));
 
         address[] memory ts = new address[](4);
         uint16[] memory ws = new uint16[](4);
@@ -237,18 +236,25 @@ contract BasketSeederTest is ZapFixture {
         BasketFactory.NewBasket memory p = basket(ts, ws);
 
         vm.prank(creator);
-        uint256 id = seeder.open(p, 100e6);
-        assertEq(round(id).targetUsd, 1000e6);
-        vm.prank(bob);
-        seeder.commit(id, 900e6);
-        uint256 treasuryBefore = usdg.balanceOf(treasury);
-        address b = seeder.fill(id, ones(4));
+        vm.expectRevert(abi.encodeWithSelector(BasketFactory.InverseNotLive.selector, address(inv)));
+        seeder.open(p, 100e6);
 
-        assertTrue(inv.seeded(), "the i token went live from the slice");
-        assertEq(inv.balanceOf(b), 198e18, "$200 slice, 1% i token seed fee, shares at $1");
-        // Fees: the i token's 1% on $200 ($2) and the basket's 1% on the other $800 ($8, half each).
-        assertEq(usdg.balanceOf(treasury) - treasuryBefore, 2e6 + 4e6);
-        BasketVault vault = BasketVault(b);
-        assertApproxEqRel(vault.balanceOf(bob), 9 * vault.balanceOf(creator), 1e15);
+        // The i token seeds directly, at $200.
+        vm.startPrank(bob);
+        usdg.approve(address(inv), type(uint256).max);
+        inv.commitSeed(200e6);
+        vm.stopPrank();
+        inv.executeSeed();
+        assertTrue(factory.inverseLive(address(inv)));
+
+        // Now the basket can seed: target max(1 HYPE $40, $12 / 20% = $60) = $60.
+        vm.prank(creator);
+        uint256 id = seeder.open(p, 10e6);
+        assertEq(round(id).targetUsd, 60e6);
+        vm.prank(ada);
+        seeder.commit(id, 50e6);
+        address b = seeder.fill(id, ones(4));
+        assertApproxEqAbs(inv.balanceOf(b), 11.88e18, 0.01e18, "20% of $59.40 minted at NAV, 0.05% kept");
+        assertGt(BasketVault(b).balanceOf(ada), 4 * BasketVault(b).balanceOf(creator));
     }
 }

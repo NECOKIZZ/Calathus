@@ -44,7 +44,7 @@ export function Seeding() {
         <span className="serif">Seeding</span>
       </h1>
       <p className="lead">
-        New i tokens and baskets fill their seed before they trade. Everyone who seeds gets in at the same price. If a seed isn't full after 7 days, everyone is refunded in full.
+        New i tokens and baskets fill their seed before they trade. Everyone who seeds gets in at the same price. If a seed isn't full after 7 days, everyone is refunded in full. A basket can only hold an i token once that i token's seed is full.
       </p>
 
       {alerts.map((s) => (

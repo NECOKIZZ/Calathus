@@ -333,43 +333,26 @@ contract ZapRouter is Ownable, ReentrancyGuard {
     }
 
     /// @notice Shared seeding (SPEC section 5): the seeding contract hands over the committed dollars
-    /// (after it took the seed fee) plus any legs it already holds (`preBought`: shares of a new inverse
-    /// token it just seeded from the basket's slice). The router buys the other legs at the declared
-    /// weights and creates the basket for `creator`, with the shares going to the seeding contract to
-    /// split. No fee here: the seeding contract took the 1% seed fee. Only the seeding contract may call.
+    /// (after it took the seed fee). The router buys every leg at the declared weights, inverse legs at
+    /// NAV (they must already be live), and creates the basket for `creator`, with the shares going to
+    /// the seeding contract to split. No fee here: the seeding contract took the 1% seed fee. Only the
+    /// seeding contract may call.
     function seedCreate(
         BasketFactory.NewBasket calldata p,
         uint256 usdIn,
         uint16[] calldata firstBps,
         uint256 minShares,
         address creator,
-        uint256[] calldata preBought,
         uint256 fixedRequiredUsd18
     ) external nonReentrant returns (address basket) {
         if (msg.sender != seeder || seeder == address(0)) revert NotSeeder();
         uint256 n = p.tokens.length;
-        if (p.weightsBps.length != n || firstBps.length != n || preBought.length != n) revert BadSplit();
-        if (usdIn != 0) usd.safeTransferFrom(msg.sender, address(this), usdIn);
-        uint256[] memory amounts = new uint256[](n);
+        if (p.weightsBps.length != n || firstBps.length != n) revert BadSplit();
+        if (usdIn == 0) revert ZeroAmount();
+        usd.safeTransferFrom(msg.sender, address(this), usdIn);
         uint256[] memory split = new uint256[](n);
-        uint256 splitSum;
-        for (uint256 i; i < n; ++i) {
-            if (preBought[i] != 0) {
-                IERC20 t = IERC20(p.tokens[i]);
-                uint256 before = t.balanceOf(address(this));
-                t.safeTransferFrom(msg.sender, address(this), preBought[i]);
-                amounts[i] = t.balanceOf(address(this)) - before;
-            } else {
-                split[i] = p.weightsBps[i];
-                splitSum += split[i];
-            }
-        }
-        if (splitSum != 0 && usdIn != 0) {
-            uint256[] memory bought = _buyAll(p.tokens, split, firstBps, usdIn);
-            for (uint256 i; i < n; ++i) amounts[i] += bought[i];
-        } else if (usdIn != 0) {
-            usd.safeTransfer(msg.sender, usdIn); // every leg was pre-bought: rounding dust goes back
-        }
+        for (uint256 i; i < n; ++i) split[i] = p.weightsBps[i];
+        uint256[] memory amounts = _buyAll(p.tokens, split, firstBps, usdIn);
         BasketFactory.NewBasket memory q = p;
         q.seedAmounts = amounts;
         for (uint256 i; i < n; ++i) IERC20(p.tokens[i]).forceApprove(factory, amounts[i]);
