@@ -158,7 +158,7 @@ export function LeagueLive() {
             mine.map((p) => {
               const b = BASKETS.find((y) => y.address?.toLowerCase() === p.basket.toLowerCase());
               return (
-                <div key={String(p.id)} className="pf-row" style={{ gridTemplateColumns: "1fr 120px 110px 170px", cursor: "default" }}>
+                <div key={String(p.id)} className="pf-row pf-stake" style={{ cursor: "default" }}>
                   <div>
                     <b style={{ fontWeight: 500 }}>{b?.name ?? p.basket.slice(0, 8)}</b>
                     <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>

@@ -258,7 +258,7 @@ function LiveFacts({ b }: { b: (typeof BASKETS)[number] }) {
         {b.parts.map((p) => {
           const s = STOCKS[p.t];
           return (
-            <div key={p.t} style={{ display: "grid", gridTemplateColumns: "1fr 90px 140px", gap: 16, padding: "16px 0", borderBottom: "1px solid var(--line)", fontSize: 15 }}>
+            <div key={p.t} className="hold-row" style={{ display: "grid", gap: 16, padding: "16px 0", borderBottom: "1px solid var(--line)", fontSize: 15 }}>
               <span>
                 <b style={{ fontWeight: 600 }}>{p.t}</b> <span className="dim mono" style={{ fontSize: 12 }}>{s?.symbol}</span>
               </span>

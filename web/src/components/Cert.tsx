@@ -51,7 +51,7 @@ const DIM: Record<Size, { w: number; h: number; r: number; pad: number; name: nu
 function Badge({ px, r }: { px: number; r: number }) {
   return (
     <span style={{ position: "absolute", right: r, top: r, width: px, height: px, borderRadius: px * 0.32, background: "rgba(11,12,14,0.82)", color: "#C5DAC5", display: "grid", placeItems: "center", zIndex: 2 }}>
-      <Mark size={px * 0.62} />
+      <Mark size={px * 0.62} accent="#d2e39a" />
     </span>
   );
 }
@@ -176,7 +176,7 @@ export function StockCert({ t, size = "md", weight, style, onClick }: { t: strin
       <div className="scard-in" style={{ padding: d.pad }}>
         <div className="scard-top">
           <span className="scard-kind" style={{ fontSize: size === "lg" ? 9.5 : 8 }}>
-            <Mark size={size === "lg" ? 18 : size === "md" ? 14 : 12} />
+            <Mark size={size === "lg" ? 18 : size === "md" ? 14 : 12} accent="#d2e39a" />
             {weight !== undefined && size !== "sm" && <span className="scard-w">{weight}%</span>}
           </span>
           <span className="scard-badge" style={{ width: d.badge, height: d.badge }}>

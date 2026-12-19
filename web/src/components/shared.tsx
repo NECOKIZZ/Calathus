@@ -48,13 +48,15 @@ export function Reveal({ children, delay = 0, style, className = "" }: { childre
 }
 
 // ------------------------------------------------------------------ brand
-export function Mark({ size = 28 }: { size?: number }) {
+/** The Calathus mark: one bowl, a half disc cut into three bands. The rim is the accent
+ *  (lime on night, forest on paper; pass accent on cards, which stay dark in both themes);
+ *  the body takes the text colour. Approved 19 Dec 2026. */
+export function Mark({ size = 28, accent = "var(--accent)" }: { size?: number; accent?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth={1.7} aria-hidden>
-      <circle cx="16" cy="16" r="14.6" />
-      <ellipse cx="16" cy="10.2" rx="8.2" ry="2" />
-      <path d="M7.8 10.2 L11.2 23.2 Q16 25 20.8 23.2 L24.2 10.2" strokeLinejoin="round" />
-      <path d="M9 14.6 Q16 16.6 23 14.6 M10.1 18.9 Q16 20.7 21.9 18.9" />
+    <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden style={{ flex: "none" }}>
+      <path fill={accent} d="M8,29 L92,29 A42,42 0 0 1 90.552,39.933 L9.448,39.933 A42,42 0 0 1 8,29 Z" />
+      <path fill="currentColor" d="M10.978,44.533 L89.022,44.533 A42,42 0 0 1 82.612,55.467 L17.388,55.467 A42,42 0 0 1 10.978,44.533 Z" />
+      <path fill="currentColor" d="M21.736,60.067 L78.264,60.067 A42,42 0 0 1 21.736,60.067 Z" />
     </svg>
   );
 }
@@ -62,8 +64,8 @@ export function Mark({ size = 28 }: { size?: number }) {
 export function Logo() {
   return (
     <a href="#/" style={{ display: "inline-flex", alignItems: "center", gap: 10, color: "var(--text)" }} aria-label="Calathus home">
-      <Mark size={24} />
-      <span style={{ fontFamily: "var(--f-display)", fontSize: 26, letterSpacing: "-0.02em", lineHeight: 1 }}>calathus</span>
+      <Mark size={28} />
+      <span style={{ fontFamily: "var(--f-display)", fontSize: 27, letterSpacing: "-0.025em", lineHeight: 1 }}>Calathus</span>
     </a>
   );
 }
