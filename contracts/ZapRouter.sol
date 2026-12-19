@@ -232,7 +232,7 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         if (protocolFee != 0) usd.safeTransfer(feeTo, protocolFee);
         if (creatorFee != 0) usd.safeTransfer(v.creator(), creatorFee);
         (uint256[] memory bought, uint256 unspent) = _buyAll(tokens, split, firstBps, usdIn - protocolFee - creatorFee);
-        if (unspent != 0) usd.safeTransfer(receiver, unspent); // partial fills never strand dollars here
+        if (unspent != 0) usd.safeTransfer(msg.sender, unspent); // change goes to whoever paid, never strands here
 
         // the most shares what was bought covers, at the basket's current proportions
         uint256 supply = v.totalSupply();

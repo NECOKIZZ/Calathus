@@ -94,7 +94,7 @@ test("seed status follows the contract rules", () => {
   assert.equal(seedStatus(base, 500), "seeding");
   assert.equal(seedStatus({ ...base, committedUsd: 200 }, 500), "ready");
   assert.equal(seedStatus(base, 1500), "refunding");
-  assert.equal(seedStatus({ ...base, committedUsd: 200 }, 1500), "ready");
+  assert.equal(seedStatus({ ...base, committedUsd: 200 }, 1500), "refunding", "full but past the deadline: refunds only");
   assert.equal(seedStatus({ ...base, filled: true }, 1500), "seeded");
 });
 

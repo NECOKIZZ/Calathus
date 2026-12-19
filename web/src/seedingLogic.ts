@@ -42,7 +42,9 @@ export function seedStatus(
   nowSec: number,
 ): SeedStatus {
   if (s.filled) return "seeded";
-  if (s.deadline !== 0 && nowSec > s.deadline) return s.committedUsd >= s.targetUsd ? "ready" : "refunding";
+  // Deadline means deadline (BasketSeeder.fill and InverseToken.executeSeed revert after it), so
+  // past the deadline a seed is refunding even when full: no Fill button that can only fail.
+  if (s.deadline !== 0 && nowSec > s.deadline) return "refunding";
   return s.committedUsd >= s.targetUsd ? "ready" : "seeding";
 }
 

@@ -214,8 +214,11 @@ contract BasketSeeder is ReentrancyGuard {
         uint256 toRouter = total - fee;
         uint256 minShares = Math.mulDiv(toRouter * MIN_VALUE_BPS / 10_000, 1e18 * 1e18 / usdUnit, INITIAL_SHARE_USD18);
         usd.forceApprove(address(router), toRouter);
+        uint256 held = usd.balanceOf(address(this)); // includes every other open round's money
         basket = router.seedCreate(p, toRouter, firstBps, minShares, r.creator, r.requiredUsd18);
         usd.forceApprove(address(router), 0);
+        // Only what this call got back from the router is this round's unspent money.
+        uint256 back = usd.balanceOf(address(this)) + toRouter - held;
         r.status = Status.Filled;
         r.basket = basket;
 
@@ -226,17 +229,24 @@ contract BasketSeeder is ReentrancyGuard {
         uint256 shares = IERC20(basket).balanceOf(address(this));
         address[] storage list = _committers[id];
         uint256 paid;
+        uint256 paidBack;
         for (uint256 i; i < list.length; ++i) {
             address who = list[i];
-            uint256 s = Math.mulDiv(shares, commitOf[id][who], total);
+            uint256 c = commitOf[id][who];
+            uint256 s = Math.mulDiv(shares, c, total);
             paid += s;
             IERC20(basket).safeTransfer(who, s);
+            // Dollars a partial fill left unspent belong to everyone who paid, pro rata like the shares.
+            if (back != 0) {
+                uint256 u = Math.mulDiv(back, c, total);
+                paidBack += u;
+                if (u != 0) usd.safeTransfer(who, u);
+            }
         }
-        // Rounding dust (a few wei of shares) and any unspent dollars the router returned
-        // from partial fills go to the creator; nothing strands here or in the router.
+        // Rounding dust (a few wei of shares or dollars) goes to the creator. Nothing strands here or
+        // in the router, and no other round's money is touched.
         if (shares > paid) IERC20(basket).safeTransfer(r.creator, shares - paid);
-        uint256 unspent = usd.balanceOf(address(this));
-        if (unspent != 0) usd.safeTransfer(r.creator, unspent);
+        if (back > paidBack) usd.safeTransfer(r.creator, back - paidBack);
         emit SeedFilled(id, basket, total, fee, shares);
     }
 

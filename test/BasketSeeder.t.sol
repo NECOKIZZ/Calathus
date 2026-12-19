@@ -198,8 +198,45 @@ contract BasketSeederTest is ZapFixture {
         seeder.fill(id, ones(3));
         assertEq(usdg.balanceOf(address(zap)), 0, "nothing strands in the router");
         assertEq(usdg.balanceOf(address(seeder)), 0, "nothing strands in the seeder");
-        // Creator gets half the 1% seed fee ($0.24) plus the unspent remainder.
+        // The creator put in everything, so gets half the 1% seed fee ($0.24) plus all the unspent remainder.
         assertGt(usdg.balanceOf(creator) - creatorBefore, 0.24e6);
+    }
+
+    /// A fill must never touch another round's money: every open round's commitments sit in the
+    /// seeder's one balance.
+    function test_fill_leaves_other_rounds_money_alone() public {
+        BasketFactory.NewBasket memory p = threeStocks();
+        vm.prank(bob);
+        uint256 other = seeder.open(p, 40e6); // bob's round, still collecting
+        vm.prank(ada);
+        seeder.commit(other, 5e6);
+        vm.prank(creator);
+        uint256 mine = seeder.open(p, 48e6); // a second round, full at once
+        uint256 before = usdg.balanceOf(creator);
+        seeder.fill(mine, ones(3));
+        assertLt(usdg.balanceOf(creator) - before, 1e6, "the filler's creator got only fee half and dust");
+        assertEq(usdg.balanceOf(address(seeder)), 45e6, "bob's and ada's $45 must still be in the seeder");
+        vm.warp(block.timestamp + 7 days + 1);
+        vm.prank(bob);
+        assertEq(seeder.refund(other), 40e6);
+        vm.prank(ada);
+        assertEq(seeder.refund(other), 5e6);
+    }
+
+    /// Unspent dollars from a partial fill go back pro rata, like the shares, not all to the creator.
+    function test_partial_fill_remainder_goes_back_pro_rata() public {
+        BasketFactory.NewBasket memory p = threeStocks();
+        for (uint256 i; i < 3; ++i) pools[i].setFillBps(9900);
+        vm.prank(creator);
+        uint256 id = seeder.open(p, 8e6);
+        vm.prank(ada);
+        seeder.commit(id, 40e6);
+        uint256 adaBefore = usdg.balanceOf(ada);
+        seeder.fill(id, ones(3));
+        uint256 back = usdg.balanceOf(ada) - adaBefore;
+        // $47.52 went to the router, 1% of it unspent: about $0.475, ada's 40/48 is about $0.396
+        assertApproxEqAbs(back, 0.396e6, 0.002e6, "ada gets her share of the unspent dollars");
+        assertEq(usdg.balanceOf(address(seeder)), 0);
     }
 
     function test_others_can_leave_before_fill_and_free_their_place() public {
