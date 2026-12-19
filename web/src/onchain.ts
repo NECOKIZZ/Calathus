@@ -44,6 +44,10 @@ export const factoryAbi = parseAbi([
   "error SeedTooSmall(uint256 usd)",
   "error SeedOffWeights(uint256 index, uint256 actualBps, uint16 declaredBps)",
   "error BadTransfer(address token, uint256 expected, uint256 received)",
+  "error InverseNotLive(address token)",
+  "error HypePriceStale()",
+  "function inverseLive(address token) view returns (bool)",
+  "function previewCreate((string name, string symbol, address[] tokens, uint16[] weightsBps, uint256[] seedAmounts, uint16 creatorFeeBps, uint8 mode, string thesis) p) view returns (uint256)",
 ]);
 export const vaultAbi = parseAbi([
   "function name() view returns (string)",

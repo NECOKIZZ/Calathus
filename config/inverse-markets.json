@@ -1,0 +1,18 @@
+{
+  "comment": "Inverse tokens to deploy on HyperEVM (scripts/deploy-inverse.mjs). One entry per i token: the Hyperliquid perp it shorts and the spot pair its reader prices. The read index is not the asset id (reads revert on the asset id). Values for xyz:NVDA are the ones probed on HyperEVM mainnet on 19 Dec 2026 (config/hypercore-addresses.json, exampleMarketXyzNvda). Check each against the Hyperliquid info API (perpDexs, meta, spotMeta) before adding it; the script also checks the coin name and size decimals on chain with verifyMarket() before it deploys the token.",
+  "mainnet": [
+    {
+      "symbol": "iNVDA",
+      "name": "Inverse NVIDIA",
+      "stock": "NVDA",
+      "coin": "xyz:NVDA",
+      "perpReadIndex": 10002,
+      "perpAssetId": 110002,
+      "perpDexIndex": 1,
+      "perpSzDecimals": 3,
+      "spotPairIndex": 702,
+      "spotSzDecimals": 2
+    }
+  ],
+  "testnet": []
+}

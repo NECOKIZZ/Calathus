@@ -3,8 +3,9 @@ import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
 import { Plus, Minus, X, ArrowRight } from "lucide-react";
 import { BASKETS, PREVIEW, STOCKS, tracking, usd } from "../data";
 import { CURRENT } from "../chains";
-import { ZAP, createBasket, unzappable, variantsOf, zapCreate, type Step } from "../onchain";
-import { parseUnits } from "viem";
+import { ZAP, createBasket, unzappable, variantsOf, zapCreate, type Leg, type Step } from "../onchain";
+import { CREATOR_MIN_SHARE, canSeedTogether, liveInverseTokens, openBasketSeed, sharedSeedTarget, type LiveInverse } from "../seeding";
+import { parseUnits, type Address } from "viem";
 import { reloadBaskets } from "../baskets";
 import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "../wallet";
 import { Steps } from "../components/Steps";
@@ -257,6 +258,21 @@ export function Builder({ first }: { first?: string }) {
   const toggle = (t: string) => setChosen((c) => (c.includes(t) ? c.filter((x) => x !== t) : c.length >= 10 ? c : [...c, t]));
   const bps = equalBps(chosen.length);
   const ok = chosen.length >= 3;
+  // Live i tokens only: the factory refuses one whose own $200 seed hasn't filled (owner's decision,
+  // 19 Dec 2026), so the picker never offers it.
+  const [inverse, setInverse] = useState<LiveInverse[]>([]);
+  useEffect(() => {
+    if (PREVIEW) return;
+    let on = true;
+    liveInverseTokens().then((l) => on && setInverse(l), () => undefined);
+    return () => {
+      on = false;
+    };
+  }, []);
+  const inv = (t: string) => inverse.find((x) => x.symbol === t);
+  const tokenOf = (t: string): Address => STOCKS[t]?.token ?? inv(t)!.token;
+  const legs = (): Leg[] => chosen.map((t, i) => ({ token: tokenOf(t), symbol: STOCKS[t]?.symbol ?? t, weightBps: bps[i] }));
+  const hasInverse = chosen.some((t) => !STOCKS[t]);
 
   const w = useWallet();
   const [name, setName] = useState("");
@@ -270,13 +286,19 @@ export function Builder({ first }: { first?: string }) {
   const dollars = !!ZAP || (PREVIEW && CURRENT.key !== "elysium");
   const dollar = ZAP?.dollar.symbol ?? CURRENT.dollar;
   const [withUsd, setWithUsd] = useState(dollars);
+  // Seed together: open a shared seed (BasketSeeder) with your part, and others join on the Seeding page.
+  const together0 = canSeedTogether();
+  const [together, setTogether] = useState(false);
+  const [shared, setShared] = useState<{ targetUsd: number; minFirstUsd: number } | null>(null);
+  const [sharedErr, setSharedErr] = useState<string | null>(null);
   // variations of the same stocks: at most 5 live, the seed doubling for each ($10, $20, $40, $80, $160)
   const [variants, setVariants] = useState<{ live: number; max: number; nextSeedUsd: number | null } | null>(null);
   useEffect(() => {
     setVariants(null);
     if (PREVIEW || chosen.length < 3) return;
     let on = true;
-    variantsOf(chosen.map((t) => STOCKS[t].token)).then((v) => on && setVariants(v), () => undefined);
+    if (chosen.some((t) => !STOCKS[t] && !inv(t))) return;
+    variantsOf(chosen.map(tokenOf)).then((v) => on && setVariants(v), () => undefined);
     return () => {
       on = false;
     };
@@ -287,8 +309,39 @@ export function Builder({ first }: { first?: string }) {
   const [thesis, setThesis] = useState("");
   const thesisLen = new TextEncoder().encode(thesis.trim()).length;
   const thesisOk = thesisLen >= 40 && thesisLen <= 1000;
-  const noRoute = ZAP ? unzappable(chosen.map((t) => STOCKS[t].token)).map((a) => Object.values(STOCKS).find((x) => x.token === a)?.ticker ?? a) : [];
+  // i tokens are bought at their NAV through the router, so they never need a pool
+  const noRoute = ZAP ? unzappable(chosen.filter((t) => STOCKS[t]).map(tokenOf)).map((a) => Object.values(STOCKS).find((x) => x.token === a)?.ticker ?? a) : [];
   const named = name.trim().length >= 2 && /^[A-Z0-9]{2,8}$/.test(symbol);
+  // An i token can't be put in from your wallet here (the app has no NAV price for it), so a basket
+  // holding one is seeded in dollars, alone or together.
+  const inKind = !withUsd && !together;
+  useEffect(() => {
+    if (!hasInverse || !inKind) return;
+    if (ZAP) setWithUsd(true);
+    else if (together0) setTogether(true);
+  }, [hasInverse, inKind]);
+  // The shared seed's target comes from the factory's own check, so it's exactly what the seed will need.
+  const readyToCheck = ok && named && thesisOk && !full;
+  useEffect(() => {
+    setShared(null);
+    setSharedErr(null);
+    if (!together || !readyToCheck) return;
+    let on = true;
+    const t = setTimeout(() => {
+      sharedSeedTarget({ name: name.trim(), symbol, thesis: thesis.trim(), legs: legs() }).then(
+        (r) => {
+          if (!on) return;
+          setShared(r);
+          setSeed((cur) => ((parseFloat(cur) || 0) < r.minFirstUsd ? String(Math.ceil(r.minFirstUsd)) : cur));
+        },
+        (e) => on && setSharedErr(friendly(e)),
+      );
+    }, 400);
+    return () => {
+      on = false;
+      clearTimeout(t);
+    };
+  }, [together, readyToCheck, chosen.join(), name, symbol, thesis]);
 
   async function create() {
     setErr(null);
@@ -296,10 +349,15 @@ export function Builder({ first }: { first?: string }) {
     if (!onRightChain(w)) return switchNetwork().catch((e) => setErr(friendly(e)));
     setBusy(true);
     try {
-      const legs = chosen.map((t, i) => ({ token: STOCKS[t].token, symbol: STOCKS[t].symbol, weightBps: bps[i] }));
+      const ls = legs();
+      if (together) {
+        await openBasketSeed({ name: name.trim(), symbol, thesis: thesis.trim(), legs: ls }, seedUsd, w.address, setSteps);
+        go("/seeding");
+        return;
+      }
       const addr = withUsd && ZAP
-        ? await zapCreate({ name: name.trim(), symbol, thesis: thesis.trim(), legs, usdIn: parseUnits(seed, ZAP.dollar.decimals), owner: w.address }, 0.01, setSteps)
-        : await createBasket({ name: name.trim(), symbol, thesis: thesis.trim(), legs, seedUsd, owner: w.address }, setSteps);
+        ? await zapCreate({ name: name.trim(), symbol, thesis: thesis.trim(), legs: ls, usdIn: parseUnits(seed, ZAP.dollar.decimals), owner: w.address }, 0.01, setSteps)
+        : await createBasket({ name: name.trim(), symbol, thesis: thesis.trim(), legs: ls, seedUsd, owner: w.address }, setSteps);
       await reloadBaskets();
       go(`/basket/${addr.toLowerCase()}`);
     } catch (e) {
@@ -319,7 +377,15 @@ export function Builder({ first }: { first?: string }) {
           ? "Write your thesis"
           : full
             ? "5 variations already exist"
-            : seedUsd < minSeed
+            : together && sharedErr
+              ? "Can't start this seed"
+              : together && !shared
+                ? "Checking the seed target…"
+                : together && shared && seedUsd < shared.minFirstUsd
+                  ? `Put in at least ${usd(shared.minFirstUsd, 2)}`
+                  : together && shared && seedUsd > shared.targetUsd
+                    ? `At most ${usd(shared.targetUsd, 2)}`
+                    : !together && seedUsd < minSeed
           ? `Seed at least ${usd(minSeed, 0)}`
           : !w.address
             ? "Connect wallet"
@@ -327,8 +393,12 @@ export function Builder({ first }: { first?: string }) {
               ? `Switch to ${CURRENT.short}`
               : busy
                 ? "Check your wallet…"
-                : "Create basket";
-  const disabled = PREVIEW || !ok || !named || !thesisOk || full || seedUsd < minSeed || busy || (withUsd && noRoute.length > 0);
+                : together
+                  ? "Start the seed"
+                  : "Create basket";
+  const sharedBad = together && (!shared || !!sharedErr || seedUsd < shared.minFirstUsd || seedUsd > shared.targetUsd);
+  const disabled =
+    PREVIEW || !ok || !named || !thesisOk || full || busy || (together ? sharedBad : seedUsd < minSeed || (withUsd && noRoute.length > 0)) || (hasInverse && !together && !ZAP);
 
   return (
     <div style={{ position: "relative", marginTop: 64 }}>
@@ -349,6 +419,31 @@ export function Builder({ first }: { first?: string }) {
               );
             })}
           </div>
+          {inverse.length > 0 && (
+            <>
+              <div className="eyebrow" style={{ margin: "28px 0 12px" }}>
+                i tokens · seeded and trading
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                {inverse.map((x) => {
+                  const on = chosen.includes(x.symbol);
+                  return (
+                    <button
+                      key={x.symbol}
+                      className={`chip${on ? " on" : ""}`}
+                      onClick={() => toggle(x.symbol)}
+                      aria-pressed={on}
+                      title={`Goes up when ${x.stock} goes down`}
+                      style={{ padding: "8px 14px", borderRadius: 999, border: `1px solid ${on ? "var(--accent)" : "var(--line)"}`, fontSize: 13 }}
+                    >
+                      <span className="mono" style={{ fontWeight: 600 }}>{x.symbol}</span>
+                      <span className="dim" style={{ marginLeft: 6 }}>−1× {x.stock}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </div>
         <div style={{ padding: 32, display: "flex", flexDirection: "column" }}>
           <div className="eyebrow" style={{ marginBottom: 20 }}>
@@ -403,28 +498,49 @@ export function Builder({ first }: { first?: string }) {
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 14, marginBottom: 8 }}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>
               <span className="muted">Seed</span>
-              {dollars && (
+              {(dollars || together0) && (
                 <span className="filters" style={{ height: 30 }}>
-                  <button className={withUsd ? "on" : undefined} onClick={() => setWithUsd(true)} style={{ height: 26, fontSize: 12 }}>
-                    {dollar}
-                  </button>
-                  <button className={!withUsd ? "on" : undefined} onClick={() => setWithUsd(false)} style={{ height: 26, fontSize: 12 }}>
+                  {dollars && (
+                    <button className={withUsd && !together ? "on" : undefined} onClick={() => (setWithUsd(true), setTogether(false))} style={{ height: 26, fontSize: 12 }}>
+                      {dollar}
+                    </button>
+                  )}
+                  <button
+                    className={inKind ? "on" : undefined}
+                    onClick={() => (setWithUsd(false), setTogether(false))}
+                    disabled={hasInverse}
+                    title={hasInverse ? "A basket with an i token is seeded in dollars" : undefined}
+                    style={{ height: 26, fontSize: 12 }}
+                  >
                     Stocks
                   </button>
+                  {together0 && (
+                    <button className={together ? "on" : undefined} onClick={() => setTogether(true)} style={{ height: 26, fontSize: 12 }}>
+                      Together
+                    </button>
+                  )}
                 </span>
               )}
             </span>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
               <span className="num muted">$</span>
-              <input className="field num" inputMode="decimal" value={seed} onChange={(e) => setSeed(e.target.value.replace(/[^0-9.]/g, ""))} aria-label="Seed in dollars" style={{ width: 90, height: 34, textAlign: "right", fontSize: 14 }} />
+              <input className="field num" inputMode="decimal" value={seed} onChange={(e) => setSeed(e.target.value.replace(/[^0-9.]/g, ""))} aria-label={together ? "Your part of the seed in dollars" : "Seed in dollars"} style={{ width: 90, height: 34, textAlign: "right", fontSize: 14 }} />
             </span>
           </div>
           <div className="dim" style={{ fontSize: 12, marginBottom: 20, lineHeight: 1.5 }}>
-            {withUsd
+            {together
+              ? sharedErr
+                ? sharedErr
+                : !readyToCheck
+                  ? "Pick your stocks, name the basket and write the thesis, then we check the seed target."
+                  : !shared
+                    ? "Checking the seed target…"
+                    : `The seed target is ${usd(shared.targetUsd, 2)}. You put in at least ${Math.round(CREATOR_MIN_SHARE * 100)}% (${usd(shared.minFirstUsd, 2)}) now, locked until it fills; anyone can add the rest on the Seeding page. Everyone gets in at one price, and if it isn't full in 7 days, everyone gets their money back. 1% seed fee at fill, half of it to you.`
+              : withUsd
               ? noRoute.length
                 ? `${noRoute.join(", ")} can't be bought with ${dollar} yet: use Stocks.`
-                : `Paid in ${dollar}: we buy the stocks at your weights (0.20% fee plus pool costs, about 1% in all). At least ${usd(minSeed, 0)}, so the seed clears the ${usd(baseSeed, 0)} minimum.`
-              : ok && seedUsd >= 10
+                : `Paid in ${dollar}: we buy the stocks at your weights. 1% seed fee, half of it back to you as the creator, plus pool costs. At least ${usd(minSeed, 0)}, so the seed clears the ${usd(baseSeed, 0)} minimum.`
+              : ok && seedUsd >= 10 && !hasInverse
                 ? chosen.map((t, i) => `${((seedUsd * bps[i]) / 10_000 / STOCKS[t].price).toFixed(4)} ${STOCKS[t].symbol}`).join(" · ")
                 : "At least $10, paid from your wallet at the weights above."}
           </div>

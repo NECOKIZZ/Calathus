@@ -54,7 +54,7 @@ contract VariantsTest is BasketTest {
         (uint256 live, uint256 next) = factory.variantsOf(p.tokens);
         assertEq(live, 2);
         assertEq(next, 40e18, "variant minimum for the 3rd is $40, seed target still $48");
-        assertEq(factory.requiredSeedFor(p.tokens, p.weightsBps, live), 48e18);
+        assertEq(factory.seedTargetFor(p.tokens, p.weightsBps), 48e18, "required = max(target, variant min)");
     }
 
     function test_at_most_five_variations() public {

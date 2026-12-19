@@ -8,7 +8,7 @@
 
 import { parseAbi, parseUnits, type Address } from "viem";
 import { DEPLOYMENT } from "./chains";
-import { approveStep, chain, client, run, type OnStep } from "./onchain";
+import { DEFAULT_CREATOR_FEE_BPS, approveStep, chain, client, factoryAbi, run, type Leg, type OnStep } from "./onchain";
 import { walletClient } from "./wallet";
 
 /** Every i token's seed target. Mirrors InverseToken.SEED_TARGET_USD (owner's decision, 19 Dec 2026). */
@@ -36,6 +36,8 @@ const seederAbi = parseAbi([
   "function commit(uint256 id, uint256 amount) returns (uint256)",
   "function fill(uint256 id, uint16[] firstBps) returns (address)",
   "function refund(uint256 id) returns (uint256)",
+  "function open((string name, string symbol, address[] tokens, uint16[] weightsBps, uint256[] seedAmounts, uint16 creatorFeeBps, uint8 mode, string thesis) p, uint256 firstCommitUsd) returns (uint256)",
+  "error TooSmall(uint256 amount, uint256 minimum)",
 ]);
 
 export type SeedStatus = "seeding" | "ready" | "seeded" | "refunding";
@@ -188,6 +190,92 @@ export async function refundSeed(seed: Seed, onStep: OnStep) {
     return;
   }
   await run([{ label: "Refund", go: () => walletClient().writeContract({ chain, address: DEPLOYMENT!.seeder!, abi: seederAbi, functionName: "refund", args: [BigInt(seed.id)] }) }], onStep);
+}
+
+// ------------------------------------------------- starting a shared basket seed
+/** The creator's opening commitment: at least 10% of the target, locked until the seed fills or is
+ *  refunded. Mirrors BasketSeeder.CREATOR_MIN_BPS. */
+export const CREATOR_MIN_SHARE = 0.1;
+
+export interface NewBasketInput {
+  name: string;
+  symbol: string;
+  thesis: string;
+  legs: Leg[];
+}
+
+function basketArgs(p: NewBasketInput) {
+  const legs = [...p.legs].sort((a, b) => (BigInt(a.token) < BigInt(b.token) ? -1 : 1));
+  return {
+    name: p.name,
+    symbol: p.symbol,
+    tokens: legs.map((l) => l.token),
+    weightsBps: legs.map((l) => l.weightBps),
+    seedAmounts: legs.map(() => 0n), // one entry per token; the values are ignored until the fill buys them
+    creatorFeeBps: DEFAULT_CREATOR_FEE_BPS,
+    mode: 0,
+    thesis: p.thesis,
+  } as const;
+}
+
+/** Whether a shared seed can be started on this chain. */
+export const canSeedTogether = () => !!(DEPLOYMENT?.seeder && DEPLOYMENT.dollar);
+
+/** The seed target (dollars) for this basket, checked against every creation rule, exactly as
+ *  BasketSeeder.open will. Throws with the factory's reason if the basket can't be created. */
+export async function sharedSeedTarget(p: NewBasketInput): Promise<{ targetUsd: number; minFirstUsd: number }> {
+  if (!DEPLOYMENT) throw new Error("No contracts on this chain yet.");
+  const required = await client.readContract({ address: DEPLOYMENT.factory, abi: factoryAbi, functionName: "previewCreate", args: [basketArgs(p)] });
+  const d = dollar();
+  const unit = 10n ** BigInt(d.decimals);
+  const target = (required * unit + 10n ** 18n - 1n) / 10n ** 18n; // rounded up, as the seeder does
+  const minFirst = (target * 1_000n + 9_999n) / 10_000n;
+  return { targetUsd: toUsd(target), minFirstUsd: toUsd(minFirst) };
+}
+
+/** Start a shared basket seed with the creator's opening commitment. Returns the seed's number. */
+export async function openBasketSeed(p: NewBasketInput, firstUsd: number, owner: Address, onStep: OnStep): Promise<bigint> {
+  const d = dollar();
+  const seeder = DEPLOYMENT!.seeder!;
+  const amount = parseUnits(firstUsd.toFixed(d.decimals), d.decimals);
+  const args = basketArgs(p);
+  let id = 0n;
+  await run(
+    [
+      approveStep(d.token, d.symbol, seeder, amount, owner),
+      {
+        label: "Start the seed",
+        go: async () => {
+          const sim = await client.simulateContract({ account: owner, address: seeder, abi: seederAbi, functionName: "open", args: [args, amount] });
+          id = sim.result;
+          return walletClient().writeContract({ chain, address: seeder, abi: seederAbi, functionName: "open", args: [args, amount] });
+        },
+      },
+    ],
+    onStep,
+  );
+  return id;
+}
+
+// ------------------------------------------------------------ live i tokens
+export interface LiveInverse {
+  symbol: string; // iNVDA
+  stock: string; //  NVDA
+  token: Address;
+}
+
+/** The i tokens a basket may hold: only those whose own $200 seed has filled (the factory refuses the
+ *  rest, owner's decision, 19 Dec 2026). Read from the factory, so the list matches what it accepts. */
+export async function liveInverseTokens(): Promise<LiveInverse[]> {
+  const dep = DEPLOYMENT;
+  const list = Object.entries(dep?.inverse ?? {});
+  if (!dep || list.length === 0) return [];
+  const live = await Promise.all(
+    list.map(([, { token }]) =>
+      client.readContract({ address: dep.factory, abi: factoryAbi, functionName: "inverseLive", args: [token] }).catch(() => false),
+    ),
+  );
+  return list.filter((_, i) => live[i]).map(([symbol, { token, stock }]) => ({ symbol, stock, token }));
 }
 
 // --------------------------------------------------------- "fully seeded" alerts
