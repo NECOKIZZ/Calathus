@@ -68,7 +68,7 @@ interface IInverseToken {
 /// caller says how much goes through the first; big orders split across two pools move prices less.
 /// Fees (SPEC section 4.4): 0.25% basket fee to Calathus on every zap in and
 /// out, plus the basket creator's fee (0-1%) on zaps in. Lowering the basket
-/// fee is instant; raising it queues for 72 hours and hard-caps at 0.5% each
+/// fee is instant; raising it queues for 72 hours and hard-caps at 1% each
 /// way. Inverse-token legs mint/redeem at NAV instead of swapping in a pool,
 /// and their 0.05% trade-cost charge stays inside the inverse token, so the
 /// whole basket fee goes to Calathus. The router never holds anything between
@@ -77,7 +77,7 @@ contract ZapRouter is Ownable, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
     uint16 public constant INITIAL_BASKET_FEE_BPS = 25; // 0.25%
-    uint16 public constant MAX_BASKET_FEE_BPS = 50; // 0.5% hard cap each way
+    uint16 public constant MAX_BASKET_FEE_BPS = 100; // 1% hard cap each way
     uint256 public constant FEE_RAISE_DELAY = 72 hours;
     uint16 public constant SEED_FEE_BPS = 100; // 1% on zap-create, half creator / half treasury
     uint16 public basketFeeBps = INITIAL_BASKET_FEE_BPS;
@@ -180,7 +180,7 @@ contract ZapRouter is Ownable, ReentrancyGuard {
     }
 
     /// Raising the basket fee queues on chain for 72 hours, hard-capped at
-    /// 0.5% each way, so a round trip never costs more than 1% in basket fees.
+    /// 1% each way, so a round trip never costs more than 2% in basket fees.
     function queueRaise(uint16 feeBps) external onlyOwner {
         if (feeBps <= basketFeeBps || feeBps > MAX_BASKET_FEE_BPS) revert BadFee();
         pendingBasketFeeBps = feeBps;

@@ -189,7 +189,7 @@ They never mix. A Rider basket holding iTSLA never trades, but iTSLA still rebal
 ### 4.4 Mint and redeem
 
 - **In kind (free):** put in every token in the basket’s proportions, get shares; redeem and get every token back. Free so that anyone can keep the basket’s price close to its value.
-- **Zap (after seed):** money in through Relay, the router buys each token, then mints in kind with what it got (§7). It costs a 0.25% basket fee to Calathus plus the creator’s fee of 0% to 1% on the way in, and the 0.25% basket fee on the way out. Lowering the basket fee takes effect at once; raising it is queued on chain and only takes effect after 72 hours, so the app can warn buyers. The basket fee is hard-capped at 0.5% each way, so a round trip never costs more than 1% in basket fees. (The 0.5% cap is an assumption from the PR #2 review, to confirm.)
+- **Zap (after seed):** money in through Relay, the router buys each token, then mints in kind with what it got (§7). It costs a 0.25% basket fee to Calathus plus the creator’s fee of 0% to 1% on the way in, and the 0.25% basket fee on the way out. Lowering the basket fee takes effect at once; raising it is queued on chain and only takes effect after 72 hours, so the app can warn buyers. The basket fee is hard-capped at 1% each way, so a round trip never costs more than 2% in basket fees.
 - **Inverse legs in a zap:** an inverse-token leg mints at NAV on the way in and redeems at NAV on the way out, cutting the short in the same step, with any part cash cannot cover queued for the seller. The leg’s 0.05% trade-cost charge stays inside the inverse token, so the whole 0.25% basket fee goes to Calathus. The basket fee is taken once, on the instant proceeds; the queued remainder is the seller’s claim.
 
 ## 5. Seeding
@@ -263,7 +263,7 @@ Every fee Calathus charges, adapted from LiquidV’s fee table (read 16 Dec 2026
 | Fee | Rate | Who pays | Who gets it | When |
 | --- | --- | --- | --- | --- |
 | Seed fee | 1% of each commitment | Everyone who commits before seed | Basket: half its creator, half the treasury. Inverse token: the treasury | At seed. Nothing if the seed fails |
-| Basket fee | 0.25%, hard cap 0.5% each way; lowering instant, raising after a 72-hour on-chain queue | Anyone zapping into or out of a basket after seed | Calathus treasury | Each zap, in and out |
+| Basket fee | 0.25%, hard cap 1% each way; lowering instant, raising after a 72-hour on-chain queue | Anyone zapping into or out of a basket after seed | Calathus treasury | Each zap, in and out |
 | Inverse trade-cost charge | 0.05% | Anyone minting or instantly selling an inverse token, including through a basket zap | Stays in the inverse token for its holders; not revenue | Each mint and instant sale. Queued sales pay the closing fee instead |
 | Closing fee | 0.05%, capped on chain | Anyone whose queued inverse sale is funded | Stays in the inverse token; not revenue | When the queue entry crystallises at fill |
 | Creator fee | 0% to 1%, set by the creator | The same zappers | The basket’s creator | Each zap, in and out |
