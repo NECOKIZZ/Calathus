@@ -10,6 +10,13 @@ pragma solidity ^0.8.28;
 /// round. The real CoreWriter precompile address and wire encoding are not in this
 /// PR; a production deployment points `coreWriter` at that precompile and replaces
 /// this encoding with the published one. Nothing here claims to be that encoding.
+///
+/// WARNING on USDC movement (re-review finding E): production USDC must go to
+/// its HyperCore system address, then move into the builder dex's perp margin
+/// with the matching CoreWriter action, with arrival proven on that dex's
+/// balance. Sending production USDC to CoreWriter itself would lose the funds.
+/// The mock seam in InverseOps sends USDC to the mock writer only so tests can
+/// hold and release it; that destination must not survive into production.
 interface ICoreWriter {
     function sendRawAction(bytes calldata action) external;
 }

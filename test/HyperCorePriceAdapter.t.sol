@@ -140,6 +140,7 @@ contract HyperCorePriceAdapterTest is Test {
     /// its $100 seed checked against HyperCore prices, then minted and redeemed.
     function test_factory_creates_a_basket_on_hypercore_prices() public {
         BasketFactory f = new BasketFactory(address(this), a);
+        f.setHypePriceUsd18(66.47e18);
         MockStock[3] memory ts;
         uint32[3] memory idx = [uint32(702), 703, 704];
         uint64[3] memory pxs = [uint64(150_918_576), 733_830_000, 640_000_000]; // NVDAX, SPYX, QQQX

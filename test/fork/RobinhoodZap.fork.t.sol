@@ -52,6 +52,7 @@ contract RobinhoodZapForkTest is Test {
         vm.etch(address(0x64), address(new MockArbSys()).code);
         prices = new ChainlinkPriceAdapter(address(this));
         factory = new BasketFactory(address(this), prices);
+        factory.setHypePriceUsd18(66.47e18);
         zap = new ZapRouter(address(this), IERC20(USDG), address(factory), IPoolManager(0x8366a39CC670B4001A1121B8F6A443A643e40951), treasury);
         factory.setZapper(address(zap));
         // tokens sorted ascending for the factory, with their feeds, pools and weights

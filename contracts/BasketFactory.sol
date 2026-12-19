@@ -72,8 +72,11 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     address[] public baskets;
     mapping(address => bool) public isBasket;
     /// HYPE spot price in USD (18 decimals), set by the owner. The seed target's
-    /// 1-HYPE leg is fixed in USD from this price at basket creation.
+    /// 1-HYPE leg is fixed in USD from this price at basket creation. Basket
+    /// creation reverts while this is unset (0) or older than a day.
     uint256 public hypePriceUsd18;
+    /// When the owner last set `hypePriceUsd18`.
+    uint256 public hypePriceUpdatedAt;
     /// Seed target fixed at creation, per basket, USD 18 decimals.
     mapping(address => uint256) public basketSeedTargetUsd;
     mapping(bytes32 => address[]) private _byComposition;
@@ -116,6 +119,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     error SeedOffWeights(uint256 index, uint256 actualBps, uint16 declaredBps);
     error BadTransfer(address token, uint256 expected, uint256 received);
     error InverseSeedSliceTooSmall(address token, uint256 sliceUsd);
+    error HypePriceStale();
 
     constructor(address owner_, IPriceAdapter adapter_) Ownable(owner_) {
         priceAdapter = adapter_;
@@ -130,6 +134,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
 
     function setHypePriceUsd18(uint256 price) external onlyOwner {
         hypePriceUsd18 = price;
+        hypePriceUpdatedAt = block.timestamp;
         emit HypePriceSet(price);
     }
 
@@ -240,6 +245,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     function _create(NewBasket calldata p, address creator) internal returns (address basket) {
         if (p.mode == BasketVault.Mode.REBALANCER && !rebalancerLive) revert ModeNotLive();
         _checkRules(p);
+        if (hypePriceUsd18 == 0 || block.timestamp > hypePriceUpdatedAt + 1 days) revert HypePriceStale();
         bytes32 composition = compositionOf(p.tokens);
         uint256 live = _checkNotClone(composition, p.weightsBps);
         uint256 seedTarget = seedTargetFor(p.tokens, p.weightsBps);

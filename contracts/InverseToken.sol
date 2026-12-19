@@ -46,7 +46,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
     uint256 internal constant SPOT_WARN_BPS = 150;
     uint256 internal constant MAX_TRADE_BPS = 2500; // per-call order cap, % of NAV
     uint256 internal constant BREAKER_TRADE_BPS = 5000;
-    uint256 internal constant PRICE_LIMIT_BPS = 50; // max slippage from fresh mark
+    uint256 internal constant PRICE_LIMIT_BPS = 15; // max slippage from fresh mark (0.15%)
     uint256 internal constant MIN_ORDER_USD = 10e6; // Hyperliquid $10 minimum
     uint256 internal constant MIN_QUEUE_GROSS_USD = 10e6;
     uint256 internal constant SEED_TARGET_USD = 100e6;
@@ -58,6 +58,8 @@ contract InverseToken is ERC20, ReentrancyGuard {
     uint256 internal constant ORDER_TIMEOUT = 300;
     uint256 internal constant TRANSIT_FORCE_CLEAR_AFTER = 1 days;
     uint256 internal constant PENDING_TRADE_DEADLINE = 1 hours;
+    uint256 internal constant MIN_SEED_COMMIT_USD = 1e6; // $1: dust cannot bloat the seed payout loop
+    uint256 internal constant MAX_SEED_COMMITTERS = 256; // bounds the seed payout loop (finding F)
 
     IERC20 internal immutable usdc;
     address internal immutable treasury;
@@ -113,6 +115,10 @@ contract InverseToken is ERC20, ReentrancyGuard {
     event OrderConfirmed(uint128 indexed cloid, OrderKind kind, int256 deltaUsd);
     event OrderFailed(uint128 indexed cloid, OrderKind kind, uint8 reason);
     event OrderExpired(uint128 indexed cloid, OrderKind kind);
+    event OrderPartiallyConfirmed(uint128 indexed cloid, OrderKind kind, int256 filledDeltaUsd, int256 remainderDeltaUsd);
+    event OrderResolveQueued(uint128 indexed cloid, uint256 eta);
+    event OrderResolved(uint128 indexed cloid, OrderKind kind, int256 filledDeltaUsd, int256 remainderDeltaUsd);
+    event SeedWindowReopened(uint256 seedDeadline);
     event TradeNetted(int256 pendingTradeUsd);
     event TransitStarted(TransitKind kind, uint256 amountUsd);
     event TransitConfirmed(TransitKind kind, uint256 amountUsd);
@@ -158,6 +164,8 @@ contract InverseToken is ERC20, ReentrancyGuard {
     error PendingTradeTooLarge();
     error ResidualNav();
     error BadConfig();
+    error CommitTooSmall(uint256 usd);
+    error TooManyCommitters();
 
     constructor(
         string memory name_,
@@ -184,7 +192,9 @@ contract InverseToken is ERC20, ReentrancyGuard {
         keeper = guardian_;
         S.seedTargetUsd = SEED_TARGET_USD;
         S.sizeStepUsd = 1e6;
-        S.seedDeadline = block.timestamp + SEED_WINDOW;
+        // Seed window starts at the first commitment, not at deployment, so a
+        // starter token need not be seeded within 7 days of deploying it.
+        S.seedDeadline = 0;
         S.checkpointNavPerShare = 1e18;
     }
 
@@ -276,6 +286,13 @@ contract InverseToken is ERC20, ReentrancyGuard {
         InverseOps.failOrder(S, _config(), cloid, reason);
     }
     function expireOrder(uint128 cloid) external nonReentrant { InverseOps.expireOrder(S, _config(), cloid); }
+    function queueResolveOrder(uint128 cloid) external onlyGuardian { InverseOps.queueResolveOrder(S, cloid); }
+    function resolveOrder(uint128 cloid) external onlyGuardian nonReentrant {
+        InverseOps.resolveOrder(S, _config(), cloid);
+    }
+    function consecutiveOrderFailures() external view returns (uint256) { return S.consecutiveOrderFailures; }
+    function seedDeadline() external view returns (uint256) { return S.seedDeadline; }
+    function seedCommitterCount() external view returns (uint256) { return S.seedCommitters.length; }
     function executeSeed() external nonReentrant returns (uint128) { return InverseOps.executeSeed(S, _config()); }
     function processRedemptions(uint256 n) external nonReentrant returns (uint256) {
         return InverseOps.processRedemptions(S, _config(), n);
@@ -309,13 +326,17 @@ contract InverseToken is ERC20, ReentrancyGuard {
 
     function _commitSeed(address receiver, uint256 usd) internal returns (uint256 total) {
         if (S.seeded || S.seedPending || S.woundDown) revert AlreadySeeded();
-        if (block.timestamp > S.seedDeadline) revert SeedClosed();
-        if (usd == 0) revert Zero();
+        if (S.transit.kind != InverseOps.TransitKind.None) revert InTransit();
+        if (S.seedDeadline != 0 && block.timestamp > S.seedDeadline) revert SeedClosed();
+        if (usd < MIN_SEED_COMMIT_USD) revert CommitTooSmall(usd);
+        bool isNew = S.seedCommitOf[receiver] == 0;
+        if (isNew && S.seedCommitters.length >= MAX_SEED_COMMITTERS) revert TooManyCommitters();
         uint256 before = usdc.balanceOf(address(this));
         usdc.safeTransferFrom(msg.sender, address(this), usd);
         uint256 got = usdc.balanceOf(address(this)) - before;
-        if (got == 0) revert Zero();
-        if (S.seedCommitOf[receiver] == 0) S.seedCommitters.push(receiver);
+        if (got < MIN_SEED_COMMIT_USD) revert CommitTooSmall(got);
+        if (S.seedDeadline == 0) S.seedDeadline = block.timestamp + SEED_WINDOW;
+        if (isNew) S.seedCommitters.push(receiver);
         S.seedCommitOf[receiver] += got;
         S.seedCommitUsd += got;
         total = S.seedCommitUsd;
@@ -323,11 +344,23 @@ contract InverseToken is ERC20, ReentrancyGuard {
     }
 
 
+    /// Guardian may reopen the seed window once after an expiry that left no
+    /// commitments (for example everyone refunded). One reopen only.
+    function reopenSeedWindow() external onlyGuardian {
+        if (S.seeded || S.seedPending || S.woundDown) revert AlreadySeeded();
+        if (S.seedWindowReopened || S.seedCommitUsd != 0) revert SeedClosed();
+        if (S.seedDeadline == 0 || block.timestamp <= S.seedDeadline) revert SeedClosed();
+        S.seedWindowReopened = true;
+        S.seedDeadline = block.timestamp + SEED_WINDOW;
+        emit SeedWindowReopened(S.seedDeadline);
+    }
+
+
     /// Full refund if the seed never fills by the deadline (or an executed seed
     /// order failed and the money is back on the EVM side).
     function refundSeed() external nonReentrant returns (uint256 usd) {
         if (S.seeded || S.seedPending) revert AlreadySeeded();
-        if (block.timestamp <= S.seedDeadline) revert SeedClosed();
+        if (S.seedDeadline == 0 || block.timestamp <= S.seedDeadline) revert SeedClosed();
         usd = S.seedCommitOf[msg.sender];
         if (usd == 0) revert Zero();
         if (usdc.balanceOf(address(this)) < usd) revert InsufficientCash();
@@ -365,6 +398,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
         usdc.safeTransferFrom(payer, address(this), usd);
         uint256 got = usdc.balanceOf(address(this)) - before;
         if (got == 0) revert Zero();
+        InverseOps.noteCashFlow(S, int256(got));
         uint256 tradeCost = (got * TRADE_COST_BPS + 9999) / 10000;
         shares = Math.mulDiv(got - tradeCost, 1e30, navBefore);
         if (shares == 0) revert Zero();
@@ -385,6 +419,10 @@ contract InverseToken is ERC20, ReentrancyGuard {
         returns (uint256 id)
     {
         if (!S.seeded) revert NotSeeded();
+        // Escrow must never land during a transit: even though arrival is
+        // measured on cashUsd (escrow excluded), blocking the request keeps
+        // the attack surface closed outright (finding A).
+        if (S.transit.kind != InverseOps.TransitKind.None) revert InTransit();
         if (receiver == address(0)) revert ZeroAddress();
         if (usd == 0) revert Zero();
         uint256 before = usdc.balanceOf(address(this));
@@ -405,12 +443,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
         MintRequest storage r = mintRequests[id];
         if (r.done) revert AlreadyDone();
         if (S.mintsPaused || S.breakerTripped) revert Paused();
-        if (flush) InverseOps.checkInstantOpen(S, _config());
-        else {
-            if (!S.seeded) revert NotSeeded();
-            if (S.transit.kind != InverseOps.TransitKind.None) revert InTransit();
-            if (S.outstandingOrder.cloid != 0) revert OrderOutstanding();
-        }
+        InverseOps.checkInstantOpen(S, _config());
         IHyperCoreAccountReader.AccountState memory s = state();
         InverseOps.fresh(s);
         if (s.signedNotionalUsd > 0) revert WrongSign();
@@ -421,6 +454,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
         if (shares < r.minShares) revert TooLittleShares(shares, r.minShares);
         r.done = true;
         S.mintEscrowUsd -= r.usd;
+        InverseOps.noteCashFlow(S, int256(r.usd));
         S.keptFeesSinceCheckpointUsd += tradeCost;
         _mint(r.receiver, shares);
         emit MintExecuted(id, r.receiver, r.usd, shares, tradeCost);
@@ -496,6 +530,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
         if (payout + toTreasury > availableForInstantUsd()) revert InsufficientCash();
         uint256 kept = keep + tradeCost;
         S.keptFeesSinceCheckpointUsd += kept;
+        InverseOps.noteCashFlow(S, -int256(payout + toTreasury));
         _burn(owner, shares);
         if (toTreasury > 0) usdc.safeTransfer(treasury, toTreasury);
         if (payout > 0) usdc.safeTransfer(receiver, payout);
@@ -530,7 +565,12 @@ contract InverseToken is ERC20, ReentrancyGuard {
     {
         if (receiver == address(0) || queueReceiver == address(0)) revert ZeroAddress();
         if (shares == 0) revert Zero();
-        if (S.transit.kind != InverseOps.TransitKind.None || S.outstandingOrder.cloid != 0 || !S.seeded) {
+        if (!S.seeded) revert NotSeeded();
+        // A stale reader cannot price an instant sale: queue the whole amount
+        // instead of reverting, so a basket sale still exits. An outstanding
+        // order or transit no longer queues everything: the instant part
+        // redeems and its short cut accrues to pendingTradeUsd (finding C).
+        if (!InverseOps.freshOk(_config())) {
             sharesQueued = shares;
             _queueRedeem(msg.sender, queueReceiver, shares);
             if (minPayout > 0) revert TooLittlePayout(0, minPayout);
@@ -538,23 +578,30 @@ contract InverseToken is ERC20, ReentrancyGuard {
         }
         uint256 avail = availableForInstantUsd();
         uint256 navShare = navPerShare();
-        uint256 maxGross = avail;
-        uint256 maxShares = Math.mulDiv(maxGross, 1e30, navShare);
-        sharesRedeemed = shares < maxShares ? shares : maxShares;
-        // Fees come out of gross, so a small haircut keeps the cash check exact.
-        sharesRedeemed = sharesRedeemed * 9800 / 10000;
+        uint256 maxShares = Math.mulDiv(avail, 1e30, navShare);
+        if (shares <= maxShares) {
+            // Cash covers the whole sale: redeem it all, no haircut. Fees come
+            // out of gross, so the cash outflow never exceeds the gross.
+            sharesRedeemed = shares;
+        } else {
+            // Cash is the limit: the 2% haircut keeps the cash check exact
+            // against the low-cash fee and rounding.
+            sharesRedeemed = maxShares * 9800 / 10000;
+        }
         if (sharesRedeemed > 0) {
             payout = _redeemInstant(msg.sender, sharesRedeemed, 0, receiver, 0);
         }
-        sharesQueued = shares - sharesRedeemed;
-        if (sharesQueued > 0) {
-            // Queue dust under the minimum is paid by leaving it with the seller
-            // only when it is truly dust; otherwise it queues like any sale.
-            uint256 queuedGross = Math.mulDiv(sharesQueued, navShare, 1e30);
-            if (queuedGross >= MIN_QUEUE_GROSS_USD) {
-                _queueRedeem(msg.sender, queueReceiver, sharesQueued);
+        uint256 remainder = shares - sharesRedeemed;
+        if (remainder > 0) {
+            uint256 remainderGross = Math.mulDiv(remainder, navShare, 1e30);
+            if (remainderGross >= MIN_QUEUE_GROSS_USD) {
+                sharesQueued = remainder;
+                _queueRedeem(msg.sender, queueReceiver, remainder);
             } else {
-                sharesQueued = 0;
+                // Sub-$10 remainder cannot queue, and must not strand with the
+                // caller (the zap router has no way to return it): hand the
+                // shares straight back to the queue receiver (finding D).
+                _transfer(msg.sender, queueReceiver, remainder);
             }
         }
         if (payout < minPayout) revert TooLittlePayout(payout, minPayout);

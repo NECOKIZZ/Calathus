@@ -26,6 +26,9 @@ contract BasketTest is Test {
     function setUp() public {
         prices = new MockPriceAdapter();
         factory = new BasketFactory(address(this), prices);
+        // Fresh HYPE price: creation reverts while unset/stale. $40 keeps the
+        // 1-HYPE leg under the $48 seed target the Variants tests exercise.
+        factory.setHypePriceUsd18(40e18);
         nvda = stock("NVIDIA", "NVDAB", 18, 200e18, BasketFactory.Kind.STOCK);
         msft = stock("Microsoft", "MSFTB", 18, 500e18, BasketFactory.Kind.STOCK);
         avgo = stock("Broadcom", "AVGOB", 18, 350e18, BasketFactory.Kind.STOCK);
@@ -134,6 +137,25 @@ contract BasketTest is Test {
         assertEq(factory.basketCount(), 1);
         assertTrue(factory.isBasket(address(v)));
         assertEq(v.creator(), kemi);
+    }
+
+    function test_create_reverts_when_hype_price_unset_or_stale_until_refreshed() public {
+        BasketFactory.NewBasket memory p = aiKings(100e18);
+        factory.setHypePriceUsd18(0);
+        vm.prank(kemi);
+        vm.expectRevert(BasketFactory.HypePriceStale.selector);
+        factory.createBasket(p);
+
+        factory.setHypePriceUsd18(66.47e18);
+        assertEq(factory.hypePriceUpdatedAt(), block.timestamp);
+        vm.warp(block.timestamp + 1 days + 1);
+        vm.prank(kemi);
+        vm.expectRevert(BasketFactory.HypePriceStale.selector);
+        factory.createBasket(p);
+
+        factory.setHypePriceUsd18(66.47e18);
+        create(p);
+        assertEq(factory.basketCount(), 1);
     }
 
     function test_rules_token_count() public {

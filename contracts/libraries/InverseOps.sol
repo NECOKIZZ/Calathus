@@ -38,7 +38,7 @@ library InverseOps {
     uint256 internal constant SPOT_WARN_BPS = 150;
     uint256 internal constant MAX_TRADE_BPS = 2500; // per-call order cap, % of NAV
     uint256 internal constant BREAKER_TRADE_BPS = 5000;
-    uint256 internal constant PRICE_LIMIT_BPS = 50; // max slippage from fresh mark
+    uint256 internal constant PRICE_LIMIT_BPS = 15; // max slippage from fresh mark (0.15%)
     uint256 internal constant MIN_ORDER_USD = 10e6; // Hyperliquid $10 minimum
     uint256 internal constant MIN_QUEUE_GROSS_USD = 10e6;
     uint256 internal constant SEED_TARGET_USD = 100e6;
@@ -50,6 +50,8 @@ library InverseOps {
     uint256 internal constant ORDER_TIMEOUT = 300;
     uint256 internal constant TRANSIT_FORCE_CLEAR_AFTER = 1 days;
     uint256 internal constant PENDING_TRADE_DEADLINE = 1 hours;
+    uint256 internal constant RESOLVE_DELAY = 1 hours; // guardian order-resolution timelock
+    uint256 internal constant MAX_ORDER_FAILURES = 3; // consecutive failed trade IOCs before breaker
 
     enum TransitKind { None, ToCore, FromCore }
     enum OrderKind { None, Trade, QueueDecrease, Rebalance, DailyReset, BreakerCut, SeedIncrease }
@@ -67,7 +69,11 @@ library InverseOps {
         TransitKind kind;
         uint256 amountUsd;
         uint256 baselineCoreCashUsd;
-        uint256 baselineBalanceUsd;
+        // cashUsd (balance minus mint escrow and seed commitments) when the
+        // transit started, adjusted for later legitimate cash flows. Arrival
+        // is never measured on the raw balance: escrowed dollars must not be
+        // able to fake a withdrawal landing (re-review finding A).
+        int256 baselineCashUsd;
         uint256 startedAt;
     }
 
@@ -85,6 +91,7 @@ library InverseOps {
         uint256 resetDay;
         bool keeperFilled;
         uint256 filledUsd;
+        uint256 resolveEta; // guardian resolution timelock, 0 = not queued
     }
 
     struct RedeemRequest {
@@ -138,6 +145,8 @@ library InverseOps {
         uint256 checkpointMarkPx;
         uint256 checkpointSpotPx;
         uint256 checkpointAt;
+        uint256 consecutiveOrderFailures;
+        bool seedWindowReopened;
     }
 
     event SeedCommitted(address indexed owner, address indexed receiver, uint256 usd, uint256 totalCommitUsd);
@@ -168,6 +177,9 @@ library InverseOps {
     event OrderConfirmed(uint128 indexed cloid, OrderKind kind, int256 deltaUsd);
     event OrderFailed(uint128 indexed cloid, OrderKind kind, uint8 reason);
     event OrderExpired(uint128 indexed cloid, OrderKind kind);
+    event OrderPartiallyConfirmed(uint128 indexed cloid, OrderKind kind, int256 filledDeltaUsd, int256 remainderDeltaUsd);
+    event OrderResolveQueued(uint128 indexed cloid, uint256 eta);
+    event OrderResolved(uint128 indexed cloid, OrderKind kind, int256 filledDeltaUsd, int256 remainderDeltaUsd);
     event TradeNetted(int256 pendingTradeUsd);
     event TransitStarted(TransitKind kind, uint256 amountUsd);
     event TransitConfirmed(TransitKind kind, uint256 amountUsd);
@@ -225,6 +237,17 @@ library InverseOps {
     }
 
 
+    function freshOk(Config memory cfg) public view returns (bool) {
+        try IHyperCoreAccountReader(cfg.reader).accountState(address(this), cfg.perpAsset, cfg.perpDexIndex) returns (
+            IHyperCoreAccountReader.AccountState memory s
+        ) {
+            return s.coreTime != 0 && s.coreTime + STALE_LIMIT >= block.timestamp && s.markPx != 0;
+        } catch {
+            return false;
+        }
+    }
+
+
     /// Actual EVM USDC attributable to the token (incl. queue reserve), derived
     /// from the balance. Escrowed mint/seed commitments are not NAV.
     function cashUsd(State storage S, Config memory cfg) public view returns (uint256) {
@@ -250,8 +273,8 @@ library InverseOps {
             if (arrived > S.transit.amountUsd) arrived = S.transit.amountUsd;
             return S.transit.amountUsd - arrived;
         }
-        uint256 bal = IERC20(cfg.usdc).balanceOf(address(this));
-        uint256 arrivedEvm = bal > S.transit.baselineBalanceUsd ? bal - S.transit.baselineBalanceUsd : 0;
+        int256 cashDelta = int256(cashUsd(S, cfg)) - S.transit.baselineCashUsd;
+        uint256 arrivedEvm = cashDelta > 0 ? uint256(cashDelta) : 0;
         uint256 coreDrop = S.transit.baselineCoreCashUsd > s.coreCashUsd
             ? S.transit.baselineCoreCashUsd - s.coreCashUsd
             : 0;
@@ -321,11 +344,14 @@ library InverseOps {
     }
 
 
+    /// Mint/redeem pricing gate. An outstanding order or a transit does NOT
+    /// block mint/redeem: the trade obligation accrues to pendingTradeUsd and
+    /// flushes once the order/transit clears (finding C). Only placing a new
+    /// order needs the one-outstanding guard. The pending cap below still
+    /// bounds how far leverage can drift while an order is stuck.
     function checkInstantOpen(State storage S, Config memory cfg) public view {
         if (!S.seeded) revert NotSeeded();
         if (S.woundDown) revert Paused();
-        if (S.transit.kind != TransitKind.None) revert InTransit();
-        if (S.outstandingOrder.cloid != 0) revert OrderOutstanding();
         if (S.pendingTradeUsd != 0) {
             uint256 absPending = S.pendingTradeUsd < 0 ? uint256(-S.pendingTradeUsd) : uint256(S.pendingTradeUsd);
             int256 nav = totalAssetsSigned(S, cfg);
@@ -347,9 +373,15 @@ library InverseOps {
     function _startTransitToCore(State storage S, Config memory cfg, uint256 amount, IHyperCoreAccountReader.AccountState memory s) internal {
         if (amount == 0) return;
         if (S.transit.kind != TransitKind.None) revert InTransit();
-        S.transit = Transit(TransitKind.ToCore, amount, s.coreCashUsd, IERC20(cfg.usdc).balanceOf(address(this)), block.timestamp);
-        // The USDC leaves this contract for the CoreWriter/system account in the
-        // same call the token itself makes; arrival is proven by coreCash rising.
+        S.transit = Transit(TransitKind.ToCore, amount, s.coreCashUsd, int256(cashUsd(S, cfg)), block.timestamp);
+        // WARNING, production wiring (finding E): this mock seam sends USDC to
+        // the coreWriter address so tests can hold and release it. Real USDC
+        // reaches HyperCore by transfer to the USDC HyperCore SYSTEM address,
+        // never to CoreWriter: sending it to CoreWriter in production would
+        // lose the funds. Production must (1) transfer USDC to its system
+        // address, (2) move it from spot into the builder dex's perp margin
+        // with the matching CoreWriter action, and (3) prove arrival on that
+        // dex's balance (the reader's coreCash must be that dex balance).
         IERC20(cfg.usdc).safeTransfer(cfg.coreWriter, amount);
         _sendCoreAction(cfg, CoreWriterActions.encodeUsdTransfer(true, amount));
         emit TransitStarted(TransitKind.ToCore, amount);
@@ -360,14 +392,27 @@ library InverseOps {
         if (amount == 0) return;
         if (S.transit.kind != TransitKind.None) revert InTransit();
         S.transit =
-            Transit(TransitKind.FromCore, amount, s.coreCashUsd, IERC20(cfg.usdc).balanceOf(address(this)), block.timestamp);
+            Transit(TransitKind.FromCore, amount, s.coreCashUsd, int256(cashUsd(S, cfg)), block.timestamp);
+        // Production reverse of the ToCore warning above: move perp margin
+        // back to spot with the matching CoreWriter action, then withdraw via
+        // the USDC system address. Never expect USDC from CoreWriter itself.
         _sendCoreAction(cfg, CoreWriterActions.encodeUsdTransfer(false, amount));
         emit TransitStarted(TransitKind.FromCore, amount);
     }
 
 
+    /// Record a legitimate cashUsd flow during a FromCore transit (mint in,
+    /// redeem/queue payout out) so it is not mistaken for the withdrawal
+    /// arriving, and does not delay confirmation either. Escrow movements do
+    /// not change cashUsd and need no note; requestMint and seed commits are
+    /// blocked during transit outright (finding A).
+    function noteCashFlow(State storage S, int256 deltaCashUsd) public {
+        if (S.transit.kind == TransitKind.FromCore) S.transit.baselineCashUsd += deltaCashUsd;
+    }
+
+
     /// Permissionless. No keeper-supplied amount: arrival must be observed in
-    /// coreCash (ToCore) or in this contract's USDC balance (FromCore).
+    /// coreCash (ToCore) or in cashUsd, balance minus escrow (FromCore).
     function confirmTransit(State storage S, Config memory cfg) public {
         if (S.transit.kind == TransitKind.None) revert NotDue();
         IHyperCoreAccountReader.AccountState memory s = state(cfg);
@@ -375,8 +420,8 @@ library InverseOps {
         if (S.transit.kind == TransitKind.ToCore) {
             if (_transitUnarrivedUsd(S, cfg, s) > 1) revert NotDue();
         } else {
-            uint256 bal = IERC20(cfg.usdc).balanceOf(address(this));
-            uint256 arrived = bal > S.transit.baselineBalanceUsd ? bal - S.transit.baselineBalanceUsd : 0;
+            int256 cashDelta = int256(cashUsd(S, cfg)) - S.transit.baselineCashUsd;
+            uint256 arrived = cashDelta > 0 ? uint256(cashDelta) : 0;
             if (arrived + 1 < S.transit.amountUsd) revert NotDue();
         }
         TransitKind kind = S.transit.kind;
@@ -473,6 +518,7 @@ library InverseOps {
             batchId,
             resetDay,
             false,
+            0,
             0
         );
         S.outstandingCloidByKind[kind] = cloid;
@@ -569,34 +615,112 @@ library InverseOps {
     }
 
 
-    /// Finalise an order only when the keeper attested a fill AND a fresh
-    /// reading from a later block/core time shows the position moved by the
-    /// expected size (90-110%). Liquidations/ADL also move the position, so an
-    /// overshoot does not confirm: it trips the breaker for guardian review.
-    /// Returns false without finalising when proof is not there yet.
+    /// Filled share of an order from the observed position move, in bps of
+    /// the expected move. 0 when the position did not move the right way.
+    function _fillBps(int256 actual, int256 expected) internal pure returns (uint256) {
+        if (expected == 0 || actual == 0) return 0;
+        if ((actual < 0) != (expected < 0)) return 0;
+        uint256 a = actual < 0 ? uint256(-actual) : uint256(actual);
+        uint256 e = expected < 0 ? uint256(-expected) : uint256(expected);
+        return a * 10000 / e;
+    }
+
+
+    /// Finalise the filled part of an order and return the unfilled remainder
+    /// to pendingTradeUsd, so a partial IOC fill never freezes the token
+    /// (finding B). QueueDecrease is the exception: its batch target already
+    /// tracks the remainder and _finaliseOrder places the next funding round,
+    /// so accruing it again would double-count. `checkpoint` is false for a
+    /// guardian resolution of an overshoot, where the extra move was not the
+    /// order's and must stay visible to the tracking check.
+    function _settleOrder(State storage S, Config memory cfg, Order memory o, uint256 fillBps, IHyperCoreAccountReader.AccountState memory s, bool checkpoint) internal returns (int256 filledDelta, int256 remainderDelta) {
+        if (fillBps >= 9000) {
+            filledDelta = o.deltaUsd;
+        } else {
+            filledDelta = o.deltaUsd * int256(fillBps) / 10000;
+        }
+        remainderDelta = o.deltaUsd - filledDelta;
+        _clearOrder(S);
+        if (filledDelta == 0) {
+            _unwindOrder(S, cfg, o);
+            return (0, o.deltaUsd);
+        }
+        S.consecutiveOrderFailures = 0;
+        Order memory filled = o;
+        filled.deltaUsd = filledDelta;
+        _finaliseOrder(S, cfg, filled, s, checkpoint);
+        // Only Trade and SeedIncrease remainders accrue: QueueDecrease's batch
+        // target tracks its remainder, and rebalance/reset/breaker deltas are
+        // recomputed from the target on retry, so accruing would double-count.
+        if (remainderDelta != 0 && (o.kind == OrderKind.Trade || o.kind == OrderKind.SeedIncrease)) {
+            accruePending(S, remainderDelta);
+        }
+    }
+
+
+    /// Finalise an order when a fresh reading from a later block/core time
+    /// shows the position moved. Normally the keeper must first attest the
+    /// orderStatus result for the cloid; once ORDER_TIMEOUT has passed the
+    /// position proof alone is enough, so a dead keeper cannot freeze the
+    /// token. A 90-110% move finalises in full, a 10-90% move finalises pro
+    /// rata with the rest returned to pendingTradeUsd, and an overshoot past
+    /// 110% trips the breaker and waits for the guardian's timelocked
+    /// resolution instead of finalising blind. Returns false without
+    /// finalising when proof is not there yet.
     function confirmOrder(State storage S, Config memory cfg, uint128 cloid) public returns (bool) {
         if (S.outstandingOrder.cloid == 0) revert NoOrder();
         if (S.outstandingOrder.cloid != cloid) revert BadCloid();
-        if (!S.outstandingOrder.keeperFilled) revert NotDue();
+        if (!S.outstandingOrder.keeperFilled && block.timestamp < S.outstandingOrder.placedAt + ORDER_TIMEOUT) {
+            revert NotDue();
+        }
         if (block.number <= S.outstandingOrder.placedBlock) revert NotDue();
         IHyperCoreAccountReader.AccountState memory s = state(cfg);
         fresh(s);
         if (s.coreTime <= S.outstandingOrder.placedCoreTime) revert NotDue();
-        int256 actual = _positionDelta(S, s);
-        int256 expected = S.outstandingOrder.expectedSizeDelta;
-        if (!_deltaMatches(actual, expected, 9000, 11000)) {
-            if (_deltaMatches(actual, expected, 11001, type(uint256).max / 10000)) {
-                S.breakerTripped = true;
-                S.mintsPaused = true;
-                emit BreakerTripped("position overshoot");
-            }
+        uint256 fillBps = _fillBps(_positionDelta(S, s), S.outstandingOrder.expectedSizeDelta);
+        if (fillBps > 11000) {
+            _trip(S, "position overshoot");
             return false;
         }
+        if (fillBps < 1000) return false;
         Order memory o = S.outstandingOrder;
-        _clearOrder(S);
-        emit OrderConfirmed(cloid, o.kind, o.deltaUsd);
-        _finaliseOrder(S, cfg, o, s);
+        (int256 filledDelta, int256 remainderDelta) = _settleOrder(S, cfg, o, fillBps, s, true);
+        if (remainderDelta == 0) emit OrderConfirmed(cloid, o.kind, filledDelta);
+        else emit OrderPartiallyConfirmed(cloid, o.kind, filledDelta, remainderDelta);
         return true;
+    }
+
+
+    /// Guardian queues a resolution for an order confirmOrder cannot settle
+    /// (overshoot, opposite move, or a fill the keeper never attested and the
+    /// timeout path cannot prove). The timelock gives holders and the keeper
+    /// a window to settle it normally first.
+    function queueResolveOrder(State storage S, uint128 cloid) public {
+        if (S.outstandingOrder.cloid == 0) revert NoOrder();
+        if (S.outstandingOrder.cloid != cloid) revert BadCloid();
+        S.outstandingOrder.resolveEta = block.timestamp + RESOLVE_DELAY;
+        emit OrderResolveQueued(cloid, S.outstandingOrder.resolveEta);
+    }
+
+
+    /// Guardian resolves the order against the observed position after the
+    /// timelock: the filled part finalises pro rata (an overshoot counts as
+    /// fully filled, without a tracking checkpoint), the remainder returns to
+    /// pendingTradeUsd, and a position that never moved unwinds the order.
+    /// The order never stays outstanding forever (finding B).
+    function resolveOrder(State storage S, Config memory cfg, uint128 cloid) public {
+        if (S.outstandingOrder.cloid == 0) revert NoOrder();
+        if (S.outstandingOrder.cloid != cloid) revert BadCloid();
+        if (S.outstandingOrder.resolveEta == 0 || block.timestamp < S.outstandingOrder.resolveEta) {
+            revert TimeoutNotReached();
+        }
+        IHyperCoreAccountReader.AccountState memory s = state(cfg);
+        fresh(s);
+        uint256 fillBps = _fillBps(_positionDelta(S, s), S.outstandingOrder.expectedSizeDelta);
+        Order memory o = S.outstandingOrder;
+        (int256 filledDelta, int256 remainderDelta) =
+            _settleOrder(S, cfg, o, fillBps, s, fillBps <= 11000);
+        emit OrderResolved(cloid, o.kind, filledDelta, remainderDelta);
     }
 
 
@@ -652,37 +776,47 @@ library InverseOps {
         } else if (o.kind == OrderKind.QueueDecrease) {
             _unlockBatch(S, o.batchId);
             accruePending(S, o.deltaUsd);
-        } else {
-            // Trade / rebalance / reset / breaker obligation is still owed.
+        } else if (o.kind == OrderKind.Trade) {
+            // Trade obligation is still owed. Rebalance/reset/breaker deltas
+            // are recomputed from the target on retry, never accrued.
             accruePending(S, o.deltaUsd);
-            if (o.kind == OrderKind.Trade) {
-                S.breakerTripped = true;
-                S.mintsPaused = true;
-                emit BreakerTripped("order failed");
-            }
+            // One failed IOC is routine on a thin book: the obligation is
+            // back in pendingTradeUsd and flushTrade retries it. Only
+            // repeated consecutive failures trip the breaker (finding H);
+            // a leverage breach trips it separately in tripBreaker.
+            S.consecutiveOrderFailures++;
+            if (S.consecutiveOrderFailures >= MAX_ORDER_FAILURES) _trip(S, "order failed repeatedly");
         }
     }
 
 
-    function _finaliseOrder(State storage S, Config memory cfg, Order memory o, IHyperCoreAccountReader.AccountState memory s) internal {
+    function _finaliseOrder(State storage S, Config memory cfg, Order memory o, IHyperCoreAccountReader.AccountState memory s, bool checkpoint) internal {
         if (o.kind == OrderKind.SeedIncrease) {
             _finaliseSeed(S, cfg, s);
         } else if (o.kind == OrderKind.QueueDecrease) {
             QueueBatch storage b = S.queueBatches[o.batchId - 1];
             b.filledDelta += o.deltaUsd;
-            if (b.filledDelta != b.targetDelta) {
+            int256 remaining = b.targetDelta - b.filledDelta;
+            uint256 absRemaining = remaining < 0 ? uint256(-remaining) : uint256(remaining);
+            if (absRemaining >= MIN_ORDER_USD) {
                 // Per-call cap: fund the rest in the next round, still locked.
-                int256 remaining = _capDelta(S, cfg, b.targetDelta - b.filledDelta, MAX_TRADE_BPS);
-                _placeOrder(S, cfg, OrderKind.QueueDecrease, remaining, 0, o.batchId, 0, s);
+                int256 capped = _capDelta(S, cfg, remaining, MAX_TRADE_BPS);
+                uint128 next = _placeOrder(S, cfg, OrderKind.QueueDecrease, capped, 0, o.batchId, 0, s);
+                if (next == 0) {
+                    _crystalliseBatch(S, cfg, o.batchId, s);
+                    if (checkpoint) _checkpoint(S, cfg, s);
+                }
             } else {
+                // Fully funded, or the shortfall left is under the $10 order
+                // minimum and cash plus the withdrawal covers it.
                 _crystalliseBatch(S, cfg, o.batchId, s);
-                _checkpoint(S, cfg, s);
+                if (checkpoint) _checkpoint(S, cfg, s);
             }
         } else if (
             o.kind == OrderKind.Rebalance || o.kind == OrderKind.DailyReset || o.kind == OrderKind.BreakerCut
         ) {
             if (o.kind == OrderKind.DailyReset) S.lastResetDay = o.resetDay;
-            _checkpoint(S, cfg, s);
+            if (checkpoint) _checkpoint(S, cfg, s);
         }
         // Trade flushes deliberately do not re-checkpoint: the tracking stretch
         // must not reset on every mint/sale or drift would be hidden.
@@ -734,7 +868,10 @@ library InverseOps {
         S.seedInFlightUsd = 0;
         S.seedPending = false;
         S.seeded = true;
-        if (fee > 0) IERC20(cfg.usdc).safeTransfer(cfg.treasury, fee);
+        if (fee > 0) {
+            noteCashFlow(S, -int256(fee));
+            IERC20(cfg.usdc).safeTransfer(cfg.treasury, fee);
+        }
         // Shares priced from fresh NAV at fill: total assets after the seed fee,
         // at $1.00, split pro rata to commitments. Everyone enters at one price.
         uint256 nav = totalAssetsUsd(S, cfg);
@@ -818,6 +955,7 @@ library InverseOps {
         if (cashUsd(S, cfg) < r.payout + r.exitFee) return false;
         r.done = true;
         S.redeemReserveUsd -= r.payout + r.exitFee;
+        noteCashFlow(S, -int256(r.payout + r.exitFee));
         if (r.exitFee > 0) IERC20(cfg.usdc).safeTransfer(cfg.treasury, r.exitFee);
         if (r.payout > 0) IERC20(cfg.usdc).safeTransfer(r.receiver, r.payout);
         emit RedeemPaid(id, r.receiver, r.payout);

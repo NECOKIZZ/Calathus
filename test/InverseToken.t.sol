@@ -211,22 +211,26 @@ contract InverseTokenTest is Test {
     }
 
     // ------------------------------------------------------------- transit
-    function test_transit_pauses_instant_but_queue_stays_open() public {
+    function test_mint_redeem_accrue_while_order_and_transit_pending() public {
         seed(1000 * USD);
         vm.prank(bob);
         token.mint(100 * USD, 0, bob, 0); // order + transit now outstanding
+        // Finding C: basket buys must not revert here. The mint prices at NAV
+        // and its short obligation accrues to pendingTradeUsd.
         vm.prank(bob);
-        vm.expectRevert();
-        token.mint(10 * USD, 0, bob, 0);
+        uint256 shares = token.mint(10 * USD, 0, bob, 0);
+        assertGt(shares, 9e18, "mint succeeds while order outstanding");
+        assertEq(token.pendingTradeUsd(), int256(10 * USD), "obligation accrued, no second order");
         vm.prank(alice);
-        vm.expectRevert();
-        token.redeem(10e18, 0, alice, 0);
+        uint256 payout = token.redeem(10e18, 0, alice, 0);
+        assertGt(payout, 9 * USD, "redeem succeeds while order outstanding");
+        assertLt(token.pendingTradeUsd(), int256(USD), "sale netted against the accrued mint");
         vm.prank(alice);
         uint256 id = token.requestRedeem(10e18, alice);
         assertEq(id, 0, "queue stays open");
         settle(-1090 * int256(USD), 981 * int256(USD), 100e18);
-        // No double count after arrival: cash 109 + equity 981 = NAV 1090.
-        assertEq(token.navUsd(), 1090 * USD);
+        // No double count after arrival: NAV is seed 990 + 100 + 10 - 10, fees aside.
+        assertApproxEqAbs(token.navUsd(), 1090 * USD, USD / 10);
     }
 
     function test_confirm_transit_requires_observed_arrival() public {
@@ -249,7 +253,7 @@ contract InverseTokenTest is Test {
         int256 delta = token.outstandingDeltaUsd();
         assertTrue(cloid != 0, "cut order placed in the same call");
         assertEq(delta, -49 * int256(USD), "short cut by NAV that left, floored to $1 step");
-        assertEq(writer.lastPriceLimit(), 100_500_000_000_000_000_000, "IOC limit +0.5%");
+        assertEq(writer.lastPriceLimit(), 100_150_000_000_000_000_000, "IOC limit +0.15%, set in contract");
         settle(-940_275_000, 846_247_500, 100e18);
         assertApproxEqAbs(token.leverageBps(), 10000, 5, "leverage restored, no jump");
         assertApproxEqAbs(token.freeCashUsd(), token.navUsd() / 10, 2, "cash back at target");
@@ -373,16 +377,41 @@ contract InverseTokenTest is Test {
         assertTrue(token.confirmOrder(cloid));
     }
 
-    function test_fail_order_restores_pending_and_trips_breaker() public {
+    function test_single_failed_ioc_retries_without_tripping_breaker() public {
         seed(1000 * USD);
         vm.prank(bob);
         token.mint(100 * USD, 0, bob, 0);
         uint128 cloid = token.outstandingCloid();
         vm.warp(block.timestamp + 1);
         fresh(-990 * int256(USD), 981 * int256(USD), 100e18); // unmoved
-        token.failOrder(cloid, 1); // iocCancelRejected
-        assertEq(token.pendingTradeUsd(), int256(100 * USD), "obligation restored");
-        assertTrue(token.breakerTripped());
+        token.failOrder(cloid, 1); // iocCancelRejected, routine on a thin book
+        assertEq(token.pendingTradeUsd(), int256(100 * USD), "obligation restored for retry");
+        assertFalse(token.breakerTripped(), "one failed IOC does not trip the breaker");
+        assertEq(token.consecutiveOrderFailures(), 1);
+        token.confirmTransit(); // margin arrival observed in coreCash
+        uint128 retry = token.flushTrade();
+        assertTrue(retry != 0 && retry != cloid, "failed trade retried from pendingTradeUsd");
+    }
+
+    function test_repeated_failed_iocs_trip_breaker() public {
+        seed(1000 * USD);
+        vm.prank(bob);
+        token.mint(100 * USD, 0, bob, 0);
+        fresh(-990 * int256(USD), 981 * int256(USD), 100e18);
+        token.confirmTransit();
+        for (uint256 i = 0; i < 3; ++i) {
+            uint128 cloid = token.outstandingCloid();
+            assertTrue(cloid != 0);
+            vm.warp(block.timestamp + 1);
+            fresh(-990 * int256(USD), 981 * int256(USD), 100e18); // unmoved
+            token.failOrder(cloid, 1);
+            if (i < 2) {
+                assertFalse(token.breakerTripped());
+                assertTrue(token.flushTrade() != 0, "retry placed");
+            }
+        }
+        assertTrue(token.breakerTripped(), "third consecutive failure trips");
+        assertTrue(token.mintsPaused());
     }
 
     function test_expire_order_after_timeout() public {
@@ -422,7 +451,7 @@ contract InverseTokenTest is Test {
         token.rebalance(0);
         int256 delta = token.outstandingDeltaUsd();
         assertEq(delta, -150 * int256(USD), "size cap per call");
-        assertEq(writer.lastPriceLimit(), 150_750_000_000_000_000_000, "mark +0.5% limit");
+        assertEq(writer.lastPriceLimit(), 150_225_000_000_000_000_000, "mark +0.15% limit");
     }
 
     function test_rebalance_size_step_rounding() public {
@@ -529,6 +558,177 @@ contract InverseTokenTest is Test {
         token.mint(10 * USD, 0, bob, 0);
         vm.prank(alice);
         token.requestRedeem(10e18, alice);
+    }
+
+
+    // ------------------------------------------------- re-review round A-H
+    /// A: escrowed mint dollars must not fake a withdrawal's arrival.
+    function test_pending_mint_cannot_fake_withdrawal_arrival() public {
+        seed(1000 * USD);
+        // Escrow sits in the raw balance before the transit even starts.
+        vm.prank(bob);
+        token.requestMint(100 * USD, 0, bob);
+        vm.prank(alice);
+        token.redeem(50e18, 0, alice, 0); // cut order + FromCore refill transit
+        assertEq(uint8(token.transitKind()), uint8(InverseToken.TransitKind.FromCore));
+        uint256 transitAmt = token.transitAmountUsd();
+        assertGt(transitAmt, 40 * USD);
+        // The attack: a fresh escrow at least the transit amount, then confirm.
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.InTransit.selector);
+        token.requestMint(100 * USD, 0, bob);
+        // Core side has debited the withdrawal; EVM side has not received it.
+        fresh(-990 * int256(USD), 846_247_500, 100e18);
+        // The pre-existing escrow does not count as arrival either.
+        vm.expectRevert(InverseToken.NotDue.selector);
+        token.confirmTransit();
+        uint256 navBefore = token.navUsd();
+        // Real arrival lands: only now does confirmation succeed, NAV unchanged.
+        writer.releaseUsd(address(usdc), address(token), transitAmt);
+        token.confirmTransit();
+        assertEq(uint8(token.transitKind()), uint8(InverseToken.TransitKind.None));
+        assertApproxEqAbs(token.navUsd(), navBefore, USD / 100, "arrival is not new NAV");
+    }
+
+    /// B: a 50% IOC fill finalises pro rata, remainder back to pending.
+    function test_partial_fill_finalises_pro_rata() public {
+        seed(1000 * USD);
+        vm.prank(bob);
+        token.mint(100 * USD, 0, bob, 0);
+        uint128 cloid = token.outstandingCloid();
+        token.confirmOrderStatus(cloid, 50 * USD);
+        vm.roll(block.number + 1);
+        vm.warp(block.timestamp + 1);
+        // Position grew by half the expected $100.
+        fresh(-1040 * int256(USD), 981 * int256(USD), 100e18);
+        assertTrue(token.confirmOrder(cloid), "partial fill confirms");
+        assertEq(token.outstandingCloid(), 0, "order cleared, token not frozen");
+        assertEq(token.pendingTradeUsd(), int256(50 * USD), "unfilled half owed again");
+        assertFalse(token.breakerTripped());
+        token.confirmTransit();
+        assertTrue(token.flushTrade() != 0, "remainder retries as a new order");
+    }
+
+    /// B: overshoot trips the breaker but the guardian can resolve it.
+    function test_overshoot_resolved_by_guardian_after_timelock() public {
+        seed(1000 * USD);
+        vm.prank(bob);
+        token.mint(100 * USD, 0, bob, 0);
+        uint128 cloid = token.outstandingCloid();
+        token.confirmOrderStatus(cloid, 100 * USD);
+        vm.roll(block.number + 1);
+        vm.warp(block.timestamp + 1);
+        fresh(-1200 * int256(USD), 981 * int256(USD), 100e18); // moved 210% of expected
+        assertFalse(token.confirmOrder(cloid), "overshoot does not finalise blind");
+        assertTrue(token.breakerTripped());
+        assertEq(token.outstandingCloid(), cloid, "still outstanding until resolved");
+        vm.prank(alice);
+        vm.expectRevert(InverseToken.NotGuardian.selector);
+        token.queueResolveOrder(cloid);
+        token.queueResolveOrder(cloid);
+        vm.expectRevert(InverseToken.TimeoutNotReached.selector);
+        token.resolveOrder(cloid);
+        vm.warp(block.timestamp + 1 hours);
+        fresh(-1200 * int256(USD), 981 * int256(USD), 100e18);
+        token.resolveOrder(cloid);
+        assertEq(token.outstandingCloid(), 0, "resolved, not frozen forever");
+        assertEq(token.pendingTradeUsd(), 0, "overshoot counts as fully filled");
+    }
+
+    /// B: after ORDER_TIMEOUT the position proof alone confirms, dead keeper or not.
+    function test_confirm_order_after_timeout_without_keeper_attestation() public {
+        seed(1000 * USD);
+        vm.prank(bob);
+        token.mint(100 * USD, 0, bob, 0);
+        uint128 cloid = token.outstandingCloid();
+        vm.roll(block.number + 1);
+        vm.warp(block.timestamp + 301);
+        fresh(-1090 * int256(USD), 981 * int256(USD), 100e18);
+        assertTrue(token.confirmOrder(cloid), "no attestation needed after timeout");
+        assertEq(token.outstandingCloid(), 0);
+    }
+
+    /// D: cash covers all -> full redeem, no 98% haircut.
+    function test_redeem_up_to_full_when_cash_covers() public {
+        seed(1000 * USD);
+        vm.prank(alice);
+        (uint256 payout, uint256 redeemed, uint256 queued) = token.redeemUpTo(50e18, 0, alice);
+        assertEq(redeemed, 50e18, "all shares redeemed");
+        assertEq(queued, 0);
+        assertGt(payout, 49 * USD);
+        assertEq(token.balanceOf(alice), 940e18);
+    }
+
+    /// D: sub-$10 remainder goes back to the queue receiver, never strands.
+    function test_redeem_up_to_sub10_remainder_returned_to_receiver() public {
+        seed(1000 * USD);
+        // Cash $99 covers $99 of a $105 sale; haircut redeems $97.02 and the
+        // $7.98 remainder is under the queue minimum.
+        vm.prank(alice);
+        (uint256 payout, uint256 redeemed, uint256 queued) = token.redeemUpToFor(105e18, 0, alice, bob);
+        assertGt(payout, 0);
+        assertEq(queued, 0, "dust remainder does not queue");
+        assertEq(token.balanceOf(bob), 105e18 - redeemed, "remainder shares returned to receiver");
+        assertEq(token.balanceOf(alice), 990e18 - 105e18, "nothing stranded with the caller");
+        assertEq(token.queuedShares(), 0);
+    }
+
+    /// F: $1 minimum commitment and a committer cap bound the payout loop.
+    function test_seed_dust_commitment_rejected_and_committer_cap() public {
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(InverseToken.CommitTooSmall.selector, USD / 2));
+        token.commitSeed(USD / 2);
+        for (uint256 i = 0; i < 256; ++i) {
+            address who = address(uint160(0xC0FFEE + i));
+            usdc.mint(who, USD);
+            vm.startPrank(who);
+            usdc.approve(address(token), USD);
+            token.commitSeed(USD);
+            vm.stopPrank();
+        }
+        assertEq(token.seedCommitterCount(), 256);
+        address extra = makeAddr("extra");
+        usdc.mint(extra, USD);
+        vm.startPrank(extra);
+        usdc.approve(address(token), USD);
+        vm.expectRevert(InverseToken.TooManyCommitters.selector);
+        token.commitSeed(USD);
+        vm.stopPrank();
+        // Finalise still works with a full committer list: $256 seed fills.
+        token.executeSeed();
+        settle(-253_440_000, 228_096_000, 100e18);
+        assertTrue(token.seeded());
+        assertGt(token.totalSupply(), 250e18);
+    }
+
+    /// G: caller price limit beyond 0.15% of mark is rejected, inside accepted.
+    function test_caller_price_limit_beyond_bound_rejected() public {
+        seed(1000 * USD);
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.BadPriceLimit.selector);
+        token.mint(100 * USD, 0, bob, 99.8e18); // 0.2% under mark, past the bound
+        vm.prank(bob);
+        token.mint(100 * USD, 0, bob, 99.9e18); // 0.1% under mark, inside
+        assertEq(writer.lastPriceLimit(), 99.9e18, "caller's tighter limit honoured");
+    }
+
+    /// Low: seed window starts at first commitment; guardian reopens once.
+    function test_seed_window_starts_at_first_commitment_and_reopens_once() public {
+        vm.warp(block.timestamp + 30 days); // long after deployment
+        vm.prank(alice);
+        token.commitSeed(50 * USD);
+        assertEq(token.seedDeadline(), block.timestamp + 7 days, "window from first commit");
+        vm.warp(block.timestamp + 7 days + 1);
+        vm.prank(alice);
+        token.refundSeed();
+        // Expiry with no commitments left: guardian reopens once.
+        token.reopenSeedWindow();
+        vm.prank(alice);
+        token.commitSeed(1000 * USD);
+        fresh(0, 0, 100e18);
+        token.executeSeed();
+        settle(-990 * int256(USD), 891 * int256(USD), 100e18);
+        assertTrue(token.seeded());
     }
 
     // ------------------------------------------------------------- fuzz
