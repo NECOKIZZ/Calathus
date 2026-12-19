@@ -1,0 +1,12 @@
+{
+  "name": "calathus-runner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Agent-key runner for the Calathus inverse token: hedge to -1x, cash buffer, daily reset checkpoint, redeem queue.",
+  "scripts": {
+    "start": "node src/index.mjs",
+    "once": "node src/index.mjs --once",
+    "test": "node --test \"test/*.test.mjs\""
+  }
+}

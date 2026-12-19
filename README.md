@@ -23,6 +23,10 @@ The plan is in two specs: [`docs/SPEC.md`](docs/SPEC.md) for the core (stock tok
 | 5 | `BoostMarket` (Hearth-only Classic 2x) | to do, after the base layer is proven |
 | 6 | Steady 2x, Ember | roadmap |
 
+## Inverse tokens, reader and agent runner
+
+Each inverse token (e.g. iNVDA, −1x of a stock) lives on HyperEVM and owns its own Hyperliquid account. Trade-only agent wallets hedge it; they can trade but never withdraw. `HyperCoreAccountReader` reads the account through HyperEVM's live precompiles, and `runner/` is the off-chain program that runs an agent key: cash near 10% of NAV, short at −1x inside its band, daily reset and checkpoint at 21:00 UTC. Dry-run and testnet are the defaults. Elysium baskets will read the same account through Kinetiq's precompile once it serves data; until then `ElysiumAccountReaderStub` stands behind that interface and reverts. Not audited, not deployed to mainnet, no real money. See SPEC §3, §6, §9 and `runner/README.md`.
+
 ## Stock tokens per chain (live, 27 Nov 2026)
 
 | Chain | Stock tokens | With a fresh on-chain price (usable in a basket) | How we tested our contracts there |
