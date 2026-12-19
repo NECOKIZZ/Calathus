@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "build:single": "tsc -b && vite build --mode single",
     "preview": "vite preview",
+    "test": "node --test test/*.test.mjs",
     "build:fork": "tsc -b && VITE_LOCAL_FORK=1 vite build",
     "e2e:fork": "node e2e/fork.e2e.mjs"
   },

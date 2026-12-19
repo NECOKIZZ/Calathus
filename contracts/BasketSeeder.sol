@@ -24,8 +24,10 @@ interface IRouterForSeeder {
 /// @notice How it works, and why:
 /// - OPEN. Whoever opens a seed is the basket's creator. The basket is checked against every
 ///   creation rule first (factory.previewCreate), so money never goes into a basket that could not
-///   be created, and its seed target is fixed in dollars now. The creator's opening commitment must
-///   be at least 10% of the target and stays locked until the seed fills or is refunded, so a
+///   be created at open, and its seed target is fixed in dollars now. Preview cannot promise the
+///   fill price or route liquidity later; the fill's 98% value check guards that. The creator's
+///   opening commitment must be at least 10% of the target; only that 10% stays locked until the
+///   seed fills or is refunded, so a
 ///   creator has real money in what they ask others to back (owner's rule, 19 Dec 2026).
 /// - COMMIT. Anyone adds dollars, at least $1 each, up to 256 committers so the payout loop stays
 ///   inside a block. Others may take their money back before the seed fills; the creator may take
@@ -135,7 +137,9 @@ contract BasketSeeder is ReentrancyGuard {
         );
         _params.push(p);
         uint256 got = _commit(id, msg.sender, firstCommitUsd);
-        rounds[id].creatorLockedUsd = got;
+        // Lock only the required 10% (rounded up), never the whole opening commitment:
+        // anything above it stays withdrawable before fill.
+        rounds[id].creatorLockedUsd = got < minFirst ? got : minFirst;
         emit SeedOpened(id, msg.sender, target, block.timestamp + SEED_WINDOW, p.name);
     }
 
@@ -198,6 +202,8 @@ contract BasketSeeder is ReentrancyGuard {
     function fill(uint256 id, uint16[] calldata firstBps) external nonReentrant returns (address basket) {
         Round storage r = _round(id);
         if (r.status != Status.Open) revert NotOpen();
+        // Deadline means deadline: after day 7 the only path is refund, even if full.
+        if (block.timestamp > r.deadline) revert Closed();
         if (r.totalUsd < r.targetUsd) revert NotFull(r.totalUsd, r.targetUsd);
         BasketFactory.NewBasket memory p = _params[id];
         uint256 total = r.totalUsd;
@@ -226,8 +232,11 @@ contract BasketSeeder is ReentrancyGuard {
             paid += s;
             IERC20(basket).safeTransfer(who, s);
         }
-        // Rounding dust (a few wei of shares, any unspent dollars) goes to the creator.
+        // Rounding dust (a few wei of shares) and any unspent dollars the router returned
+        // from partial fills go to the creator; nothing strands here or in the router.
         if (shares > paid) IERC20(basket).safeTransfer(r.creator, shares - paid);
+        uint256 unspent = usd.balanceOf(address(this));
+        if (unspent != 0) usd.safeTransfer(r.creator, unspent);
         emit SeedFilled(id, basket, total, fee, shares);
     }
 

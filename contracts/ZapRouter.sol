@@ -231,7 +231,8 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         uint256 creatorFee = usdIn * v.creatorFeeBps() / 10_000;
         if (protocolFee != 0) usd.safeTransfer(feeTo, protocolFee);
         if (creatorFee != 0) usd.safeTransfer(v.creator(), creatorFee);
-        uint256[] memory bought = _buyAll(tokens, split, firstBps, usdIn - protocolFee - creatorFee);
+        (uint256[] memory bought, uint256 unspent) = _buyAll(tokens, split, firstBps, usdIn - protocolFee - creatorFee);
+        if (unspent != 0) usd.safeTransfer(receiver, unspent); // partial fills never strand dollars here
 
         // the most shares what was bought covers, at the basket's current proportions
         uint256 supply = v.totalSupply();
@@ -315,7 +316,8 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         }
         uint256[] memory split = new uint256[](n);
         for (uint256 i; i < n; ++i) split[i] = p.weightsBps[i];
-        uint256[] memory bought = _buyAll(p.tokens, split, firstBps, usdIn - protocolFee);
+        (uint256[] memory bought, uint256 unspent) = _buyAll(p.tokens, split, firstBps, usdIn - protocolFee);
+        if (unspent != 0) usd.safeTransfer(msg.sender, unspent);
 
         BasketFactory.NewBasket memory q = p;
         q.seedAmounts = bought;
@@ -352,7 +354,8 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         usd.safeTransferFrom(msg.sender, address(this), usdIn);
         uint256[] memory split = new uint256[](n);
         for (uint256 i; i < n; ++i) split[i] = p.weightsBps[i];
-        uint256[] memory amounts = _buyAll(p.tokens, split, firstBps, usdIn);
+        (uint256[] memory amounts, uint256 unspent) = _buyAll(p.tokens, split, firstBps, usdIn);
+        if (unspent != 0) usd.safeTransfer(msg.sender, unspent); // back to the seeder, which pays the creator
         BasketFactory.NewBasket memory q = p;
         q.seedAmounts = amounts;
         for (uint256 i; i < n; ++i) IERC20(p.tokens[i]).forceApprove(factory, amounts[i]);
@@ -364,10 +367,13 @@ contract ZapRouter is Ownable, ReentrancyGuard {
     }
 
     // ------------------------------------------------------------------ swaps
+    /// @return bought per token, and unspent dollars a partial fill left behind. Callers must
+    /// return unspent to the payer; it must never strand in the router.
     function _buyAll(address[] memory tokens, uint256[] memory split, uint16[] calldata firstBps, uint256 amount)
         private
-        returns (uint256[] memory bought)
+        returns (uint256[] memory bought, uint256 unspent)
     {
+        uint256 usdBefore = usd.balanceOf(address(this));
         uint256 n = tokens.length;
         uint256 total;
         for (uint256 i; i < n; ++i) total += split[i];
@@ -388,6 +394,8 @@ contract ZapRouter is Ownable, ReentrancyGuard {
                 bought[i] = _trade(tokens[i], true, part, firstBps[i]);
             }
         }
+        uint256 spentActual = usdBefore - usd.balanceOf(address(this));
+        unspent = amount > spentActual ? amount - spentActual : 0;
     }
 
     /// Buy a stock with dollars, or sell it, across its routes. @return out what arrived, by balance

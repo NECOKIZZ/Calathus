@@ -30,7 +30,7 @@ export function SeedBar({ seed, now = Math.floor(Date.now() / 1000) }: { seed: S
     <div className={`seedbar ${seed.status}`}>
       <div className="seedbar-top">
         <span className={`seed-chip ${seed.status}`}>
-          {done && <CheckCircle2 size={12} strokeWidth={2.2} />} {STATUS_LABEL[seed.status]}
+          {done && <CheckCircle2 size={12} strokeWidth={2.2} />} {seed.example ? `Example · ${STATUS_LABEL[seed.status]}` : STATUS_LABEL[seed.status]}
         </span>
         <span className="num" style={{ fontSize: 13 }}>
           {usd(seed.committedUsd, 0)} <span className="dim">of {usd(seed.targetUsd, 0)}</span>

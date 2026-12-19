@@ -3,13 +3,29 @@
 // An i token seeds at $200 (InverseToken.commitSeed / executeSeed). A basket can be seeded by several
 // people through the BasketSeeder (open / commit / fill / refund). Both run a 7-day window from the
 // first commitment and refund everyone in full if the target isn't met. This file reads that state for
-// the seeding bar and sends the commit, fill and refund transactions. On a chain in preview (no
-// deployment) it returns example seeds so the page can be seen before launch.
+// the seeding bar and sends the commit, fill and refund transactions. Example seeds come back only on
+// a chain in preview (no deployment at all) so the page can be seen before launch. A live deployment
+// with nothing seeding yet returns empty lists, never examples. The pure rules live in seedingLogic.ts.
 
 import { parseAbi, parseUnits, type Address } from "viem";
-import { DEPLOYMENT } from "./chains";
+import { DEPLOYMENT, TARGET } from "./chains";
 import { DEFAULT_CREATOR_FEE_BPS, approveStep, chain, client, factoryAbi, run, type Leg, type OnStep } from "./onchain";
+import {
+  assertSeedable,
+  commitmentKey,
+  examplesAllowed,
+  filterNewlySeeded,
+  netSeedCommitUsd,
+  resolveMineUsd,
+  seedKey,
+  seedStatus,
+  withCommitment,
+  type CommitmentRecords,
+  type Seed,
+} from "./seedingLogic";
 import { walletClient } from "./wallet";
+
+export { seedStatus, type Seed, type SeedLeg, type SeedStatus } from "./seedingLogic";
 
 /** Every i token's seed target. Mirrors InverseToken.SEED_TARGET_USD (owner's decision, 19 Dec 2026). */
 export const INVERSE_SEED_TARGET_USD = 200;
@@ -25,6 +41,8 @@ const inverseAbi = parseAbi([
   "function commitSeed(uint256 usd) returns (uint256)",
   "function executeSeed() returns (uint256)",
   "function refundSeed() returns (uint256)",
+  "event SeedCommitted(address indexed payer, address indexed receiver, uint256 usd, uint256 totalCommitUsd)",
+  "event SeedRefunded(address indexed owner, uint256 usd)",
 ]);
 
 const seederAbi = parseAbi([
@@ -40,38 +58,73 @@ const seederAbi = parseAbi([
   "error TooSmall(uint256 amount, uint256 minimum)",
 ]);
 
-export type SeedStatus = "seeding" | "ready" | "seeded" | "refunding";
-
-/** One seed in progress or done, in dollars. `mine` is the connected wallet's commitment. */
-export interface Seed {
-  kind: "itoken" | "basket";
-  id: string; //           i token address, or the basket seed's round number
-  name: string;
-  symbol: string;
-  committedUsd: number;
-  targetUsd: number;
-  seeders: number;
-  deadline: number; //     unix seconds; 0 = the window starts with the first commitment
-  status: SeedStatus;
-  mineUsd: number;
-  creator?: Address;
-  basket?: Address; //      the basket once filled
-  tokens?: number; //       how many stocks, for a basket
-}
-
 const dollarDecimals = () => DEPLOYMENT?.dollar?.decimals ?? 6;
 const toUsd = (raw: bigint) => Number(raw) / 10 ** dollarDecimals();
 
-/** Status from the numbers, the same way the contracts decide. */
-export function seedStatus(s: { committedUsd: number; targetUsd: number; deadline: number; filled: boolean }, nowSec: number): SeedStatus {
-  if (s.filled) return "seeded";
-  if (s.deadline !== 0 && nowSec > s.deadline) return s.committedUsd >= s.targetUsd ? "ready" : "refunding";
-  return s.committedUsd >= s.targetUsd ? "ready" : "seeding";
+// ------------------------------------------- remembering an i token commitment
+// executeSeed zeroes seedCommitOf as it issues shares, so after an i token fills the
+// contract no longer says what the connected wallet put in, and the fully seeded alert
+// would never fire. The commitment is remembered in this browser instead, synced from
+// the contract on every read before the fill and recorded by the commit action itself,
+// because the commit that reaches $200 executes in the same flow with no read between.
+// Basket seeds need none of this. BasketSeeder.fill leaves commitOf in place.
+const COMMITMENTS_KEY = "calathus-seed-commitments";
+
+function commitmentRecords(): CommitmentRecords {
+  try {
+    const raw = JSON.parse(localStorage.getItem(COMMITMENTS_KEY) ?? "{}");
+    return raw && typeof raw === "object" ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+function rememberCommitment(wallet: Address, token: Address, usd: number) {
+  try {
+    const records = commitmentRecords();
+    const key = commitmentKey(TARGET.id, wallet, token);
+    if (records[key] === (usd > 0 ? usd : undefined)) return; // already exact, polls stay read only
+    localStorage.setItem(COMMITMENTS_KEY, JSON.stringify(withCommitment(records, key, usd)));
+  } catch {
+    /* storage blocked: the event recovery below is the fallback */
+  }
+}
+
+function recordedCommitment(wallet: Address, token: Address): number | undefined {
+  return commitmentRecords()[commitmentKey(TARGET.id, wallet, token)];
+}
+
+// Recovery for a seeder with no local record, for example one who committed from
+// another browser. The events survive executeSeed. Some RPCs refuse a log scan from
+// block zero, so a failure just leaves the local record as the source, and each
+// wallet and token pair is tried at most once per page load rather than every poll.
+const eventRecoveryTried = new Set<string>();
+
+async function recoverCommitmentFromEvents(token: Address, me: Address): Promise<number> {
+  const key = commitmentKey(TARGET.id, me, token);
+  if (eventRecoveryTried.has(key)) return 0;
+  eventRecoveryTried.add(key);
+  try {
+    const [committed, refunded] = await Promise.all([
+      client.getContractEvents({ address: token, abi: inverseAbi, eventName: "SeedCommitted", args: { receiver: me }, fromBlock: 0n }),
+      client.getContractEvents({ address: token, abi: inverseAbi, eventName: "SeedRefunded", args: { owner: me }, fromBlock: 0n }),
+    ]);
+    const net = netSeedCommitUsd(
+      committed.map((l) => l.args.usd ?? 0n),
+      refunded.map((l) => l.args.usd ?? 0n),
+      dollarDecimals(),
+    );
+    if (net > 0) rememberCommitment(me, token, net);
+    return net;
+  } catch {
+    return 0;
+  }
 }
 
 export async function readInverseSeeds(me?: Address): Promise<Seed[]> {
+  if (examplesAllowed(!!DEPLOYMENT)) return previewInverseSeeds();
   const list = Object.entries(DEPLOYMENT?.inverse ?? {});
-  if (!DEPLOYMENT || list.length === 0) return previewInverseSeeds();
+  if (list.length === 0) return []; // live chain, no i tokens yet. An empty state, not examples.
   const now = Math.floor(Date.now() / 1000);
   return Promise.all(
     list.map(async ([symbol, { token, stock }]) => {
@@ -83,6 +136,17 @@ export async function readInverseSeeds(me?: Address): Promise<Seed[]> {
         client.readContract({ ...c, functionName: "seedCommitterCount" }),
         me ? client.readContract({ ...c, functionName: "seedCommitOf", args: [me] }) : Promise.resolve(0n),
       ]);
+      const onchainMineUsd = toUsd(mine);
+      let mineUsd = onchainMineUsd;
+      if (me && !filled) {
+        // Keep the local record exact while the contract still knows, refunds included.
+        rememberCommitment(me, token, onchainMineUsd);
+      } else if (me && filled) {
+        // seedCommitOf was zeroed by executeSeed. The remembered commitment, or the
+        // events behind it, is what tells the alert this wallet seeded.
+        mineUsd = resolveMineUsd({ filled, onchainMineUsd, recordedUsd: recordedCommitment(me, token) });
+        if (mineUsd === 0) mineUsd = await recoverCommitmentFromEvents(token, me);
+      }
       const s = { committedUsd: filled ? INVERSE_SEED_TARGET_USD : toUsd(committed), targetUsd: INVERSE_SEED_TARGET_USD, deadline: Number(deadline), filled };
       return {
         kind: "itoken" as const,
@@ -92,15 +156,27 @@ export async function readInverseSeeds(me?: Address): Promise<Seed[]> {
         ...s,
         seeders: Number(seeders),
         status: seedStatus(s, now),
-        mineUsd: toUsd(mine),
+        mineUsd,
       };
     }),
   );
 }
 
+/** Symbol for a token address in a basket seed, from the deployment's own lists.
+ *  Falls back to a shortened address rather than inventing a name. */
+function symbolOf(token: Address): string {
+  const dep = DEPLOYMENT;
+  if (dep) {
+    for (const [symbol, m] of Object.entries(dep.markets)) if (m.token.toLowerCase() === token.toLowerCase()) return symbol;
+    for (const [symbol, inv] of Object.entries(dep.inverse ?? {})) if (inv.token.toLowerCase() === token.toLowerCase()) return symbol;
+  }
+  return `${token.slice(0, 6)}…${token.slice(-4)}`;
+}
+
 export async function readBasketSeeds(me?: Address): Promise<Seed[]> {
+  if (examplesAllowed(!!DEPLOYMENT)) return previewBasketSeeds();
   const seeder = DEPLOYMENT?.seeder;
-  if (!DEPLOYMENT || !seeder) return previewBasketSeeds();
+  if (!seeder) return []; // live chain without a seeder yet. An empty state, not an example.
   const c = { address: seeder, abi: seederAbi } as const;
   const n = Number(await client.readContract({ ...c, functionName: "roundCount" }));
   const now = Math.floor(Date.now() / 1000);
@@ -128,6 +204,8 @@ export async function readBasketSeeds(me?: Address): Promise<Seed[]> {
         creator,
         basket: filled ? basket : undefined,
         tokens: p.tokens.length,
+        creatorFeeBps: Number(p.creatorFeeBps),
+        legs: p.tokens.map((token, i) => ({ symbol: symbolOf(token), weightBps: Number(p.weightsBps[i] ?? 0) })),
       } satisfies Seed;
     }),
   );
@@ -142,6 +220,7 @@ function dollar() {
 
 /** Commit dollars to a seed. For an i token, the transaction that reaches $200 also executes the seed. */
 export async function commitToSeed(seed: Seed, usd: number, owner: Address, onStep: OnStep) {
+  assertSeedable(seed);
   const d = dollar();
   const amount = parseUnits(usd.toFixed(d.decimals), d.decimals);
   if (seed.kind === "itoken") {
@@ -157,6 +236,9 @@ export async function commitToSeed(seed: Seed, usd: number, owner: Address, onSt
       ],
       onStep,
     );
+    // Remember the new total now. When this commit filled the seed, executeSeed has
+    // already zeroed seedCommitOf, so no later read can recover it from the contract.
+    rememberCommitment(owner, token, seed.mineUsd + usd);
     return;
   }
   const seeder = DEPLOYMENT!.seeder!;
@@ -169,9 +251,13 @@ export async function commitToSeed(seed: Seed, usd: number, owner: Address, onSt
   );
 }
 
-/** Fill a basket seed that reached its target (anyone may), or open an i token that reached $200. */
-export async function completeSeed(seed: Seed, onStep: OnStep) {
+/** Fill a basket seed that reached its target (anyone may), or open an i token that reached $200.
+ *  `owner` is the connected wallet, so its own i token commitment is remembered before
+ *  executeSeed zeroes it. */
+export async function completeSeed(seed: Seed, onStep: OnStep, owner?: Address) {
+  assertSeedable(seed);
   if (seed.kind === "itoken") {
+    if (owner && seed.mineUsd > 0) rememberCommitment(owner, seed.id as Address, seed.mineUsd);
     await run([{ label: `Open ${seed.symbol} for trading`, go: () => walletClient().writeContract({ chain, address: seed.id as Address, abi: inverseAbi, functionName: "executeSeed" }) }], onStep);
     return;
   }
@@ -185,6 +271,7 @@ export async function completeSeed(seed: Seed, onStep: OnStep) {
 
 /** Take back a commitment from a seed whose 7 days ran out. */
 export async function refundSeed(seed: Seed, onStep: OnStep) {
+  assertSeedable(seed);
   if (seed.kind === "itoken") {
     await run([{ label: "Refund", go: () => walletClient().writeContract({ chain, address: seed.id as Address, abi: inverseAbi, functionName: "refundSeed" }) }], onStep);
     return;
@@ -289,15 +376,16 @@ function seen(): string[] {
   }
 }
 
-/** Seeds the connected wallet put money into that have filled since it last looked. */
+/** Seeds the connected wallet put money into that have filled since it last looked.
+ *  Example seeds never alert. */
 export function newlySeeded(seeds: Seed[]): Seed[] {
-  const already = new Set(seen());
-  return seeds.filter((s) => s.status === "seeded" && s.mineUsd > 0 && !already.has(`${s.kind}:${s.id}`));
+  return filterNewlySeeded(seeds, new Set(seen()), TARGET.id);
 }
 
 export function markSeen(s: Seed) {
+  if (s.example) return;
   try {
-    localStorage.setItem(SEEN_KEY, JSON.stringify([...new Set([...seen(), `${s.kind}:${s.id}`])]));
+    localStorage.setItem(SEEN_KEY, JSON.stringify([...new Set([...seen(), seedKey(TARGET.id, s)])]));
   } catch {
     /* storage blocked: the alert shows again next visit */
   }
@@ -305,20 +393,42 @@ export function markSeen(s: Seed) {
 
 // ------------------------------------------------------------- preview data
 // Examples for a chain without contracts yet, so the page reads right before launch.
+// Every one is marked example, none carries a commitment from the visitor, and the
+// readers above only return them when the chain has no deployment at all.
 const DAY = 24 * 3600;
 function previewInverseSeeds(): Seed[] {
   const now = Math.floor(Date.now() / 1000);
-  const ex = (symbol: string, stock: string, committed: number, seeders: number, daysLeft: number, mine = 0): Seed => {
+  const ex = (symbol: string, stock: string, committed: number, seeders: number, daysLeft: number): Seed => {
     const s = { committedUsd: committed, targetUsd: INVERSE_SEED_TARGET_USD, deadline: committed === 0 ? 0 : now + daysLeft * DAY, filled: committed >= INVERSE_SEED_TARGET_USD };
-    return { kind: "itoken", id: symbol, name: `Inverse ${stock}`, symbol, ...s, seeders, status: seedStatus(s, now), mineUsd: mine };
+    return { kind: "itoken", id: symbol, name: `Inverse ${stock}`, symbol, ...s, seeders, status: seedStatus(s, now), mineUsd: 0, example: true };
   };
-  return [ex("iNVDA", "NVIDIA", 200, 1, 0, 200), ex("iTSLA", "Tesla", 140, 3, 4.5), ex("iMSFT", "Microsoft", 35, 2, 6), ex("iAAPL", "Apple", 0, 0, 7)];
+  return [ex("iNVDA", "NVIDIA", 200, 1, 0), ex("iTSLA", "Tesla", 140, 3, 4.5), ex("iMSFT", "Microsoft", 35, 2, 6), ex("iAAPL", "Apple", 0, 0, 7)];
 }
 
 function previewBasketSeeds(): Seed[] {
   const now = Math.floor(Date.now() / 1000);
   const s = { committedUsd: 620, targetUsd: 1000, deadline: now + 3 * DAY, filled: false };
-  return [{ kind: "basket", id: "0", name: "Short the Hype", symbol: "SHYPE", ...s, seeders: 5, status: seedStatus(s, now), mineUsd: 0, tokens: 4 }];
+  return [
+    {
+      kind: "basket",
+      id: "0",
+      name: "Short the Hype",
+      symbol: "SHYPE",
+      ...s,
+      seeders: 5,
+      status: seedStatus(s, now),
+      mineUsd: 0,
+      tokens: 4,
+      example: true,
+      creatorFeeBps: DEFAULT_CREATOR_FEE_BPS,
+      legs: [
+        { symbol: "NVDA", weightBps: 4000 },
+        { symbol: "TSLA", weightBps: 3000 },
+        { symbol: "MSFT", weightBps: 2000 },
+        { symbol: "AAPL", weightBps: 1000 },
+      ],
+    },
+  ];
 }
 
 export const windowSeconds = WINDOW_SECONDS;
