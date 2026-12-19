@@ -91,8 +91,10 @@ contract BasketVault is ERC20, ReentrancyGuard {
     }
 
     // ------------------------------------------------------------------ creation
-    /// @notice Called once by the factory after it moved the creator's seed in (and checked it arrived).
-    function seed(uint256[] calldata amounts, uint256 shares) external {
+    /// @notice Called once by the factory after it moved the seed in (and checked it arrived). The shares
+    /// go to `to`: the creator when they seed alone, or the shared-seeding contract, which splits them
+    /// among everyone who committed.
+    function seed(uint256[] calldata amounts, uint256 shares, address to) external {
         if (msg.sender != factory) revert NotFactory();
         if (seeded) revert AlreadySeeded();
         if (amounts.length != _tokens.length) revert LengthMismatch();
@@ -102,7 +104,7 @@ contract BasketVault is ERC20, ReentrancyGuard {
         }
         seeded = true;
         _mint(DEAD, DEAD_SHARES);
-        _mint(creator, shares - DEAD_SHARES);
+        _mint(to, shares - DEAD_SHARES);
         emit Seeded(creator, shares, amounts);
     }
 

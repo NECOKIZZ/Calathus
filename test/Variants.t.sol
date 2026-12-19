@@ -106,21 +106,28 @@ contract VariantsTest is BasketTest {
             ws[0] = 500; ws[1] = 1500;
             assertEq(factory.seedTargetFor(ts, ws), 240e18);
         }
-        // New inverse at 20%: $200 / 20% = $1,000 wins.
+        // An inverse token that isn't live adds nothing to the target: it can't go into a basket at all
+        // (owner's decision, 19 Dec 2026), so the rules refuse it before any target is computed.
         {
             address[] memory ts = new address[](3);
             uint16[] memory ws = new uint16[](3);
             (ts[0], ts[1], ts[2]) = (address(tqqq), address(nvda), address(msft));
             (ws[0], ws[1], ws[2]) = (2000, 4000, 4000);
-            assertEq(factory.seedTargetFor(ts, ws), 1000e18);
-        }
-        // New inverse at 50%: $200 / 50% = $400 wins.
-        {
-            address[] memory ts = new address[](3);
-            uint16[] memory ws = new uint16[](3);
-            (ts[0], ts[1], ts[2]) = (address(tqqq), address(nvda), address(msft));
-            (ws[0], ws[1], ws[2]) = (5000, 2500, 2500);
-            assertEq(factory.seedTargetFor(ts, ws), 400e18);
+            for (uint256 i; i < 3; ++i) {
+                for (uint256 k = i + 1; k < 3; ++k) {
+                    if (ts[k] < ts[i]) (ts[i], ts[k], ws[i], ws[k]) = (ts[k], ts[i], ws[k], ws[i]);
+                }
+            }
+            assertEq(factory.seedTargetFor(ts, ws), 66.47e18);
+            BasketFactory.NewBasket memory p;
+            p.name = "Unseeded";
+            p.symbol = "UNS";
+            p.thesis = "A test thesis: these stocks belong together for reasons this test does not need to argue.";
+            p.tokens = ts;
+            p.weightsBps = ws;
+            p.seedAmounts = new uint256[](3);
+            vm.expectRevert(abi.encodeWithSelector(BasketFactory.InverseNotLive.selector, address(tqqq)));
+            factory.previewCreate(p);
         }
     }
 

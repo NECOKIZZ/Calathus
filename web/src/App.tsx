@@ -5,6 +5,7 @@ import { Markets } from "./pages/Markets";
 import { BasketPage } from "./pages/Basket";
 import { League } from "./pages/League";
 import { Portfolio } from "./pages/Portfolio";
+import { Seeding } from "./pages/Seeding";
 import { WalletModal } from "./components/WalletUi";
 import { useBasketStatus } from "./baskets";
 import { usePriceStatus } from "./prices";
@@ -58,6 +59,8 @@ export default function App() {
       <StockPage t={route[1]} />
     ) : route[0] === "league" ? (
       <League />
+    ) : route[0] === "seeding" ? (
+      <Seeding />
     ) : route[0] === "portfolio" ? (
       <Portfolio />
     ) : route[0] === "create" ? (

@@ -57,7 +57,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     uint16 public constant SEED_TOLERANCE_BPS = 500; //    the seed may differ from the declared weights by 5 points
     uint16 public constant MAX_CREATOR_FEE_BPS = 50; //    0.5%; the app defaults to 0.25%
     uint256 public constant MIN_SEED_USD = 10e18; //       $10
-    uint256 public constant INVERSE_SEED_USD = 200e18; //  every new inverse token's seed
+    uint16 public constant SHARED_SEED_MIN_BPS = 9700; //  a shared seed must arrive worth 97% of its target
     uint256 public constant INITIAL_SHARE_USD = 10e18; //  a new basket's share starts at $10
     uint256 public constant MAX_VARIANTS = 5; //           live baskets with the same token set
     uint256 public constant MIN_THESIS_BYTES = 40;
@@ -119,7 +119,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     error SeedTooSmall(uint256 usd);
     error SeedOffWeights(uint256 index, uint256 actualBps, uint16 declaredBps);
     error BadTransfer(address token, uint256 expected, uint256 received);
-    error InverseSeedSliceTooSmall(address token, uint256 sliceUsd);
+    error InverseNotLive(address token);
     error HypePriceStale();
 
     constructor(address owner_, IPriceAdapter adapter_) Ownable(owner_) {
@@ -166,25 +166,20 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     function mintable(address token) external view returns (bool) {
         TokenInfo memory info = tokenInfo[token];
         if (info.kind == Kind.NONE || !info.mintable) return false;
-        // An inverse token that has not seeded cannot be minted into a basket
-        // yet; creation with a >= $200 seed slice is the one exception below.
+        // An inverse token that has not seeded cannot go into a basket at all.
         if (info.kind == Kind.INVERSE && !inverseLive(token)) return false;
         return true;
     }
 
-    /// @notice Seed target (USD, 18 decimals): the largest of 1 HYPE at the
-    /// current HYPE price, $12 / smallest weight, and $200 / weight of each
-    /// inverse token that is not live yet. Every first order then clears
-    /// Hyperliquid's $10 minimum and a new inverse token gets its $200 seed.
-    function seedTargetFor(address[] memory tokens, uint16[] memory weightsBps) public view returns (uint256 target) {
+    /// @notice Seed target (USD, 18 decimals): the larger of 1 HYPE at the current HYPE price and
+    /// $12 / smallest weight, so every first order clears Hyperliquid's $10 minimum. Inverse tokens add
+    /// nothing here: a basket may only hold inverse tokens that are already live (owner's decision,
+    /// 19 Dec 2026), and they seed on their own at $200.
+    function seedTargetFor(address[] memory, uint16[] memory weightsBps) public view returns (uint256 target) {
         target = hypePriceUsd18;
         uint256 smallest = type(uint256).max;
         for (uint256 i = 0; i < weightsBps.length; ++i) {
             if (weightsBps[i] < smallest) smallest = weightsBps[i];
-            if (tokenInfo[tokens[i]].kind == Kind.INVERSE && !inverseLive(tokens[i])) {
-                uint256 need = Math.mulDiv(INVERSE_SEED_USD, 10_000, weightsBps[i], Math.Rounding.Ceil);
-                if (need > target) target = need;
-            }
         }
         if (smallest != type(uint256).max && smallest > 0) {
             uint256 need = Math.mulDiv(12e18, 10_000, smallest, Math.Rounding.Ceil);
@@ -226,7 +221,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
 
     // ------------------------------------------------------------------ create
     function createBasket(NewBasket calldata p) external nonReentrant returns (address basket) {
-        basket = _create(p, msg.sender);
+        basket = _create(p, msg.sender, msg.sender, 0);
     }
 
     /// @notice Create a basket for `creator`, with the seed paid by the caller: the zap router, which
@@ -234,7 +229,46 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     /// and the seed check are exactly those of `createBasket`, and the creator gets the shares.
     function createBasketFor(NewBasket calldata p, address creator) external nonReentrant returns (address basket) {
         if (msg.sender != zapper || creator == address(0)) revert NotZapper();
-        basket = _create(p, creator);
+        basket = _create(p, creator, creator, 0);
+    }
+
+    /// @notice Create a basket from a shared seed (SPEC section 5): the zap router calls this for the
+    /// shared-seeding contract. `creator` is whoever opened the seed; the shares go to `sharesTo` (the
+    /// seeding contract), which splits them among the committers. `fixedRequiredUsd18` is the seed
+    /// target fixed when the seed opened, so a later HYPE move cannot strand a filled seed; the
+    /// variant-doubling minimum still applies at fill.
+    function createSeededBasket(NewBasket calldata p, address creator, address sharesTo, uint256 fixedRequiredUsd18)
+        external
+        nonReentrant
+        returns (address basket)
+    {
+        if (msg.sender != zapper || creator == address(0) || sharesTo == address(0) || fixedRequiredUsd18 == 0) {
+            revert NotZapper();
+        }
+        basket = _create(p, creator, sharesTo, fixedRequiredUsd18);
+    }
+
+    /// @notice Check a basket against every creation rule without creating it, and return the seed it
+    /// needs (USD, 18 decimals). The shared-seeding contract calls this when a seed opens, so a basket
+    /// that could never be created never collects money. `p.seedAmounts` must have one entry per token
+    /// (values are ignored).
+    function previewCreate(NewBasket calldata p) external view returns (uint256 requiredUsd18) {
+        if (p.mode == BasketVault.Mode.REBALANCER && !rebalancerLive) revert ModeNotLive();
+        _checkRules(p);
+        if (hypePriceUsd18 == 0 || block.timestamp > hypePriceUpdatedAt + 1 days) revert HypePriceStale();
+        address[] storage same = _byComposition[compositionOf(p.tokens)];
+        uint256 live;
+        for (uint256 i; i < same.length; ++i) {
+            BasketVault b = BasketVault(same[i]);
+            if (b.totalSupply() <= b.DEAD_SHARES()) continue;
+            uint256 gap = weightGap(p.weightsBps, b.weights());
+            if (gap < MIN_GAP_BPS) revert BasketTooSimilar(same[i], gap);
+            ++live;
+        }
+        if (live >= MAX_VARIANTS) revert TooManyVariants();
+        uint256 target = seedTargetFor(p.tokens, p.weightsBps);
+        uint256 variantMin = minSeedFor(live);
+        requiredUsd18 = target > variantMin ? target : variantMin;
     }
 
     function setZapper(address zapper_) external onlyOwner {
@@ -243,14 +277,25 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     }
 
     /// The seed comes from msg.sender (the creator, or the zap router paying for them).
-    function _create(NewBasket calldata p, address creator) internal returns (address basket) {
+    function _create(NewBasket calldata p, address creator, address sharesTo, uint256 fixedRequiredUsd18)
+        internal
+        returns (address basket)
+    {
         if (p.mode == BasketVault.Mode.REBALANCER && !rebalancerLive) revert ModeNotLive();
         _checkRules(p);
-        if (hypePriceUsd18 == 0 || block.timestamp > hypePriceUpdatedAt + 1 days) revert HypePriceStale();
+        uint256 seedTarget = fixedRequiredUsd18;
+        if (seedTarget == 0) {
+            if (hypePriceUsd18 == 0 || block.timestamp > hypePriceUpdatedAt + 1 days) revert HypePriceStale();
+            seedTarget = seedTargetFor(p.tokens, p.weightsBps);
+        }
         bytes32 composition = compositionOf(p.tokens);
         uint256 live = _checkNotClone(composition, p.weightsBps);
-        uint256 seedTarget = seedTargetFor(p.tokens, p.weightsBps);
         uint256 required = seedTarget > minSeedFor(live) ? seedTarget : minSeedFor(live);
+        // A shared seed's target is the money committed; the 1% seed fee comes out of it and the
+        // legs are bought at market, so what arrives is a little less. The seeding contract already
+        // refuses a fill worth under 98% of the dollars it spent; here a shared seed must reach 97%
+        // of its target (1% fee plus 2% for prices), so a filled seed is never stranded by its fee.
+        if (fixedRequiredUsd18 != 0) required = required * SHARED_SEED_MIN_BPS / 10_000;
         uint256 seedUsd = _checkSeed(p.tokens, p.weightsBps, p.seedAmounts, required);
 
         BasketVault vault =
@@ -263,7 +308,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
             uint256 got = t.balanceOf(basket) - before;
             if (got != p.seedAmounts[i]) revert BadTransfer(p.tokens[i], p.seedAmounts[i], got);
         }
-        vault.seed(p.seedAmounts, Math.mulDiv(seedUsd, 1e18, INITIAL_SHARE_USD));
+        vault.seed(p.seedAmounts, Math.mulDiv(seedUsd, 1e18, INITIAL_SHARE_USD), sharesTo);
 
         baskets.push(basket);
         isBasket[basket] = true;
@@ -291,6 +336,9 @@ contract BasketFactory is Ownable, ReentrancyGuard {
             if (i > 0 && p.tokens[i] <= p.tokens[i - 1]) revert NotSorted(i);
             TokenInfo memory info = tokenInfo[p.tokens[i]];
             if (info.kind == Kind.NONE || !info.mintable) revert NotAllowed(p.tokens[i]);
+            // Only inverse tokens that are already live: a basket's money must never sit waiting on
+            // another seed, and every leg trades from the moment the basket exists.
+            if (info.kind == Kind.INVERSE && !inverseLive(p.tokens[i])) revert InverseNotLive(p.tokens[i]);
             uint16 w = p.weightsBps[i];
             if (w < MIN_WEIGHT_BPS || w > MAX_WEIGHT_BPS) revert BadWeight(i, w);
             sum += w;
@@ -358,13 +406,6 @@ contract BasketFactory is Ownable, ReentrancyGuard {
             total += values[i];
         }
         if (total < minSeed) revert SeedTooSmall(total);
-        for (uint256 i = 0; i < n; ++i) {
-            // A basket may fill a new inverse token from its own seed only when
-            // that slice is at least the inverse token's $200 seed.
-            if (tokenInfo[tokens_[i]].kind == Kind.INVERSE && !inverseLive(tokens_[i]) && values[i] < INVERSE_SEED_USD) {
-                revert InverseSeedSliceTooSmall(tokens_[i], values[i]);
-            }
-        }
         for (uint256 i; i < n; ++i) {
             uint256 actual = Math.mulDiv(values[i], 10_000, total);
             uint256 d = actual > weights_[i] ? actual - weights_[i] : weights_[i] - actual;

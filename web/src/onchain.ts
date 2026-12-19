@@ -154,7 +154,7 @@ export const balanceOf = (t: Address, who: Address) => client.readContract({ add
 export type Step = { label: string; state: "todo" | "busy" | "done" | "failed"; hash?: string };
 export type OnStep = (steps: Step[]) => void;
 
-async function run(steps: { label: string; go: () => Promise<`0x${string}` | null> }[], onStep: OnStep) {
+export async function run(steps: { label: string; go: () => Promise<`0x${string}` | null> }[], onStep: OnStep) {
   const view: Step[] = steps.map((s) => ({ label: s.label, state: "todo" }));
   const show = () => onStep(view.map((s) => ({ ...s })));
   show();
@@ -180,7 +180,7 @@ async function run(steps: { label: string; go: () => Promise<`0x${string}` | nul
 }
 
 /** An approval step, skipped (no transaction) when the allowance already covers it. */
-function approveStep(token: Address, symbol: string, spender: Address, amount: bigint, owner: Address) {
+export function approveStep(token: Address, symbol: string, spender: Address, amount: bigint, owner: Address) {
   return {
     label: `Allow ${symbol}`,
     go: async () => {
