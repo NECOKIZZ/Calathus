@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calathus brand board</title>
+<meta name="claude:search" content="The approved brand board for Calathus, a stock-basket product on Hyperliquid. It shows the bowl mark at favicon and avatar sizes, the serif wordmark, the colour decision, type rules, tagline options, a warm aurora background, an X avatar, banner and ledger post card, the site's stock cards in 2D and 3D, and the inverse token cards. Dark forest page with a soft lime and paper aurora, like a style guide or brand kit.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root{color-scheme:dark;--night:#07120c;--forest:#123e2b;--lime:#d2e39a;--paper:#f3efe4;--ink:#0b0c0e;--p2:#b9b4a6;--mut:#7f8a80;--line:rgba(243,239,228,.14)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--night);color:var(--paper);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+img{display:block;max-width:100%;height:auto}
+.serif{font-family:"Instrument Serif",Georgia,serif;font-weight:400;letter-spacing:-.025em}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+h2{font:400 clamp(32px,5vw,48px)/1.05 "Instrument Serif",Georgia,serif;letter-spacing:-.02em;margin:0 0 10px}
+h3{font:600 16px/1.3 Inter,sans-serif;margin:0 0 6px}
+p{margin:0 0 12px;max-width:68ch;color:var(--p2)}
+p strong{color:var(--paper);font-weight:500}
+section{padding:72px 0;border-top:1px solid var(--line)}
+.hero{position:relative;min-height:min(86vh,760px);display:flex;align-items:flex-end;background:#040b07 url(img/aurora.jpg) center/cover no-repeat}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(7,18,12,0) 40%,var(--night) 100%)}
+.hero .wrap{position:relative;z-index:1;width:100%;padding-bottom:56px}
+.hero .lock{width:min(520px,82vw)}
+.hero h1{font:400 clamp(44px,8vw,96px)/1.02 "Instrument Serif",Georgia,serif;letter-spacing:-.025em;margin:28px 0 14px}
+.hero h1 em{color:var(--lime)}
+.hero p{font-size:17px}
+.verdict{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:2px;margin-top:28px}
+.verdict div{background:rgba(7,18,12,.92);padding:16px 18px}
+.verdict b{display:block;font:500 13px/1.3 "JetBrains Mono",monospace;color:var(--mut);margin-bottom:6px}
+.grid{display:grid;gap:16px}
+.g4{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))}
+.tile{border:1px solid var(--line);border-radius:2px;overflow:hidden}
+.tile .sw{display:flex;align-items:flex-end;gap:18px;padding:22px}
+.tile .cap{padding:10px 14px;font:13px/1.4 "JetBrains Mono",monospace;color:var(--mut);border-top:1px solid var(--line)}
+.px{image-rendering:pixelated;width:64px;height:64px}
+.big{width:150px;height:150px}
+.actual{display:flex;gap:10px;align-items:center}
+.word{padding:36px 24px;display:grid;place-items:center}
+.sw-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+.chip{border:1px solid var(--line);border-radius:2px;overflow:hidden}
+.chip .c{height:120px;display:flex;align-items:flex-end;padding:12px;font:500 13px/1 "JetBrains Mono",monospace}
+.chip .t{padding:14px}
+.chip .t b{display:block;font-weight:600;color:var(--paper)}
+.chip .t p{font-size:14px;margin:4px 0 0}
+.type{display:grid;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:2px}
+.type>div{background:var(--night);padding:22px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:20px;align-items:center}
+@media(max-width:700px){.type>div{grid-template-columns:1fr}}
+.spec{font-size:14px;color:var(--p2)}
+.tags{list-style:none;padding:0;margin:0;border-top:1px solid var(--line)}
+.tags li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;padding:18px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.tags .l{font:400 clamp(26px,4vw,38px)/1.1 "Instrument Serif",Georgia,serif;letter-spacing:-.02em}
+.tags .why{grid-column:1/-1;font-size:14px;color:var(--p2);margin-top:-6px}
+.pick{font:500 12px/1 "JetBrains Mono",monospace;color:var(--ink);background:var(--lime);padding:6px 8px;border-radius:2px}
+.aur{border-radius:2px;overflow:hidden;border:1px solid var(--line)}
+ul.rules{margin:0;padding-left:18px;color:var(--p2)}ul.rules li{margin:6px 0}
+.avs{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:18px}
+.avs img{border-radius:50%}
+.bannerwrap{position:relative}
+.bannerwrap .av{position:absolute;left:3.5%;bottom:-14%;width:16%;border-radius:50%;border:4px solid #000}
+.xframe{background:#000;padding:0 0 9% ;border:1px solid var(--line);border-radius:2px;overflow:hidden}
+.src{font:13px/1.5 "JetBrains Mono",monospace;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:500 12px/1.3 "JetBrains Mono",monospace;color:var(--mut)}
+.open li{margin:8px 0;color:var(--p2)}
+footer{padding:40px 0 60px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <img class="lock" src="img/calathus-lockup-night.png" alt="Calathus lockup: the bowl mark beside the serif wordmark">
+    <h1>The market, <em>by the basket</em></h1>
+    <p>The Calathus brand, approved on 19 Dec 2026. Nothing here is posted or committed.</p>
+    <div class="verdict">
+      <div><b>The house</b>Paper and forest, a tight serif wordmark</div>
+      <div><b>The mark</b>One bowl in three bands, lime rim</div>
+      <div><b>The content</b>Ledger cards with real numbers only</div>
+      <div><b>The sky</b>A warm aurora of forest, lime and paper</div>
+    </div>
+  </div>
+</header>
+
+<main>
+<section><div class="wrap">
+  <h2>The mark is one bowl, cut twice</h2>
+  <p>The kalathos reduced to geometry: a half disc, flat side up, cut into three bands. Three is the smallest basket Calathus allows. The rim is lime, the one thing you hold. No weave, no handle, no chart inside.</p>
+  <p>At 16 and 32 px the bands are fitted to whole pixels so the gaps survive. Shown below enlarged, then at true size.</p>
+  <div class="grid g4" id="marks"></div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>The wordmark holds up alone</h2>
+  <p>Calathus in Instrument Serif at −2.5% tracking, outlined to paths in the SVG files. When PP Editorial New is licensed it can replace the stand-in with no other change. Capital C, never all caps in running text.</p>
+  <div class="grid g2">
+    <div class="tile"><div class="word" style="background:var(--night)"><img src="img/calathus-wordmark-night.png" alt="Calathus wordmark in paper on night" style="width:min(420px,100%)"></div><div class="cap">Paper on night</div></div>
+    <div class="tile"><div class="word" style="background:var(--paper)"><img src="img/calathus-wordmark-paper.png" alt="Calathus wordmark in ink on paper" style="width:min(420px,100%)"></div><div class="cap">Ink on paper</div></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Forest is the room, lime is the voltage</h2>
+  <p>Both app colours stay. Forest carries the surfaces and the night sky; lime appears once per image, on the one thing to look at. Paper replaces pure white so the brand reads warm, not clinical.</p>
+  <div class="sw-row" id="colours"></div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Three typefaces, three jobs</h2>
+  <div class="type">
+    <div><div><h3>Instrument Serif</h3><div class="spec">Headlines, the wordmark, one big figure. Regular or italic, −2% to −3% tracking, line height 1.0 to 1.05.</div></div><div class="serif" style="font-size:clamp(34px,5vw,56px);line-height:1.02">Hold the market, <em style="color:var(--lime)">either way</em></div></div>
+    <div><div><h3>Inter</h3><div class="spec">Every functional sentence: bios, captions, the app. 400 to 600, line height 1.4.</div></div><div style="font-size:20px">Baskets of tokenized stocks, long or inverse, held as one token.</div></div>
+    <div><div><h3>JetBrains Mono</h3><div class="spec">Labels, tickers and table numbers. Caps for labels with +8% spacing; numbers as they are.</div></div><div class="mono" style="font-size:16px;letter-spacing:.06em">NVDA 52.4% · iNVDA 47.6% · NOT AUDITED</div></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Taglines</h2>
+  <p>Six words or fewer, sentence case, no full stop. My pick is the line the site already uses: it names what Calathus holds and how, in a calm voice.</p>
+  <ul class="tags" id="tags"></ul>
+</div></section>
+
+<section><div class="wrap">
+  <h2>A warm, quiet aurora</h2>
+  <p>A green and teal aurora would make Calathus look like a Hyperliquid fork. This one stays on the yellow side of green: a lime hem at the lower edge, muted forest in the curtains, a breath of paper at the crest, on a near-black forest sky.</p>
+  <div class="grid g2" style="align-items:start">
+    <div class="aur"><img src="img/aurora.jpg" alt="Calathus aurora: soft lime and forest curtains rising across a dark forest sky"></div>
+    <ul class="rules">
+      <li><strong>Strength:</strong> full on hero images; about half behind cards, so the type and the one lime number lead.</li>
+      <li><strong>Placement:</strong> curtains sit low or to the right, leaving the top left clear for the label and headline.</li>
+      <li><strong>Never:</strong> mint, teal, violet or a neon glow. No stars, mountains or photos.</li>
+      <li><strong>Day version:</strong> paper surfaces (docs, the light site) use no aurora, only forest ink and hairlines.</li>
+      <li><strong>Made in code:</strong> the generator ships with the files, so any size can be made again with the same look.</li>
+    </ul>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>The X kit</h2>
+  <p>For @calathusstocks. The banner aims at the five-second test: serious (one serif, lots of dark), distinct (warm, not mint), and clear about what it holds (stock baskets, long or inverse).</p>
+  <h3 style="margin-top:28px">Banner, 1500 × 500, with the avatar where X places it</h3>
+  <div class="xframe"><div class="bannerwrap"><img src="img/calathus-x-banner-1500x500.jpg" alt="X banner: Calathus wordmark on the left, the tagline The market, by the basket on the right, over the aurora"><img class="av" src="img/calathus-x-avatar-400.png" alt=""></div></div>
+  <div class="grid g2" style="margin-top:44px;align-items:start">
+    <div>
+      <h3>Avatar, 400 × 400</h3>
+      <div class="tile"><div class="avs" style="background:#000"><img src="img/calathus-x-avatar-400.png" width="160" height="160" alt="X avatar: the bowl mark over a faint aurora"><img src="img/calathus-x-avatar-400.png" width="48" height="48" alt=""><img src="img/calathus-x-avatar-400.png" width="32" height="32" alt=""></div><div class="avs" style="background:#fff"><img src="img/calathus-x-avatar-400.png" width="48" height="48" alt=""><img src="img/calathus-x-avatar-400.png" width="32" height="32" alt=""></div><div class="cap">Circle crop at 160, 48 and 32 px, on dark and light X themes</div></div>
+    </div>
+    <div>
+      <h3>Suggested bio</h3>
+      <p style="color:var(--paper);font-size:17px">Baskets of tokenized stocks, long or inverse, in one token. Priced from Hyperliquid. In development, not audited.</p>
+      <p class="src">Inter in the app; 113 characters, no hashtags, no token talk.</p>
+    </div>
+  </div>
+  <h3 style="margin-top:44px">Post card, 1600 × 900: the ledger</h3>
+  <div class="aur"><img src="img/calathus-x-card-ledger-1600x900.jpg" alt="Ledger card: Hedged NVIDIA, 26 days in. Holdings NVDA 52.4%, iNVDA 47.6%. Value per share 1.0081 dollars from 1.0000. Simulation, not live, not audited."></div>
+  <p class="src" style="margin-top:12px">Every number is from calathus-sim/output.txt, the 26-day simulation at 1-minute steps (basket B3 Hedged NVIDIA, Rebalancer): value per share $1.0081, weights NVDA 52.4% and iNVDA 47.6%, 3 rebalances, performance fee $2.13, NVIDIA perp 123.77 to 117.99. The card says Simulation and Not live in its top line.</p>
+</div></section>
+
+<section><div class="wrap">
+  <h2>The stock cards stay as they are</h2>
+  <p>The site's cards are part of the brand: black, the stock's own colour glowing up, the ticker solid then outlined, the logo as a tilted watermark. The only Calathus colour on them is the small bowl mark with its lime rim. They now exist in 3D too, for videos.</p>
+  <div class="aur"><img src="img/stock-cards.jpg" alt="Five stock cards, NVDA, MSFT, TSLA, GOOGL and SPY, and the night card back with the Calathus mark"></div>
+  <div class="aur" style="margin-top:16px"><img src="img/cards-3d.jpg" alt="Frame from the 3D card video: the fan of cards with the middle one turned to show its Calathus back"></div>
+  <p class="src" style="margin-top:12px">Prices on the cards are samples. 3D models, the scene and the 8-second video are in calathus-brand/cards-3d.</p>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Inverse tokens are the card turned over</h2>
+  <p>iNVDA goes up when NVIDIA goes down, so its card is NVIDIA's card flipped: paper instead of black, the colour glowing down from the top, black type including the plain i, and a small −1× tag in the top corner. Nothing else is added. Gains read lime, losses grey, never red.</p>
+  <div class="aur"><img src="img/inverse-cards.jpg" alt="NVDA beside iNVDA and TSLA beside iTSLA: the inverse cards are paper with the stock colour glowing from the top, plus the paper card back"></div>
+  <div class="grid g2" style="margin-top:16px;align-items:start">
+    <div class="aur"><img src="img/inverse-tables.jpg" alt="A holdings table on night and on cream: NVDA 52.4 percent, iNVDA 47.6 percent with a ringed logo and a minus one times tag"></div>
+    <div class="aur"><img src="img/inverse-fan.jpg" alt="A 3D fan mixing stock cards and inverse cards"></div>
+  </div>
+  <p class="src" style="margin-top:12px">In tables the inverse row gets a ringed logo and the −1× tag, nothing else. Weights and inverse values are from the 26-day simulation, not live.</p>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Still to decide</h2>
+  <ul class="open">
+    <li><strong>The website changes.</strong> They wait in a local copy until you say to open a pull request.</li>
+    <li><strong>PP Editorial New.</strong> Licensing it would make the wordmark more ownable than the free Instrument Serif.</li>
+    <li><strong>The second line.</strong> "Hold the market, either way" is ready for the day inverse tokens ship; Muse can test it against the pick.</li>
+    <li><strong>The card's first real numbers.</strong> Once a basket runs on testnet, Muse should swap the simulation figures for live ones and drop the Simulation label.</li>
+  </ul>
+</div></section>
+</main>
+
+<footer><div class="wrap src">Calathus brand board · approved 19 Dec 2026 · files in calathus-brand/</div></footer>
+
+<script>
+{
+  const bgs=[['night','#07120c','Night'],['black','#000000','Black'],['forest','#123e2b','Forest'],['paper','#f3efe4','Paper']];
+  document.getElementById('marks').innerHTML=bgs.map(([k,c,n])=>`
+    <div class="tile"><div class="sw" style="background:${c}">
+      <img class="px" src="img/mark-${k}-16.png" alt="16 px mark on ${n}, enlarged">
+      <img class="px" src="img/mark-${k}-32.png" alt="32 px mark on ${n}, enlarged">
+      <img class="big" src="img/mark-${k}-400.png" alt="400 px mark on ${n}">
+    </div>
+    <div class="sw" style="background:${c};padding-top:0"><div class="actual"><img src="img/mark-${k}-16.png" width="16" height="16" alt=""><img src="img/mark-${k}-32.png" width="32" height="32" alt=""></div></div>
+    <div class="cap">${n} ${c} · 16, 32, 400 px</div></div>`).join('');
+
+  const cols=[
+    ['#123e2b','Forest','The room. Surfaces, the night sky, accent on paper. Deep, calm and quiet behind the numbers.','#f3efe4'],
+    ['#d2e39a','Lime','The voltage. One use per image: the rim, the live number, the tagline\'s second half.','#0b0c0e'],
+    ['#f3efe4','Paper','The voice. All text on dark, and the light surface for docs. Warmer than white.','#0b0c0e'],
+    ['#07120c','Night','The aurora\'s sky and every dark graphic. Forest pushed almost to black.','#f3efe4'],
+    ['#0b0c0e','Ink','Text on paper, the mono version of the mark.','#f3efe4'],
+    ['#fafaf7','Cream','The website\'s own light background, kept as it was. Paper is the warmer cream of graphics.','#0b0c0e']];
+  document.getElementById('colours').innerHTML=cols.map(([h,n,w,t])=>`
+    <div class="chip"><div class="c" style="background:${h};color:${t}">${h}</div><div class="t"><b>${n}</b><p>${w}</p></div></div>`).join('');
+
+  const tags=[
+    ['The market, by the basket',1,'Already on the site. Says what Calathus holds and how, with no hype.'],
+    ['Hold the market, either way',0,'Points at inverse tokens. Best kept for their launch.'],
+    ['Stocks, in baskets, on-chain',0,'The plainest description. Good for a bio, flat as a tagline.'],
+    ['One token, the whole basket',0,'The mechanic in five words. Fits a how-it-works card.'],
+    ['The calm way to hold stocks',0,'Positions against leverage, but leans on an adjective.']];
+  document.getElementById('tags').innerHTML=tags.map(([l,p,w])=>`
+    <li><span class="l">${l}</span>${p?'<span class="pick">MY PICK</span>':'<span></span>'}<span class="why">${w}</span></li>`).join('');
+}
+</script>
+</body>
+</html>

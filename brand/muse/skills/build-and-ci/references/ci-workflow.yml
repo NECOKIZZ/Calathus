@@ -1,0 +1,53 @@
+# Starter CI for NECOKIZZ/Calathus.
+# Written on 17 Dec 2026 from the repo's package.json files. NOT RUN YET.
+# Muse: run every command locally before committing this as .github/workflows/ci.yml,
+# and drop or fix steps that don't apply. Fork tests are left out: they need an RPC secret.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contracts:
+    name: Contracts and engine
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Compile
+        run: npm run build
+      - name: Solidity unit tests
+        run: npm test
+      - name: League engine tests
+        run: npm run test:engine
+
+  web:
+    name: Web app
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Type-check and build
+        run: npm run build

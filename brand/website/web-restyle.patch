@@ -1,0 +1,287 @@
+diff --git a/web/index.html b/web/index.html
+index 0d9eb08..3857e61 100644
+--- a/web/index.html
++++ b/web/index.html
+@@ -3,9 +3,10 @@
+   <head>
+     <meta charset="UTF-8" />
+     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+-    <meta name="theme-color" content="#050505" />
++    <meta name="theme-color" content="#07120c" />
++    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2232%22%20height%3D%2232%22%20viewBox%3D%220%200%2032%2032%22%20xmlns%3Ac2pa%3D%22http%3A//c2pa.org/manifest%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20fill%3D%22%2307120c%22/%3E%3Cpath%20d%3D%22M2.000%2C9%20L30.000%2C9%20A14%2C14%200%200%201%2029.416%2C13%20L2.584%2C13%20A14%2C14%200%200%201%202.000%2C9%20Z%22%20fill%3D%22%23d2e39a%22/%3E%3Cpath%20d%3D%22M3.351%2C15%20L28.649%2C15%20A14%2C14%200%200%201%2026.724%2C18%20L5.276%2C18%20A14%2C14%200%200%201%203.351%2C15%20Z%22%20fill%3D%22%23f3efe4%22/%3E%3Cpath%20d%3D%22M7.340%2C20%20L24.660%2C20%20A14%2C14%200%200%201%2016.000%2C23%20L16.000%2C23%20A14%2C14%200%200%201%207.340%2C20%20Z%22%20fill%3D%22%23f3efe4%22/%3E%3Cmetadata%3E%3Cc2pa%3Amanifest%3EAAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTpmNmNkMTVlZi03NjhhLTQ0YzctODU5Ni1mZmY3YzhkZGNhYzgAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaEMszsAftwovzZ9YqlPmaQIAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDphMTE2YTNiYS02MWIzLTQxNTctYTAyMC1hMTMxOTA0ZWM4ZGVscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNowFLWv1x7je%2BXFO5zopgoVgAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggYqpaVokUCHuJj8jzJqOzOX8jWpM0EJ5Vwnx0m6xW%2BJCkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaLSrO3sv0R5IQ7sbyQkE9nQAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIAkty6vM7v%2Bi0ALw2ygPZEE9S6OzMzkYJ%2BSOR5uOONfGZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GQH1Zmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmY2Y2QxNWVmLTc2OGEtNDRjNy04NTk2LWZmZjdjOGRkY2FjOC9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmY0MTk2ODZjLWUwNzktNGNkZC1hMWEyLWMzZWNjNDZiNTY1N3JjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCBiqlpWiRQIe4mPyPMmo7M5fyNakzQQnlXCfHSbrFb4kKJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggHeDTdFOlXxbrvxXgnLg72QMbM1fxKYox%2BF60phmVZSqiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggrAhkaApYHNO2cCf2gVOKCp6WOxk5ipaZ9Ys%2BOdX4%2B2V0Y2xhaW1fZ2VuZXJhdG9yX2luZm%2BjZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj%2BOPEz5o%2BnMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1%2BUCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9%2B1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQAhK1s8is37ql0L0enDi/ucS/CM9NDxs02DWZUgkCeEX8gt4YpYSX2oRHmYZoZrTotUjFf1b1UZV5uZ%2BXQ5KOWk%3D%3C/c2pa%3Amanifest%3E%3C/metadata%3E%3C/svg%3E" />
+     <title>Calathus</title>
+-    <meta name="description" content="Baskets of tokenized stocks, on-chain." />
++    <meta name="description" content="The market, by the basket. Baskets of tokenized stocks, on-chain." />
+     <link rel="preconnect" href="https://fonts.googleapis.com" />
+     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+     <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
+diff --git a/web/src/components/Cert.tsx b/web/src/components/Cert.tsx
+index 13c198e..e8a2950 100644
+--- a/web/src/components/Cert.tsx
++++ b/web/src/components/Cert.tsx
+@@ -51,7 +51,7 @@ const DIM: Record<Size, { w: number; h: number; r: number; pad: number; name: nu
+ function Badge({ px, r }: { px: number; r: number }) {
+   return (
+     <span style={{ position: "absolute", right: r, top: r, width: px, height: px, borderRadius: px * 0.32, background: "rgba(11,12,14,0.82)", color: "#C5DAC5", display: "grid", placeItems: "center", zIndex: 2 }}>
+-      <Mark size={px * 0.62} />
++      <Mark size={px * 0.62} accent="#d2e39a" />
+     </span>
+   );
+ }
+@@ -176,7 +176,7 @@ export function StockCert({ t, size = "md", weight, style, onClick }: { t: strin
+       <div className="scard-in" style={{ padding: d.pad }}>
+         <div className="scard-top">
+           <span className="scard-kind" style={{ fontSize: size === "lg" ? 9.5 : 8 }}>
+-            <Mark size={size === "lg" ? 18 : size === "md" ? 14 : 12} />
++            <Mark size={size === "lg" ? 18 : size === "md" ? 14 : 12} accent="#d2e39a" />
+             {weight !== undefined && size !== "sm" && <span className="scard-w">{weight}%</span>}
+           </span>
+           <span className="scard-badge" style={{ width: d.badge, height: d.badge }}>
+diff --git a/web/src/components/shared.tsx b/web/src/components/shared.tsx
+index b9889b3..53908c7 100644
+--- a/web/src/components/shared.tsx
++++ b/web/src/components/shared.tsx
+@@ -48,13 +48,15 @@ export function Reveal({ children, delay = 0, style, className = "" }: { childre
+ }
+ 
+ // ------------------------------------------------------------------ brand
+-export function Mark({ size = 28 }: { size?: number }) {
++/** The Calathus mark: one bowl, a half disc cut into three bands. The rim is the accent
++ *  (lime on night, forest on paper; pass accent on cards, which stay dark in both themes);
++ *  the body takes the text colour. Approved 19 Dec 2026. */
++export function Mark({ size = 28, accent = "var(--accent)" }: { size?: number; accent?: string }) {
+   return (
+-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth={1.7} aria-hidden>
+-      <circle cx="16" cy="16" r="14.6" />
+-      <ellipse cx="16" cy="10.2" rx="8.2" ry="2" />
+-      <path d="M7.8 10.2 L11.2 23.2 Q16 25 20.8 23.2 L24.2 10.2" strokeLinejoin="round" />
+-      <path d="M9 14.6 Q16 16.6 23 14.6 M10.1 18.9 Q16 20.7 21.9 18.9" />
++    <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden style={{ flex: "none" }}>
++      <path fill={accent} d="M8,29 L92,29 A42,42 0 0 1 90.552,39.933 L9.448,39.933 A42,42 0 0 1 8,29 Z" />
++      <path fill="currentColor" d="M10.978,44.533 L89.022,44.533 A42,42 0 0 1 82.612,55.467 L17.388,55.467 A42,42 0 0 1 10.978,44.533 Z" />
++      <path fill="currentColor" d="M21.736,60.067 L78.264,60.067 A42,42 0 0 1 21.736,60.067 Z" />
+     </svg>
+   );
+ }
+@@ -62,8 +64,8 @@ export function Mark({ size = 28 }: { size?: number }) {
+ export function Logo() {
+   return (
+     <a href="#/" style={{ display: "inline-flex", alignItems: "center", gap: 10, color: "var(--text)" }} aria-label="Calathus home">
+-      <Mark size={24} />
+-      <span style={{ fontFamily: "var(--f-display)", fontSize: 26, letterSpacing: "-0.02em", lineHeight: 1 }}>calathus</span>
++      <Mark size={28} />
++      <span style={{ fontFamily: "var(--f-display)", fontSize: 27, letterSpacing: "-0.025em", lineHeight: 1 }}>Calathus</span>
+     </a>
+   );
+ }
+diff --git a/web/src/pages/Basket.tsx b/web/src/pages/Basket.tsx
+index 954ff67..fa01337 100644
+--- a/web/src/pages/Basket.tsx
++++ b/web/src/pages/Basket.tsx
+@@ -258,7 +258,7 @@ function LiveFacts({ b }: { b: (typeof BASKETS)[number] }) {
+         {b.parts.map((p) => {
+           const s = STOCKS[p.t];
+           return (
+-            <div key={p.t} style={{ display: "grid", gridTemplateColumns: "1fr 90px 140px", gap: 16, padding: "16px 0", borderBottom: "1px solid var(--line)", fontSize: 15 }}>
++            <div key={p.t} className="hold-row" style={{ display: "grid", gap: 16, padding: "16px 0", borderBottom: "1px solid var(--line)", fontSize: 15 }}>
+               <span>
+                 <b style={{ fontWeight: 600 }}>{p.t}</b> <span className="dim mono" style={{ fontSize: 12 }}>{s?.symbol}</span>
+               </span>
+diff --git a/web/src/pages/Home.tsx b/web/src/pages/Home.tsx
+index 1c8ff48..6521598 100644
+--- a/web/src/pages/Home.tsx
++++ b/web/src/pages/Home.tsx
+@@ -120,8 +120,8 @@ function Desk({ children }: { children: React.ReactNode }) {
+ function Hero() {
+   return (
+     <Desk>
+-    <section className="wrap" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 24, minHeight: "calc(100vh - 108px)", padding: "72px 32px 48px", position: "relative", zIndex: 2 }}>
+-      <div style={{ maxWidth: 640, position: "relative", zIndex: 35 }}>
++    <section className="wrap hero" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 24, minHeight: "calc(100vh - 108px)", padding: "72px 32px 48px", position: "relative", zIndex: 2 }}>
++      <div className="hero-copy" style={{ maxWidth: 640, position: "relative", zIndex: 35 }}>
+         <motion.h1 className="display h1" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.1, ease: [0.2, 0.8, 0.2, 1] }}>
+           The market,
+           <br />
+diff --git a/web/src/pages/LeagueLive.tsx b/web/src/pages/LeagueLive.tsx
+index 749a932..bf0727e 100644
+--- a/web/src/pages/LeagueLive.tsx
++++ b/web/src/pages/LeagueLive.tsx
+@@ -158,7 +158,7 @@ export function LeagueLive() {
+             mine.map((p) => {
+               const b = BASKETS.find((y) => y.address?.toLowerCase() === p.basket.toLowerCase());
+               return (
+-                <div key={String(p.id)} className="pf-row" style={{ gridTemplateColumns: "1fr 120px 110px 170px", cursor: "default" }}>
++                <div key={String(p.id)} className="pf-row pf-stake" style={{ cursor: "default" }}>
+                   <div>
+                     <b style={{ fontWeight: 500 }}>{b?.name ?? p.basket.slice(0, 8)}</b>
+                     <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>
+diff --git a/web/src/styles.css b/web/src/styles.css
+index bc3d327..7004a60 100644
+--- a/web/src/styles.css
++++ b/web/src/styles.css
+@@ -2,7 +2,9 @@
+    metal buttons with a lit top edge, tiny mono labels, editorial serif for big words.
+    Type: PP Editorial New (display; Instrument Serif stands in until the licence is bought),
+    Inter (text), JetBrains Mono (labels, numbers in tables).
+-   Four brand colours: black, white, lime, forest. Greys are black or white at lower strength. */
++   Brand (approved 19 Dec 2026): forest is the room, lime is the voltage (one accent per view),
++   paper carries the words. Dark pages sit on night, forest pushed almost to black; light pages
++   keep the site's cream #fafaf7 with ink and forest. The landing hero keeps the woven-basket photo. */
+ 
+ :root {
+   --black: #000000;
+@@ -10,37 +12,41 @@
+   --forest: #123e2b;
+   --lime: #d2e39a;
+ 
+-  --bg: #050505;
+-  --bg-1: #0a0a0a;
+-  --bg-2: #101010;
+-  --text: #f2f2f2;
+-  --text-2: #a3a3a3;
+-  --text-3: #6b6b6b;
+-  --faint: #444444;
+-  --line: #1f1f1f;
+-  --line-2: #2c2c2c;
+-  --hover: rgba(255, 255, 255, 0.03);
+-  --field: #0a0a0a;
++  --paper: #f3efe4;
++  --night: #07120c;
++  --ink: #0b0c0e;
++
++  --bg: #07120c;
++  --bg-1: #0a1710;
++  --bg-2: #0f1f16;
++  --text: #f3efe4;
++  --text-2: #b9b4a6;
++  --text-3: #7f8a80;
++  --faint: #3d4a42;
++  --line: #17271e;
++  --line-2: #223429;
++  --hover: rgba(243, 239, 228, 0.03);
++  --field: #0a1710;
+   --accent: #d2e39a;
+   --up: #d2e39a;
+-  --down: #a3a3a3;
+-  --nav-bg: rgba(5, 5, 5, 0.82);
++  --down: #b9b4a6;
++  --nav-bg: rgba(7, 18, 12, 0.82);
+ 
+   /* metal: the primary button, lit from above */
+-  --metal: linear-gradient(180deg, #ffffff 0%, #ececec 55%, #d4d4d4 100%);
+-  --metal-ink: #050505;
+-  --metal-edge: inset 0 1px #ffffff, inset 0 -1px rgba(0, 0, 0, 0.35);
++  --metal: linear-gradient(180deg, #fbf8f0 0%, #f3efe4 55%, #dcd6c6 100%);
++  --metal-ink: #07120c;
++  --metal-edge: inset 0 1px #fffdf6, inset 0 -1px rgba(0, 0, 0, 0.35);
+   --metal-lime: linear-gradient(180deg, #eef6cf 0%, #d2e39a 55%, #b3c578 100%);
+   --metal-lime-edge: inset 0 1px #f8fde6, inset 0 -1px rgba(0, 0, 0, 0.35);
+   /* sheen: a faint diagonal catch on dark surfaces */
+-  --sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.02) 42%, rgba(255, 255, 255, 0.05) 100%);
+-  --sheen-soft: linear-gradient(135deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.01) 45%, rgba(255, 255, 255, 0.03) 100%);
++  --sheen: linear-gradient(135deg, rgba(243, 239, 228, 0.07) 0%, rgba(243, 239, 228, 0.02) 42%, rgba(243, 239, 228, 0.05) 100%);
++  --sheen-soft: linear-gradient(135deg, rgba(243, 239, 228, 0.045) 0%, rgba(243, 239, 228, 0.01) 45%, rgba(243, 239, 228, 0.03) 100%);
+   --field-edge: inset 0 1px rgba(0, 0, 0, 0.6);
+   --card-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+   /* the woven basket behind the hero */
+   --basket: url("./assets/basket/basket-dark.jpg");
+-  --scrim: rgba(5, 5, 5, 0.55);
+-  --basket-fade: linear-gradient(180deg, rgba(5, 5, 5, 0.12) 0%, rgba(5, 5, 5, 0.18) 62%, #050505 100%);
++  --scrim: rgba(7, 18, 12, 0.55);
++  --basket-fade: linear-gradient(180deg, rgba(7, 18, 12, 0.12) 0%, rgba(7, 18, 12, 0.18) 62%, #07120c 100%);
+ 
+   --f-display: "PP Editorial New", "Instrument Serif", "Iowan Old Style", Georgia, serif;
+   --f-serif: var(--f-display);
+@@ -304,7 +310,7 @@ img {
+ }
+ 
+ .btn-lime {
+-  color: #050505;
++  color: #07120c;
+   background-image: var(--metal-lime);
+   box-shadow: var(--metal-lime-edge);
+ }
+@@ -800,12 +806,12 @@ img {
+   min-height: 86px;
+   padding: 12px 14px 14px;
+   border-radius: 2px;
+-  background: rgba(5, 5, 5, 0.82);
+-  border: 1px solid rgba(255, 255, 255, 0.18);
++  background: rgba(7, 18, 12, 0.82);
++  border: 1px solid rgba(243, 239, 228, 0.18);
+   box-shadow: inset 0 1px rgba(255, 255, 255, 0.12), 0 18px 40px rgba(0, 0, 0, 0.5);
+   -webkit-backdrop-filter: blur(14px);
+   backdrop-filter: blur(14px);
+-  color: #f2f2f2;
++  color: #f3efe4;
+   text-align: left;
+ }
+ 
+@@ -1212,6 +1218,36 @@ img {
+   color: var(--text);
+ }
+ 
++/* ------------------------------------------------------------ the hand sits on the basket's centre
++   The weave's centre is at 70% across and 49% down the photo. These keep that point under the
++   middle card at every width, instead of at a fixed 70% of the screen. */
++@media (min-width: 1101px) {
++  .basket-bg::before {
++    /* the fan's centre: the right edge of the content box, less half the 738px fan */
++    --fan-x: min(50vw + 215px, 100vw - 401px);
++    --bw: max(100vw, (100vh - 108px) * 1.846, (100vw - var(--fan-x)) * 3.34, var(--fan-x) * 1.43);
++    background-size: cover, var(--bw) auto;
++    background-position: center, calc(var(--fan-x) - var(--bw) * 0.7) 50%;
++  }
++}
++
++@media (max-width: 1100px) {
++  /* one column, centred, sitting on the hero's floor so the small hand's place is known */
++  .hero {
++    justify-content: center !important;
++    align-items: flex-end !important;
++  }
++  .hero-copy {
++    width: 100%;
++    margin: 0 auto;
++  }
++  /* the small hand's centre is about 241px above the hero's foot (48px padding + 193px) */
++  .basket-bg::before {
++    background-size: cover, auto 1400px;
++    background-position: center, left calc(50vw - 1809px) bottom -470px;
++  }
++}
++
+ /* ------------------------------------------------------------ responsive: desktop first */
+ .show-md {
+   display: none;
+@@ -1523,3 +1559,30 @@ img {
+     display: none;
+   }
+ }
++
++/* a staked position in the live league: name, shares, owed, actions */
++.pf-row.pf-stake {
++  grid-template-columns: 1fr 120px 110px 170px;
++}
++/* a basket's holdings: name, weight, value */
++.hold-row {
++  grid-template-columns: 1fr 90px 140px;
++}
++@media (max-width: 720px) {
++  .pf-row.pf-stake {
++    grid-template-columns: 1fr auto;
++  }
++  .pf-row.pf-stake > :nth-child(2) {
++    display: none;
++  }
++  .pf-row.pf-stake > :nth-child(3) {
++    display: block;
++  }
++  .pf-row.pf-stake > :nth-child(4) {
++    grid-column: 1 / -1;
++  }
++  .hold-row {
++    grid-template-columns: 1fr 56px 96px;
++    gap: 10px !important;
++  }
++}

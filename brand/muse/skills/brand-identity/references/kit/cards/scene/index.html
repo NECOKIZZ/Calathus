@@ -1,0 +1,126 @@
+<!doctype html>
+<!--
+  Calathus stock cards in 3D, 1600x900, 8 s. A HyperFrames composition (or open it in any browser).
+  The hero's hand of five cards deals into a fan, sways, and the middle card lifts and turns once
+  to show the Calathus back. Same choreography as calathus-cards-fan-1600x900.mp4.
+
+  Needs, beside this file:
+    ../cards/calathus-card-{NVDA,MSFT,TSLA,GOOGL,SPY}.glb   (the card models)
+    aurora.png                                              (background, from aurora.py)
+    fonts/ InstrumentSerif-Regular.ttf, InstrumentSerif-Italic.ttf, JetBrainsMono-Regular.ttf
+  three.js and GSAP load from jsdelivr below; for offline renders copy them into vendor/ and
+  point the import map and script tag there.
+  Still:  npx hyperframes snapshot --at 7.5      Clip: npx hyperframes render --output cards.mp4 --quality high
+  To swap cards: change HAND (any GLB made by glb.py). Prices on the faces are samples: keep the label.
+  Not run in a browser where this was written: preview it once before first use.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  @font-face { font-family: "Instrument Serif"; src: url("fonts/InstrumentSerif-Regular.ttf"); }
+  @font-face { font-family: "Instrument Serif"; src: url("fonts/InstrumentSerif-Italic.ttf"); font-style: italic; }
+  @font-face { font-family: "JetBrains Mono"; src: url("fonts/JetBrainsMono-Regular.ttf"); }
+  html, body { margin: 0; background: #07120c; }
+  #root { position: relative; width: 1600px; height: 900px; overflow: hidden; background: #07120c url("aurora.png") center/cover; color: #f3efe4; }
+  canvas { position: absolute; inset: 0; }
+  .label { position: absolute; left: 80px; top: 80px; font: 16px/1 "JetBrains Mono", monospace; letter-spacing: .08em; color: #b9b4a6; }
+  .rule { position: absolute; left: 80px; right: 80px; top: 118px; height: 1px; background: rgba(243,239,228,.16); }
+  .head { position: absolute; left: 80px; top: 250px; margin: 0; font: 400 92px/1.0 "Instrument Serif", serif; letter-spacing: -.025em; opacity: 0; }
+  .head em { color: #d2e39a; }
+  .word { position: absolute; left: 80px; bottom: 64px; font: 400 40px/1 "Instrument Serif", serif; letter-spacing: -.025em; }
+  .note { position: absolute; right: 80px; bottom: 70px; font: 14px/1 "JetBrains Mono", monospace; letter-spacing: .07em; color: #7f8a80; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="root" data-composition-id="cards3d" data-start="0" data-duration="8" data-width="1600" data-height="900" data-fps="30">
+  <canvas id="gl" width="1600" height="900"></canvas>
+  <div class="label clip" data-start="0" data-duration="8" data-track-index="1">CALATHUS · STOCK CARDS</div>
+  <div class="rule clip" data-start="0" data-duration="8" data-track-index="2"></div>
+  <h1 class="head clip" id="head" data-start="0" data-duration="8" data-track-index="3">The market,<br><em>by the basket</em></h1>
+  <div class="word clip" data-start="0" data-duration="8" data-track-index="4">Calathus</div>
+  <div class="note clip" data-start="0" data-duration="8" data-track-index="5">ILLUSTRATION · SAMPLE PRICES</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+const HAND = ["NVDA", "MSFT", "TSLA", "GOOGL", "SPY"];
+const W = 1600, H = 900;
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById("gl"), antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H, false);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const key = new THREE.DirectionalLight(0xfff6e6, 1.6); key.position.set(-1, 1.4, 2); scene.add(key);
+scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+
+// camera: px-like units (1 unit = 1 px at the fan's depth), matching the reference render
+const camera = new THREE.PerspectiveCamera(2 * Math.atan(H / 2 / 1700) * 180 / Math.PI, W / H, 10, 5000);
+camera.position.set(0, 0, 1700);
+const PX = 1200;            // metres to px: the 0.218 m card is 262 px wide, as in the MP4
+const CX = 1010 - W / 2, CY = -(470 - H / 2);
+const fan = new THREE.Group(); fan.position.set(CX, CY, 0); scene.add(fan);
+
+const ease = (t) => 1 - (1 - Math.min(Math.max(t, 0), 1)) ** 3;
+const easeIO = (t) => { t = Math.min(Math.max(t, 0), 1); return 3 * t * t - 2 * t * t * t; };
+
+const cards = [];
+const loader = new GLTFLoader();
+const ready = Promise.all(HAND.map((t, i) => loader.loadAsync(`../cards/calathus-card-${t}.glb`).then((g) => {
+  const holder = new THREE.Group();
+  const m = g.scene; m.scale.setScalar(PX);
+  holder.add(m);
+  holder.renderOrder = 10 - Math.abs(i - 2);
+  fan.add(holder);
+  cards[i] = holder;
+})));
+
+function pose(t) {
+  const sway = THREE.MathUtils.degToRad(14) * Math.sin(2 * Math.PI * (t - 1.2) / 6) * ease((t - 1.2) / 1.2);
+  fan.rotation.y = sway;
+  cards.forEach((c, i) => {
+    const off = i - 2;
+    const deal = ease((t - 0.15 - Math.abs(off) * 0.07) / 1.0);
+    let rot = THREE.MathUtils.degToRad(off * 7), y = Math.abs(off) * 18 * 1.2 + (1 - deal) * 380, z = -Math.abs(off) * 12, s = 0.9 + 0.1 * deal, spin = 0;
+    if (i === 2) {
+      const lift = easeIO((t - 3.0) / 0.6) * (1 - easeIO((t - 5.8) / 0.7));
+      spin = 2 * Math.PI * easeIO((t - 3.5) / 2.0);
+      y -= 70 * lift; z += 220 * lift; rot *= 1 - lift; s *= 1 + 0.04 * lift;
+    }
+    c.position.set(off * 130 * 1.2, -y, z);
+    c.rotation.set(0, spin, -rot);
+    c.scale.setScalar(s);
+    c.visible = deal > 0.001;
+    c.traverse((o) => { if (o.material) { o.material.transparent = deal < 1; o.material.opacity = deal; } });
+  });
+  document.getElementById("head").style.opacity = ease((t - 6.4) / 0.8);
+  renderer.render(scene, camera);
+}
+
+// HyperFrames seeks this paused timeline; it drives the 3D pose on every update
+const state = { t: 0 };
+const tl = gsap.timeline({ paused: true });
+tl.to(state, { t: 8, duration: 8, ease: "none", onUpdate: () => cards.length === HAND.length && pose(state.t) });
+window.__timelines = window.__timelines || {};
+window.__timelines.cards3d = tl;
+ready.then(() => pose(state.t));
+
+// to watch it in a browser, open index.html?play (served over http, not file://): it loops
+if (new URLSearchParams(location.search).has("play")) ready.then(() => { tl.repeat(-1); tl.play(); });
+</script>
+</body>
+</html>
