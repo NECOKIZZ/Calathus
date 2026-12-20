@@ -8,6 +8,7 @@
 // are the token itself; there is no path here that sends USDC anywhere else.
 
 import { createPublicClient, createWalletClient, defineChain, http } from "viem";
+import { DEFAULTS, resetDue } from "./planner.mjs";
 import { privateKeyToAccount } from "viem/accounts";
 
 // Exactly the views and operator functions the runner uses, matching
@@ -38,10 +39,8 @@ export const INVERSE_TOKEN_ABI = [
   { type: "function", name: "idleUsd", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   { type: "function", name: "totalAssetsUsd", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   { type: "function", name: "navPerShare", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
-  { type: "function", name: "leverageBps", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
-  { type: "function", name: "rebalanceDue", stateMutability: "view", inputs: [], outputs: [{ type: "bool" }] },
   { type: "function", name: "trackingGapBps", stateMutability: "view", inputs: [], outputs: [{ type: "int256" }] },
-  { type: "function", name: "queuedGrossEstimateUsd", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "queuedShares", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   { type: "function", name: "isFrozen", stateMutability: "view", inputs: [], outputs: [{ type: "bool" }] },
   { type: "function", name: "queuedMintUsd", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   { type: "function", name: "processMints", stateMutability: "nonpayable", inputs: [{ type: "uint256" }], outputs: [{ type: "uint256" }] },
@@ -168,8 +167,6 @@ export function createContractClient(config, deps = {}) {
         state,
         idleUsd,
         totalAssetsUsd,
-        leverageBps,
-        rebalanceDue,
         isFrozen,
         seeded,
         breakerTripped,
@@ -179,7 +176,7 @@ export function createContractClient(config, deps = {}) {
         agent1,
         agent2,
         navPerShare,
-        queuedGross,
+        queuedShares,
         trackingGap,
         isOperator,
         queuedMint,
@@ -187,8 +184,6 @@ export function createContractClient(config, deps = {}) {
         read("state"),
         read("idleUsd"),
         read("totalAssetsUsd"),
-        read("leverageBps"),
-        read("rebalanceDue"),
         read("isFrozen"),
         read("seeded"),
         read("breakerTripped"),
@@ -198,7 +193,7 @@ export function createContractClient(config, deps = {}) {
         read("agents", [1n]),
         read("agents", [2n]),
         optional(read("navPerShare")),
-        optional(read("queuedGrossEstimateUsd")),
+        optional(read("queuedShares")),
         optional(read("trackingGapBps")),
         config.agentAddress
           ? optional(read("isOperator", [config.agentAddress]))
@@ -206,6 +201,22 @@ export function createContractClient(config, deps = {}) {
         optional(read("queuedMintUsd")),
       ]);
 
+      // Leverage, the queue's gross value and whether a rebalance is due are worked out here
+      // from what the token stores, the same way the contract does internally; the token
+      // dropped those views (20 Dec 2026) to stay under the contract size limit.
+      const absN = state.signedNotionalUsd < 0n ? -state.signedNotionalUsd : state.signedNotionalUsd;
+      const leverageBps = totalAssetsUsd > 0n ? (absN * 10000n) / totalAssetsUsd : 0n;
+      const queuedGross =
+        queuedShares.value === null || navPerShare.value === null
+          ? { value: null, error: queuedShares.error ?? navPerShare.error }
+          : { value: (queuedShares.value * navPerShare.value + 10n ** 30n - 1n) / 10n ** 30n, error: null };
+      const lev = Number(leverageBps);
+      const rebalanceDue =
+        seeded &&
+        (state.signedNotionalUsd > 0n ||
+          lev < DEFAULTS.bandLowBps ||
+          lev > DEFAULTS.bandHighBps ||
+          resetDue(new Date(), Number(lastResetDay)));
       return {
         signedNotionalUsd: unitsToUsd(state.signedNotionalUsd),
         perpAccountValueUsd: unitsToUsd(state.perpAccountValueUsd),

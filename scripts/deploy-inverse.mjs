@@ -76,8 +76,8 @@ for (const m of markets) {
     if (!okMarket) throw new Error(`${m.symbol}: verifyMarket returned false; check the config`);
     console.log("  verifyMarket ok");
   }
-  const token = await deploy("  InverseToken          ", Token, [m.name, m.symbol, usdc, treasury, reader, coreWriter, coreDepositWallet, m.perpAssetId, m.perpDexIndex, guardian]);
-  d.inverse[m.symbol] = { token, stock: m.stock, reader, coin: m.coin, perpAssetId: m.perpAssetId, perpDexIndex: m.perpDexIndex, deployBlock };
+  const token = await deploy("  InverseToken          ", Token, [m.name, m.symbol, usdc, treasury, reader, coreWriter, coreDepositWallet, m.perpReadIndex, m.perpDexIndex, guardian]); // token takes the read index, not the asset id
+  d.inverse[m.symbol] = { token, stock: m.stock, reader, coin: m.coin, perpReadIndex: m.perpReadIndex, perpAssetId: m.perpAssetId, perpDexIndex: m.perpDexIndex, deployBlock };
   // Top-level deployBlock is the first token's, for readers that scan the whole file.
   // Only set it when this run deployed the file's first token, never backdate old ones.
   if (d.deployBlock === undefined && Object.keys(d.inverse).length === 1) d.deployBlock = deployBlock;

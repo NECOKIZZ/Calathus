@@ -54,6 +54,10 @@ interface IInverseToken {
     function redeemUpToFor(uint256 shares, uint256 minPayout, address payoutReceiver, address queueReceiver)
         external
         returns (uint256 payout, uint256 sharesRedeemed, uint256 sharesQueued);
+    function mintsPaused() external view returns (bool);
+    function breakerTripped() external view returns (bool);
+    function woundDown() external view returns (bool);
+    function isFrozen() external view returns (bool);
 }
 
 /// @title ZapRouter: buy, sell and create baskets with the chain's dollar (USDG on Robinhood Chain).
@@ -71,8 +75,9 @@ interface IInverseToken {
 /// back up to 0.25%, after 72 hours. The basket creator's fee (0-0.5%, app
 /// default 0.25%) is charged on zaps in only. Inverse-token legs mint/redeem at NAV instead of swapping in a pool,
 /// and their 0.05% trade-cost charge stays inside the inverse token, so the
-/// whole basket fee goes to Calathus. The router never holds anything between
-/// transactions, and swaps only along routes the owner set.
+/// whole basket fee goes to Calathus. The router holds nothing between transactions except
+/// dollars of basket buys waiting for a paused i token (zapInOrQueue), and swaps only along
+/// routes the owner set.
 contract ZapRouter is Ownable, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
@@ -104,6 +109,27 @@ contract ZapRouter is Ownable, ReentrancyGuard {
     }
 
     mapping(address => Route[]) private _routes; // stock token => its dollar routes
+
+    // Basket buys waiting for a paused i token. A basket is minted in kind, so a buy needs
+    // every leg, and an i token takes no new money while it is paused (its breaker, mints
+    // paused, or money moving between the chains). Instead of failing, the buy waits here
+    // and anyone fills it once every leg is open again, at the prices then.
+    struct QueuedZap {
+        address payer; //    paid, gets change and refunds
+        address basket;
+        address receiver; // gets the shares
+        uint128 usdIn;
+        uint64 queuedAt;
+        bool done;
+        uint256 minShares;
+        uint256[] split;
+        uint16[] firstBps;
+    }
+
+    uint256 public constant ZAP_CANCEL_AFTER = 1 hours;
+    QueuedZap[] private _queuedZaps;
+    uint256 public queuedZapUsd; //  dollars held for waiting buys
+    uint256 public queuedZapHead; // every waiting buy before this one is filled or cancelled
     address private _active; //                     the pool (or PoolManager) allowed to call back, during a swap
     uint256 private _activeIn; //                   and the most it may take
 
@@ -118,6 +144,9 @@ contract ZapRouter is Ownable, ReentrancyGuard {
     event ZappedCreate(address indexed basket, address indexed creator, uint256 usdIn, uint256 protocolFee);
     event SeederSet(address seeder);
     event SeedCreated(address indexed basket, address indexed creator, uint256 usdIn);
+    event ZapInQueued(uint256 indexed id, address indexed basket, address indexed payer, uint256 usdIn);
+    event ZapInFilled(uint256 indexed id, uint256 shares);
+    event ZapInCancelled(uint256 indexed id, address indexed payer, uint256 usdIn);
 
     error NotBasket(address basket);
     error BadRoute(address token);
@@ -132,6 +161,10 @@ contract ZapRouter is Ownable, ReentrancyGuard {
     error FeeRaiseNotDue();
     error ZeroAddress();
     error NotSeeder();
+    error LegsClosed();
+    error NotPayer();
+    error AlreadyDone();
+    error NotDue();
 
     constructor(address owner_, IERC20 usd_, address factory_, IPoolManager poolManager_, address feeTo_) Ownable(owner_) {
         if (address(usd_) == address(0) || factory_ == address(0) || feeTo_ == address(0)) revert ZeroAddress();
@@ -219,6 +252,102 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         uint256 minShares,
         address receiver
     ) external nonReentrant returns (uint256 shares) {
+        usd.safeTransferFrom(msg.sender, address(this), usdIn);
+        return _zapIn(msg.sender, basket, usdIn, split, firstBps, minShares, receiver);
+    }
+
+    /// Buy now if every i token in the basket is taking money; if one is paused, wait in the
+    /// queue instead of failing (the app shows "waiting for iTSLA to reopen"). The fees, the
+    /// prices and minShares all apply when it is filled.
+    /// @return shares bought now, 0 if queued
+    /// @return id the queued buy, or type(uint256).max when bought at once
+    function zapInOrQueue(
+        address basket,
+        uint256 usdIn,
+        uint256[] calldata split,
+        uint16[] calldata firstBps,
+        uint256 minShares,
+        address receiver
+    ) external nonReentrant returns (uint256 shares, uint256 id) {
+        usd.safeTransferFrom(msg.sender, address(this), usdIn);
+        if (legsOpen(basket)) {
+            return (_zapIn(msg.sender, basket, usdIn, split, firstBps, minShares, receiver), type(uint256).max);
+        }
+        if (!IFactoryView(factory).isBasket(basket)) revert NotBasket(basket);
+        if (usdIn == 0 || receiver == address(0)) revert ZeroAmount();
+        uint256 n = BasketVault(basket).tokens().length;
+        if (split.length != n || firstBps.length != n) revert BadSplit();
+        id = _queuedZaps.length;
+        _queuedZaps.push(
+            QueuedZap(msg.sender, basket, receiver, uint128(usdIn), uint64(block.timestamp), false, minShares, split, firstBps)
+        );
+        queuedZapUsd += usdIn;
+        emit ZapInQueued(id, basket, msg.sender, usdIn);
+    }
+
+    /// Fill a waiting basket buy once every leg is open. Anyone can call it (a keeper does).
+    /// Reverts, leaving the buy queued, if a leg is still closed or the shares come out
+    /// under the buyer's minimum.
+    function fillQueuedZap(uint256 id) external nonReentrant returns (uint256 shares) {
+        QueuedZap storage q = _queuedZaps[id];
+        if (q.done) revert AlreadyDone();
+        if (!legsOpen(q.basket)) revert LegsClosed();
+        q.done = true;
+        queuedZapUsd -= q.usdIn;
+        shares = _zapIn(q.payer, q.basket, q.usdIn, q.split, q.firstBps, q.minShares, q.receiver);
+        emit ZapInFilled(id, shares);
+        _advanceZapHead();
+    }
+
+    /// The buyer can take back a basket buy that is still waiting an hour on.
+    function cancelQueuedZap(uint256 id) external nonReentrant {
+        QueuedZap storage q = _queuedZaps[id];
+        if (q.payer != msg.sender) revert NotPayer();
+        if (q.done) revert AlreadyDone();
+        if (block.timestamp < q.queuedAt + ZAP_CANCEL_AFTER) revert NotDue();
+        q.done = true;
+        queuedZapUsd -= q.usdIn;
+        usd.safeTransfer(msg.sender, q.usdIn);
+        emit ZapInCancelled(id, msg.sender, q.usdIn);
+        _advanceZapHead();
+    }
+
+    function _advanceZapHead() private {
+        uint256 h = queuedZapHead;
+        uint256 n = _queuedZaps.length;
+        while (h < n && _queuedZaps[h].done) ++h;
+        queuedZapHead = h;
+    }
+
+    function queuedZapCount() external view returns (uint256) {
+        return _queuedZaps.length;
+    }
+
+    function queuedZap(uint256 id) external view returns (QueuedZap memory) {
+        return _queuedZaps[id];
+    }
+
+    /// Whether every i token in the basket is taking new money right now.
+    function legsOpen(address basket) public view returns (bool) {
+        address[] memory tokens = BasketVault(basket).tokens();
+        for (uint256 i; i < tokens.length; ++i) {
+            if (!IFactoryView(factory).isInverse(tokens[i])) continue;
+            IInverseToken t = IInverseToken(tokens[i]);
+            if (t.mintsPaused() || t.breakerTripped() || t.woundDown() || t.isFrozen()) return false;
+        }
+        return true;
+    }
+
+    /// Zap in with dollars already in the router. Change and the fees work as before.
+    function _zapIn(
+        address payer,
+        address basket,
+        uint256 usdIn,
+        uint256[] memory split,
+        uint16[] memory firstBps,
+        uint256 minShares,
+        address receiver
+    ) private returns (uint256 shares) {
         if (!IFactoryView(factory).isBasket(basket)) revert NotBasket(basket);
         if (usdIn == 0) revert ZeroAmount();
         BasketVault v = BasketVault(basket);
@@ -226,13 +355,12 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         uint256 n = tokens.length;
         if (split.length != n || firstBps.length != n) revert BadSplit();
 
-        usd.safeTransferFrom(msg.sender, address(this), usdIn);
         uint256 protocolFee = usdIn * basketFeeBps / 10_000;
         uint256 creatorFee = usdIn * v.creatorFeeBps() / 10_000;
         if (protocolFee != 0) usd.safeTransfer(feeTo, protocolFee);
         if (creatorFee != 0) usd.safeTransfer(v.creator(), creatorFee);
         (uint256[] memory bought, uint256 unspent) = _buyAll(tokens, split, firstBps, usdIn - protocolFee - creatorFee);
-        if (unspent != 0) usd.safeTransfer(msg.sender, unspent); // change goes to whoever paid, never strands here
+        if (unspent != 0) usd.safeTransfer(payer, unspent); // change goes to whoever paid, never strands here
 
         // the most shares what was bought covers, at the basket's current proportions
         uint256 supply = v.totalSupply();
@@ -251,7 +379,7 @@ contract ZapRouter is Ownable, ReentrancyGuard {
             uint256 left = bought[i] - paid[i];
             if (left != 0) IERC20(tokens[i]).safeTransfer(receiver, left);
         }
-        emit ZappedIn(basket, msg.sender, receiver, usdIn, protocolFee, creatorFee, shares);
+        emit ZappedIn(basket, payer, receiver, usdIn, protocolFee, creatorFee, shares);
     }
 
     // ------------------------------------------------------------------ zap out
@@ -369,7 +497,7 @@ contract ZapRouter is Ownable, ReentrancyGuard {
     // ------------------------------------------------------------------ swaps
     /// @return bought per token, and unspent dollars a partial fill left behind. Callers must
     /// return unspent to the payer; it must never strand in the router.
-    function _buyAll(address[] memory tokens, uint256[] memory split, uint16[] calldata firstBps, uint256 amount)
+    function _buyAll(address[] memory tokens, uint256[] memory split, uint16[] memory firstBps, uint256 amount)
         private
         returns (uint256[] memory bought, uint256 unspent)
     {

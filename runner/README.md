@@ -25,7 +25,7 @@ itself:
    checkpoints with the short within max(1% of NAV, $12) of NAV (the $12
    floor lets a $100 token checkpoint despite Hyperliquid's $10 minimum
    order), and pauses mints if no checkpoint lands for 26 hours. The runner warns at 20h and alerts at 26h.
-4. **Watch.** `rebalanceDue`, `trackingGapBps`, `leverageBps`, the breaker.
+4. **Watch.** `trackingGapBps`, the breaker, and the leverage and rebalance-due figures the runner logs each round (it works them out from `state()`, `totalAssetsUsd` and `lastResetDay`; the token no longer has those views).
    Optionally trips the breaker above 1.5x (`TRIP_BREAKER_ON_LEVERAGE=true`;
    anyone can trip it, it only pauses mints).
 
@@ -62,6 +62,16 @@ itself:
 - **Bridges that don't land.** The token stays frozen until a bridge lands;
   the runner waits, and alerts `bridge-not-landed` after 30 minutes. The
   guardian can `writeOffBridge()` after an hour.
+- **Money moves that change nothing.** Hyperliquid's CoreWriter reports
+  nothing when Core drops an action (Bounce and LiquidV have the same
+  blind spot and rely on their keepers reading balances). After each
+  bridge or spot/perp transfer the runner checks, once the freeze is over,
+  that the balance it should have moved did move by at least half the
+  amount; if not it warns `money-move-no-effect`, and after two in a row
+  alerts `money-move-failing` and skips cash moves for
+  `FAILED_MOVE_BACKOFF_CYCLES` rounds instead of sending more into a
+  failing path. The token itself notices a send back to HyperEVM that
+  never left spot and unfreezes.
 - **Kill switch.** If `KILL_SWITCH_FILE` exists, the runner halts before
   any read or action (checked before startup validation too).
 - **Fail-closed startup.** Config cross-checks the asset-id trap (order
@@ -152,6 +162,7 @@ From the repo root, tests are `node --test "runner/test/*.test.mjs"`.
 | `TRIP_BREAKER_ON_LEVERAGE` | `false` | trip breaker above 1.5x |
 | `NAV_DROP_ALERT_BPS` | `50` | alert when NAV per share falls this far beyond what the mark explains |
 | `ORDER_FAIL_ALERT_COUNT` | `3` | alert after this many failed orders in a row |
+| `FAILED_MOVE_BACKOFF_CYCLES` | `10` | rounds to skip cash moves after two that changed nothing |
 | `KILL_SWITCH_FILE` | `kill-switch` | presence halts the runner |
 | `HEARTBEAT_FILE` | `heartbeat.json` | written every cycle |
 | `STATE_FILE` | `runner-state.json` | daily notional accounting |

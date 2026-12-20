@@ -96,7 +96,7 @@ function makeHarness({ config = makeConfig(), state = makeState(), nowMs = NOW_M
     fetchImpl: async () => ({ ok: true }),
     sleep: async () => {},
   });
-  return { runner, calls, logs, fileStore, config };
+  return { runner, calls, logs, fileStore, config, setState: (next) => { state = next; } };
 }
 
 const callNames = (calls) => calls.map((c) => c[0]);
@@ -160,6 +160,22 @@ test("runner: queue payable processes redemptions before any bridge", async () =
   assert.equal(result.status, "ok");
   assert.ok(callNames(calls).includes("processRedemptions"));
   assert.ok(!callNames(calls).includes("bridgeToCore"));
+});
+
+test("runner: a queue under $10 is paid once cash covers it", async () => {
+  // A seller's last share or more can queue under the $10 minimum. Before, the runner
+  // waited for $10 of idle cash, which a nearly empty token never has again.
+  const state = makeState({ idleUsd: 3.97, queuedGrossUsd: 3.9, navUsd: 6.6, perpAccountValueUsd: 2.6, signedNotionalUsd: -6.7 });
+  const { runner, calls } = makeHarness({ state });
+  await runner.runCycle();
+  assert.ok(callNames(calls).includes("processRedemptions"));
+});
+
+test("runner: a small queue is not paid before cash covers it", async () => {
+  const state = makeState({ idleUsd: 2, queuedGrossUsd: 3.9 });
+  const { runner, calls } = makeHarness({ state });
+  await runner.runCycle();
+  assert.ok(!callNames(calls).includes("processRedemptions"));
 });
 
 test("runner: queue refill pays the head first, then moves perp to spot, one move only", async () => {
@@ -254,6 +270,16 @@ test("runner: the daily limit grows with the fund (4x NAV), past the old $5,000"
   assert.ok(!logs.some((l) => l.event === "daily-cap-reached"));
 });
 
+test("runner: heartbeat reports the NAV-based daily cap after a live fill", async () => {
+  const config = makeConfig({ DRY_RUN: "false", AGENT_PRIVATE_KEY: TEST_KEY });
+  const state = makeState({ navUsd: 100_000, idleUsd: 10_000, perpAccountValueUsd: 90_000, signedNotionalUsd: -80_000, leverageBps: 8000 });
+  const { runner, fileStore } = makeHarness({ config, state });
+  await runner.runCycle();
+  const heartbeat = JSON.parse(fileStore["heartbeat.json"]);
+  assert.equal(heartbeat.dailyCapUsd, 400_000, "4x NAV, not the $5,000 floor");
+  assert.ok(heartbeat.dailyNotionalUsd > 0, "the fill was recorded");
+});
+
 test("runner: a small fund keeps the $5,000 floor, and a set ceiling still binds", async () => {
   const config = makeConfig({ MAX_DAILY_NOTIONAL_USD: "6000" });
   const state = makeState({ navUsd: 100_000, idleUsd: 10_000, perpAccountValueUsd: 90_000, signedNotionalUsd: -80_000, leverageBps: 8000 });
@@ -292,6 +318,31 @@ test("runner: no buy filling while frozen", async () => {
   const { runner, calls } = makeHarness({ state: makeState({ queuedMintUsd: 120, isFrozen: true }) });
   await runner.runCycle();
   assert.ok(!callNames(calls).includes("processMints"));
+});
+
+test("runner: a money move that changes nothing twice is alerted and not retried for a while", async () => {
+  const config = makeConfig({ DRY_RUN: "false", AGENT_PRIVATE_KEY: TEST_KEY, FAILED_MOVE_BACKOFF_CYCLES: "3" });
+  // Cash is low, so the plan is to bring money back from the perp; Core rejects it
+  // every time, so spot never moves.
+  const state = makeState({ idleUsd: 20, spotUsdcUsd: 0, perpAccountValueUsd: 980, navUsd: 1000 });
+  const { runner, calls, logs } = makeHarness({ config, state });
+  for (let i = 0; i < 4; i++) await runner.runCycle();
+  const moves = calls.filter((c) => c[0] === "moveToSpot").length;
+  assert.equal(moves, 2, "sent twice, then held back");
+  assert.ok(logs.some((l) => l.event === "money-move-failing"));
+  assert.ok(logs.some((l) => l.event === "money-move-skipped"));
+});
+
+test("runner: a money move that shows up is not flagged", async () => {
+  const config = makeConfig({ DRY_RUN: "false", AGENT_PRIVATE_KEY: TEST_KEY });
+  let state = makeState({ idleUsd: 20, spotUsdcUsd: 0, perpAccountValueUsd: 980, navUsd: 1000 });
+  const h = makeHarness({ config, state });
+  await h.runner.runCycle();
+  const moved = h.calls.find((c) => c[0] === "moveToSpot");
+  assert.ok(moved);
+  h.setState({ ...state, spotUsdcUsd: moved[1], perpAccountValueUsd: 980 - moved[1] });
+  await h.runner.runCycle();
+  assert.ok(!h.logs.some((l) => l.event === "money-move-no-effect"));
 });
 
 test("config: daily limit defaults are 4x NAV, $5,000 floor, no ceiling", () => {
