@@ -28,6 +28,12 @@ One `HyperCoreAccountReader` per inverse token, configured for one market:
 Wiring rule: `InverseToken.perpAsset` must be set to the **read index** (10002), because
 the token passes it straight to `reader.accountState`. The reader enforces this.
 
+Building entries: `node scripts/inverse-markets.mjs [--testnet] [--write] NVDA[:NVDAX] …` reads
+perpDexs, the xyz dex's meta and spotMeta from the info API and prints (or, with `--write`, saves)
+the entries above, with the ids worked out as in this table. It rebuilds the mainnet iNVDA entry
+exactly. The testnet list is still empty: fill it with `--testnet --write` from a machine that can
+reach `api.hyperliquid-testnet.xyz`, then rehearse.
+
 Deploy flow: deploy reader, call `verifyMarket()` (must return true), then deploy/wire
 the inverse token. Keep the token in standard (disabled) abstraction mode.
 

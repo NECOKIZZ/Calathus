@@ -9,6 +9,7 @@
 // token's buy queue and are filled at the NAV once the money lands. Selling uses redeemUpTo: it pays
 // what cash on hand covers now and queues the rest, paid as the agents bring cash back.
 import { createPublicClient, defineChain, http, maxUint256, parseAbi, type Address } from "viem";
+import { buyResult, sellResult } from "./itokenLogic";
 import { LOCAL, LOCAL_FORK } from "./chains";
 import { erc20Abi, run, type OnStep } from "./onchain";
 import { walletClient } from "./wallet";
@@ -52,7 +53,14 @@ export const inverseAbi = parseAbi([
   "function navPerShareChecked() view returns (uint256 usdWad, bool ok)",
   "function mintOrQueue(uint256 usd, uint256 minShares, address receiver) returns (uint256 shares, uint256 queueId)",
   "function redeemUpTo(uint256 shares, uint256 minPayout, address receiver) returns (uint256 payout, uint256 sharesRedeemed, uint256 sharesQueued)",
+  "function quickSharesOf(address) view returns (uint256)",
+  "function cancelMint(uint256 id)",
+  "function mintQueueHead() view returns (uint256)",
+  "function mintQueueLength() view returns (uint256)",
+  "function mintQueue(uint256) view returns (address payer, address receiver, uint128 usd, uint64 requestedAt, bool done, uint256 minShares)",
   "event MintQueued(uint256 indexed id, address indexed payer, address indexed receiver, uint256 usd)",
+  "event Minted(address indexed payer, address indexed receiver, uint256 usd, uint256 shares, uint256 tradeCost)",
+  "event Redeemed(address indexed owner, address indexed receiver, uint256 shares, uint256 payout, uint256 exitFee, uint256 lowCashFee, uint256 tradeCost)",
   "event RedeemQueued(uint256 indexed id, address indexed owner, address indexed receiver, uint256 shares)",
   "error Paused()",
   "error Frozen()",
@@ -65,6 +73,9 @@ export const inverseAbi = parseAbi([
   "error TooLittleShares(uint256 shares, uint256 minShares)",
   "error TooLittlePayout(uint256 payout, uint256 minPayout)",
   "error FreshShares(uint256 shares)",
+  "error NotOwner()",
+  "error AlreadyDone()",
+  "error NotDue()",
 ]);
 
 /** What the screen can say about a token right now. */
@@ -77,6 +88,7 @@ export interface IToken {
   status: ITokenStatus;
   navUsd: number | null; // dollars per share, null while the price can't be trusted
   held: bigint | null; //   the wallet's shares
+  fresh: bigint | null; //  of those, the ones that are still fresh (quick-resale charge)
 }
 
 const NOT_QUEUED = maxUint256; // mintOrQueue's queueId when the buy went through at once
@@ -88,7 +100,7 @@ export async function readITokens(me?: Address | null): Promise<IToken[]> {
   return Promise.all(
     list.map(async ([symbol, { token, stock }]) => {
       const c = { address: token, abi: inverseAbi } as const;
-      const [seeded, paused, breaker, wound, frozen, nav, held] = await Promise.all([
+      const [seeded, paused, breaker, wound, frozen, nav, held, fresh] = await Promise.all([
         h.readContract({ ...c, functionName: "seeded" }).catch(() => false),
         h.readContract({ ...c, functionName: "mintsPaused" }).catch(() => true),
         h.readContract({ ...c, functionName: "breakerTripped" }).catch(() => true),
@@ -96,10 +108,11 @@ export async function readITokens(me?: Address | null): Promise<IToken[]> {
         h.readContract({ ...c, functionName: "isFrozen" }).catch(() => false),
         h.readContract({ ...c, functionName: "navPerShareChecked" }).catch(() => [0n, false] as const),
         me ? h.readContract({ ...c, functionName: "balanceOf", args: [me] }).catch(() => null) : Promise.resolve(null),
+        me ? h.readContract({ ...c, functionName: "quickSharesOf", args: [me] }).catch(() => null) : Promise.resolve(null),
       ]);
       const status: ITokenStatus = wound ? "closed" : !seeded ? "seeding" : paused || breaker ? "buys-paused" : frozen ? "settling" : "open";
       const [px, ok] = nav;
-      return { symbol, stock, token, status, navUsd: ok && px > 0n ? Number(px) / 1e18 : null, held };
+      return { symbol, stock, token, status, navUsd: ok && px > 0n ? Number(px) / 1e18 : null, held, fresh };
     }),
   );
 }
@@ -113,15 +126,14 @@ const withSlippage = (x: bigint, slippage: number) => (x * BigInt(Math.round((1 
 const EST_COST = 0.0005; // the 0.05% trade cost kept in the token on a buy
 
 /** Buy shares with USDC (6 decimals). `settling` is true when the buy waits in the token's buy
- *  queue; its minimum then comes from the last trusted price, since it fills a few seconds later. */
-export async function buyIToken(t: IToken, usd: bigint, owner: Address, slippage: number, onStep: OnStep): Promise<{ shares: bigint; settling: boolean }> {
+ *  queue (read from the receipt); its minimum then comes from the last trusted price, since it
+ *  fills a few seconds later. */
+export async function buyIToken(t: IToken, usd: bigint, owner: Address, slippage: number, onStep: OnStep): Promise<{ shares: bigint; settling: boolean; queueId: bigint | null }> {
   if (!HYPER || !hyper || !hyperChain) throw new Error("i tokens aren't deployed yet.");
   const chain = hyperChain;
   const h = hyper;
   const usdc = HYPER.dep.usdc;
-  let shares = 0n;
-  let settling = false;
-  await run(
+  const receipts = await run(
     [
       {
         label: "Allow USDC",
@@ -137,11 +149,9 @@ export async function buyIToken(t: IToken, usd: bigint, owner: Address, slippage
           // simulate once with no minimum to see whether it buys now or waits
           const probe = await h.simulateContract({ account: owner, address: t.token, abi: inverseAbi, functionName: "mintOrQueue", args: [usd, 0n, owner] });
           const [simShares, queueId] = probe.result;
-          settling = queueId !== NOT_QUEUED;
           let minShares: bigint;
-          if (!settling) {
+          if (queueId === NOT_QUEUED) {
             minShares = withSlippage(simShares, slippage);
-            shares = simShares;
           } else {
             if (!t.navUsd) throw new Error(`${t.symbol}'s price isn't available right now. Try again in a minute.`);
             const expected = ((Number(usd) / 1e6) * (1 - EST_COST)) / t.navUsd;
@@ -154,7 +164,8 @@ export async function buyIToken(t: IToken, usd: bigint, owner: Address, slippage
     onStep,
     h,
   );
-  return { shares, settling };
+  const r = buyResult(receipts[receipts.length - 1], t.token, owner);
+  return { shares: r.shares, settling: r.queueId !== null, queueId: r.queueId };
 }
 
 /** Sell shares for USDC. Pays what cash on hand covers now; any rest waits in the sale queue. */
@@ -162,17 +173,13 @@ export async function sellIToken(t: IToken, shares: bigint, owner: Address, slip
   if (!hyper || !hyperChain) throw new Error("i tokens aren't deployed yet.");
   const chain = hyperChain;
   const h = hyper;
-  let paidUsd = 0n;
-  let queuedShares = 0n;
-  await run(
+  const receipts = await run(
     [
       {
         label: `Sell ${t.symbol}`,
         go: async () => {
           const sim = await h.simulateContract({ account: owner, address: t.token, abi: inverseAbi, functionName: "redeemUpTo", args: [shares, 0n, owner] });
-          const [payout, , queued] = sim.result;
-          paidUsd = payout;
-          queuedShares = queued;
+          const [payout] = sim.result;
           // a sale that pays nothing now (all of it waits) must ask for no minimum
           const minPayout = payout > 0n ? withSlippage(payout, slippage) : 0n;
           return walletClient().writeContract({ chain, address: t.token, abi: inverseAbi, functionName: "redeemUpTo", args: [shares, minPayout, owner] });
@@ -182,5 +189,55 @@ export async function sellIToken(t: IToken, shares: bigint, owner: Address, slip
     onStep,
     h,
   );
-  return { paidUsd, queuedShares };
+  return sellResult(receipts[receipts.length - 1], t.token, owner);
+}
+
+export interface WaitingMint {
+  id: bigint;
+  usd: bigint; //       USDC, 6 decimals
+  queuedAt: number; //  unix seconds
+  reclaimAt: number; // unix seconds: the buyer can take it back from then
+}
+
+const MINT_CANCEL_AFTER = 3600; // InverseToken.MINT_CANCEL_AFTER, 1 hour
+const PAGE = 100;
+
+/** The wallet's buys of `t` still waiting in its buy queue, read from the chain (so they show after a
+ *  reload), the whole queue from its head, a page at a time. */
+export async function waitingMints(t: IToken, owner: Address): Promise<WaitingMint[]> {
+  if (!hyper) return [];
+  const h = hyper;
+  const c = { address: t.token, abi: inverseAbi } as const;
+  const [head, len] = await Promise.all([h.readContract({ ...c, functionName: "mintQueueHead" }), h.readContract({ ...c, functionName: "mintQueueLength" })]);
+  const out: WaitingMint[] = [];
+  for (let from = head; from < len; from += BigInt(PAGE)) {
+    const ids: bigint[] = [];
+    for (let i = from; i < len && i < from + BigInt(PAGE); i++) ids.push(i);
+    const rows = await Promise.all(ids.map((id) => h.readContract({ ...c, functionName: "mintQueue", args: [id] })));
+    rows.forEach(([payer, , usd, requestedAt, done], k) => {
+      if (!done && payer.toLowerCase() === owner.toLowerCase())
+        out.push({ id: ids[k], usd, queuedAt: Number(requestedAt), reclaimAt: Number(requestedAt) + MINT_CANCEL_AFTER });
+    });
+  }
+  return out;
+}
+
+/** Take back a buy still waiting an hour after it was sent (the payer only). */
+export async function reclaimMint(t: IToken, id: bigint, owner: Address, onStep: OnStep) {
+  if (!hyper || !hyperChain) throw new Error("i tokens aren't deployed yet.");
+  const chain = hyperChain;
+  const h = hyper;
+  await run(
+    [
+      {
+        label: "Take your USDC back",
+        go: async () => {
+          await h.simulateContract({ account: owner, address: t.token, abi: inverseAbi, functionName: "cancelMint", args: [id] });
+          return walletClient().writeContract({ chain, address: t.token, abi: inverseAbi, functionName: "cancelMint", args: [id] });
+        },
+      },
+    ],
+    onStep,
+    h,
+  );
 }
