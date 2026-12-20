@@ -325,7 +325,8 @@ contract InverseToken is ERC20, ReentrancyGuard {
         emit QuickExemptSet(a, on);
     }
 
-    /// Shares `a` bought less than 15 minutes ago (0 once the window has passed or if exempt).
+    /// `a`'s fresh shares: its recent shares, fresh until 15 minutes after the last fresh shares it
+    /// received (0 once that has passed, or if exempt).
     /// Fresh shares never exceed the balance: they leave first.
     function quickSharesOf(address a) public view returns (uint256) {
         return quickExempt[a] || block.timestamp >= freshAt[a] + QUICK_SECS ? 0 : freshShares[a];

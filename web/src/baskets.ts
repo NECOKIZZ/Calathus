@@ -2,9 +2,9 @@
 // and turned into the same shape the pages already draw. The pages read the shared BASKETS list; App
 // subscribes here, so a reload of the list re-renders every page.
 import { useSyncExternalStore } from "react";
-import { BASKETS, STOCKS, stockByToken, type Basket } from "./data";
+import { BASKETS, stockByToken, type Basket } from "./data";
 import { DEPLOYMENT } from "./chains";
-import { readAllBaskets, type LiveBasket } from "./onchain";
+import { INVERSE_LEGS, loadRouterFee, readAllBaskets, readInversePrices, type LiveBasket } from "./onchain";
 
 type Status = { loading: boolean; error: string | null; version: number };
 let status: Status = { loading: !!DEPLOYMENT, error: null, version: 0 };
@@ -25,12 +25,26 @@ export const useBasketStatus = () =>
 /** Raw on-chain state, by vault address, for the mint and redeem panels. */
 export const LIVE = new Map<string, LiveBasket>();
 
-/** A live basket in the pages' shape. Its price is its NAV per share at today's stock prices. */
+/** Each i token's NAV per share in dollars, read from the chain's price adapter (the same price the
+ *  router and the factory use). Filled on every reload; an i token missing here can't be valued. */
+export const I_PRICES = new Map<string, number>();
+
+/** What the pages need to know about one leg: a listed stock, or one of this chain's i tokens. */
+export function legOf(token: string): { ticker: string; symbol: string; decimals: number; price: number } | null {
+  const st = stockByToken(token);
+  if (st) return { ticker: st.ticker, symbol: st.symbol, decimals: st.decimals, price: st.price };
+  const inv = INVERSE_LEGS.get(token.toLowerCase());
+  const px = I_PRICES.get(token.toLowerCase());
+  return inv && px ? { ticker: inv.symbol, symbol: inv.symbol, decimals: 18, price: px } : null;
+}
+
+/** A live basket in the pages' shape. Its price is its NAV per share at today's prices: the stocks'
+ *  from the feeds, an i token's from its own NAV on chain. */
 function toBasket(l: LiveBasket): Basket {
-  const parts = l.tokens.map((t, i) => ({ t: stockByToken(t)?.ticker ?? `${t.slice(0, 6)}…`, w: l.weightsBps[i] / 100 }));
+  const parts = l.tokens.map((t, i) => ({ t: legOf(t)?.ticker ?? `${t.slice(0, 6)}…`, w: l.weightsBps[i] / 100 }));
   const value = l.tokens.reduce((s, t, i) => {
-    const st = stockByToken(t);
-    return st ? s + (Number(l.holdings[i]) / 10 ** st.decimals) * st.price : s;
+    const leg = legOf(t);
+    return leg ? s + (Number(l.holdings[i]) / 10 ** leg.decimals) * leg.price : s;
   }, 0);
   const supply = Number(l.supply) / 1e18;
   const nav = supply ? value / supply : 0;
@@ -40,6 +54,7 @@ function toBasket(l: LiveBasket): Basket {
     const st = stockByToken(t);
     return st && supply ? Number(l.holdings[i]) / 10 ** st.decimals / supply : 0;
   });
+  // an i token has no daily closes here, so a basket holding one shows a flat line until it has its own
   const hists = l.tokens.map((t) => stockByToken(t)?.history ?? null);
   const days = hists.every((h) => h && h.length > 1) ? Math.min(...hists.map((h) => h!.length)) : 0;
   const history = days ? Array.from({ length: days }, (_, d) => hists.reduce((sum, h, i) => sum + qty[i] * h![h!.length - days + d], 0)) : [nav, nav];
@@ -63,10 +78,14 @@ function toBasket(l: LiveBasket): Basket {
   };
 }
 
+/** Shown when every leg is a listed stock or one of this chain's i tokens with a price (a delisted
+ *  stock's basket still redeems on chain, it just isn't listed here). */
+const shownOf = (live: LiveBasket[]) => live.filter((l) => l.tokens.every((t) => legOf(t))).map(toBasket);
+
 /** Re-value the live baskets from the latest stock prices (after prices.ts loads), no chain reads. */
 export function revalueBaskets() {
   if (!LIVE.size) return;
-  const shown = [...LIVE.values()].map(toBasket).filter((b) => b.parts.every((p) => STOCKS[p.t]));
+  const shown = shownOf([...LIVE.values()]);
   BASKETS.splice(0, BASKETS.length, ...shown);
   set({ version: status.version + 1 });
 }
@@ -75,11 +94,12 @@ export async function reloadBaskets() {
   if (!DEPLOYMENT) return;
   set({ loading: true, error: null });
   try {
-    const live = await readAllBaskets();
+    const [live, iPrices] = await Promise.all([readAllBaskets(), readInversePrices(), loadRouterFee().catch(() => {})]);
     LIVE.clear();
     for (const l of live) LIVE.set(l.address.toLowerCase(), l);
-    // only baskets whose stocks this app lists (a delisted stock's basket still redeems on chain)
-    const shown = live.map(toBasket).filter((b) => b.parts.every((p) => STOCKS[p.t]));
+    I_PRICES.clear();
+    for (const [t, px] of iPrices) I_PRICES.set(t, px);
+    const shown = shownOf(live);
     BASKETS.splice(0, BASKETS.length, ...shown);
     set({ loading: false, version: status.version + 1 });
   } catch (e) {

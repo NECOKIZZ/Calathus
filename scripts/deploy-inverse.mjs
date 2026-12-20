@@ -19,15 +19,46 @@
 // spotBaseToken with the configured size decimals, and the reader constructor cross-checks
 // asset id/dex arithmetic. Then approve the runner's agent wallets with
 // setAgent from the guardian, then seed the token.
-// With ZAP_ROUTER=0x… set, the script also exempts the zap router from the quick-resale charge
-// on every i token (guardian only).
+//
+// Price feed: the script also deploys an InversePriceAdapter (an i token's price is its own NAV per
+// share) and registers every i token in it. Stocks and anything else go to a fallback adapter:
+// FALLBACK_ADAPTER=0x… if set, otherwise a new HyperCorePriceAdapter on a HyperEvmL1Reader (with no
+// stock markets yet; add them with setMarket). A basket factory or zap router on HyperEVM must use the
+// InversePriceAdapter's address. The adapters go to ADAPTER_OWNER (default: the guardian) at the end.
+//
+// FALLBACK_ADAPTER is checked: it must be a contract that answers priceOf. Setting it again later
+// points the existing InversePriceAdapter at it (setFallback). Only adapters this script deployed are
+// handed to ADAPTER_OWNER; a supplied fallback keeps its own owner, which is printed.
+//
+// Factory: FACTORY=0x… (the basket factory on this chain) registers each i token there
+// (setToken(token, INVERSE, true)), so baskets and the zap router treat it as an i token, not a stock
+// that needs a pool. Without FACTORY, or when the deployer doesn't own the factory, the calls are
+// printed for the factory's owner, and the run ends with "pending", exit code 2.
+//
+// Quick-resale charge: ZAP_ROUTER=0x… (the zap router on this chain, remembered in the deployment
+// file) is exempted on every live i token (setQuickExempt, guardian only), so basket exits neither pay
+// the charge nor pass fresh shares on. Retired tokens are left alone. When the deployer isn't a
+// token's guardian, the call is printed for the guardian and the run ends "pending" (exit 2). Without
+// a router address the run prints a WARNING: basket sales of fresh shares would then pay the charge.
+//
+// --fresh redeploys every i token in the config even if it is already deployed (needed whenever the
+// InverseToken contract changes; tokens are not upgradeable). The old addresses move to `retired`:
+// switched off in the price adapter, closed to new basket mints in the factory (mintable false, so
+// baskets that hold one can still be redeemed) and their own mints paused (guardian). On mainnet,
+// --fresh also needs --confirm. --dry-run prints what a run would do and sends nothing.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { getAddress } from "viem";
 import { ROOT, artifact, connect } from "./lib/deployer.mjs";
 
 const MAINNET = process.argv.includes("--mainnet");
 const REHEARSE = process.argv.includes("--rehearse");
-if (!REHEARSE && !process.env.DEPLOYER_KEY) {
+const FRESH = process.argv.includes("--fresh");
+const DRY = process.argv.includes("--dry-run");
+if (MAINNET && FRESH && !REHEARSE && !process.argv.includes("--confirm")) {
+  console.error("--mainnet --fresh retires every live i token. Add --confirm to go ahead (try --dry-run first).");
+  process.exit(1);
+}
+if (!REHEARSE && !DRY && !process.env.DEPLOYER_KEY) {
   console.error("DEPLOYER_KEY is not set (or pass --rehearse for a local fork)");
   process.exit(1);
 }
@@ -41,8 +72,12 @@ if (markets.length === 0) {
 }
 const Reader = artifact("hypercore/HyperCoreAccountReader.sol", "HyperCoreAccountReader");
 const Token = artifact("InverseToken.sol", "InverseToken");
+const InvAdapter = artifact("InversePriceAdapter.sol", "InversePriceAdapter");
+const CoreAdapter = artifact("HyperCorePriceAdapter.sol", "HyperCorePriceAdapter");
+const L1Reader = artifact("hypercore/HyperEvmL1Reader.sol", "HyperEvmL1Reader");
 
-const { c, id, pub, account, deploy, send } = await connect(MAINNET ? "hyperevm" : "hyperevmTestnet", { rehearse: REHEARSE, key: process.env.DEPLOYER_KEY });
+// a dry run reads with a throwaway key (it never signs anything)
+const { c, id, pub, account, deploy, send } = await connect(MAINNET ? "hyperevm" : "hyperevmTestnet", { rehearse: REHEARSE, key: process.env.DEPLOYER_KEY ?? (DRY ? "0x" + "11".repeat(32) : undefined) });
 const guardian = getAddress(process.env.GUARDIAN ?? account.address);
 const treasury = getAddress(process.env.TREASURY ?? account.address);
 const usdc = getAddress(addrs[net].usdc);
@@ -53,11 +88,68 @@ console.log(`${REHEARSE ? "REHEARSAL on a local fork of" : MAINNET ? "MAINNET:" 
 console.log(`guardian ${guardian}, treasury ${treasury}`);
 console.log(`balance ${Number(await pub.getBalance({ address: account.address })) / 1e18} ${c.gas}\n`);
 
-let d = !REHEARSE && existsSync(OUT) ? JSON.parse(readFileSync(OUT, "utf8")) : null;
+let d = existsSync(OUT) ? JSON.parse(readFileSync(OUT, "utf8")) : null;
 if (d && d.chainId !== id) d = null;
+// a rehearsal file outlives its local chain: reuse it only while its contracts still exist there,
+// so re-runs and --fresh can be rehearsed too
+if (d && REHEARSE) {
+  const any = Object.values(d.inverse ?? {})[0]?.token ?? d.priceAdapter;
+  if (!any || (await pub.getCode({ address: any })) === undefined) d = null;
+}
 if (!d) d = { chain: c.name, chainId: id, deployedAt: new Date().toISOString(), deployBlock: Number((await pub.getBlock()).number), deployer: account.address, guardian, treasury, usdc, inverse: {} };
 mkdirSync(new URL("deployments/", ROOT), { recursive: true });
-const save = () => writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
+const save = () => !DRY && writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
+
+const factory = process.env.FACTORY ? getAddress(process.env.FACTORY) : (d.factory ?? null);
+const zapRouter = process.env.ZAP_ROUTER ? getAddress(process.env.ZAP_ROUTER) : (d.zapRouter ?? null);
+const NO_ROUTER_WARNING = "WARNING: no ZAP_ROUTER given or on record, so the zap router is not exempt from the quick-resale charge. Basket sales of fresh shares would pay it; rerun with ZAP_ROUTER=0x…";
+const adapterOwner = getAddress(process.env.ADAPTER_OWNER ?? guardian);
+const fallbackEnv = process.env.FALLBACK_ADAPTER ? getAddress(process.env.FALLBACK_ADAPTER) : null;
+const ownableAbi = [{ type: "function", name: "owner", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] }];
+const ownerOf = (address) => pub.readContract({ address, abi: ownableAbi, functionName: "owner" }).then(getAddress, () => null);
+
+/** A fallback adapter must be a contract that answers priceOf (any answer, even "no price"). */
+async function checkFallback(address) {
+  const code = await pub.getCode({ address });
+  if (!code || code === "0x") throw new Error(`FALLBACK_ADAPTER ${address} has no code: not a contract`);
+  try {
+    await pub.readContract({ address, abi: CoreAdapter.abi, functionName: "priceOf", args: [usdc] });
+  } catch (e) {
+    throw new Error(`FALLBACK_ADAPTER ${address} doesn't answer priceOf(address): ${e.shortMessage ?? e.message}`);
+  }
+}
+if (fallbackEnv) {
+  try {
+    await checkFallback(fallbackEnv);
+  } catch (e) {
+    console.error(e.message);
+    process.exit(1);
+  }
+}
+
+if (DRY) {
+  console.log("DRY RUN: nothing is sent and the deployment file is not changed.\n");
+  const todo = markets.filter((m) => FRESH || !d.inverse[m.symbol]).map((m) => m.symbol);
+  if (FRESH && Object.keys(d.inverse).length) console.log(`retire: ${Object.keys(d.inverse).join(", ")} (adapter off, factory mintable false, mints paused)`);
+  console.log(`deploy i tokens: ${todo.length ? todo.join(", ") : "none"}`);
+  console.log(`price adapter: ${d.priceAdapter ?? `new InversePriceAdapter, fallback ${fallbackEnv ?? "a new HyperCorePriceAdapter (no stock markets yet)"}`}`);
+  if (d.priceAdapter && fallbackEnv && fallbackEnv !== d.priceAdapterFallback) console.log(`  fallback changes ${d.priceAdapterFallback} -> ${fallbackEnv}`);
+  console.log(`adapter owner after the run: ${adapterOwner}`);
+  console.log(`factory: ${factory ?? "none given (set FACTORY to register the i tokens there)"}`);
+  console.log(zapRouter ? `quick-resale exemption for the zap router ${zapRouter} on every live i token` : NO_ROUTER_WARNING);
+  if (FRESH && guardian !== d.guardian) console.log(`guardian on record changes ${d.guardian} -> ${guardian}`);
+  process.exit(0);
+}
+
+if (FRESH) {
+  d.retired ??= [];
+  for (const [symbol, t] of Object.entries(d.inverse)) d.retired.push({ symbol, ...t, guardian: d.guardian, retiredAt: new Date().toISOString() });
+  d.inverse = {};
+  if (d.retired.length) console.log(`--fresh: ${d.retired.length} earlier i token(s) moved to retired`);
+  // the new tokens answer to this run's guardian and treasury
+  d.guardian = guardian;
+  d.treasury = treasury;
+}
 
 for (const m of markets) {
   if (d.inverse[m.symbol]) {
@@ -87,18 +179,122 @@ for (const m of markets) {
 }
 save();
 
-// Quick-resale charge: the zap router (ZAP_ROUTER=0x…) is exempt on every i token, so basket exits
-// neither pay it nor pass fresh shares on. Only the guardian can set it; when the guardian is not
-// the deployer, the script prints the calls for the guardian instead.
-if (process.env.ZAP_ROUTER) {
-  const router = getAddress(process.env.ZAP_ROUTER);
-  console.log(`\nquick-resale exemption for the zap router ${router}`);
-  for (const [symbol, t] of Object.entries(d.inverse)) {
-    const T = { address: t.token, abi: Token.abi };
-    if (await pub.readContract({ ...T, functionName: "quickExempt", args: [router] })) continue;
-    if (guardian === account.address) await send(`  ${symbol.padEnd(6)} setQuickExempt`, { ...T, functionName: "setQuickExempt", args: [router, true] });
-    else console.log(`  guardian: ${t.token}.setQuickExempt(${router}, true)  ${symbol}`);
+// ---------------------------------------------------------------- price feed
+const pending = []; // calls someone else has to make before the i tokens are usable
+if (!d.priceAdapter) {
+  console.log("\nprice feed");
+  let fallback = fallbackEnv;
+  if (!fallback) {
+    const l1 = await deploy("  HyperEvmL1Reader       ", L1Reader, []);
+    fallback = await deploy("  HyperCorePriceAdapter  ", CoreAdapter, [account.address, l1]);
+    d.stockAdapter = fallback;
+    d.l1Reader = l1;
+  }
+  d.priceAdapter = await deploy("  InversePriceAdapter    ", InvAdapter, [account.address, fallback]);
+  d.priceAdapterFallback = fallback;
+  save();
+}
+const A = { address: d.priceAdapter, abi: InvAdapter.abi };
+const adapterOwnedByMe = (await ownerOf(d.priceAdapter)) === account.address;
+const call = (target, text) => pending.push(`  ${target}  ${text}`);
+
+// a changed FALLBACK_ADAPTER is applied to the existing adapter, not silently ignored
+const currentFallback = getAddress(await pub.readContract({ ...A, functionName: "fallbackAdapter" }));
+if (fallbackEnv && fallbackEnv !== currentFallback) {
+  if (adapterOwnedByMe) await send(`  setFallback ${fallbackEnv}`, { ...A, functionName: "setFallback", args: [fallbackEnv] });
+  else call(d.priceAdapter, `setFallback(${fallbackEnv})`);
+  d.priceAdapterFallback = fallbackEnv;
+}
+
+const toSet = [];
+for (const [symbol, t] of Object.entries(d.inverse)) {
+  if (!(await pub.readContract({ ...A, functionName: "isInverse", args: [t.token] }))) toSet.push([symbol, t.token, true]);
+}
+for (const t of d.retired ?? []) {
+  if (await pub.readContract({ ...A, functionName: "isInverse", args: [t.token] })) toSet.push([`${t.symbol} (retired)`, t.token, false]);
+}
+for (const [symbol, token, on] of toSet) {
+  if (adapterOwnedByMe) await send(`  setInverse ${symbol.padEnd(16)} ${on}`, { ...A, functionName: "setInverse", args: [token, on] });
+  else call(d.priceAdapter, `setInverse(${token}, ${on})  ${symbol}`);
+}
+
+// ---------------------------------------------------------------- factory
+if (factory) {
+  d.factory = factory;
+  const Factory = artifact("BasketFactory.sol", "BasketFactory");
+  const F = { address: factory, abi: Factory.abi };
+  const INVERSE_KIND = 4; // BasketFactory.Kind.INVERSE
+  const factoryOwnedByMe = (await ownerOf(factory)) === account.address;
+  const want = [
+    ...Object.entries(d.inverse).map(([symbol, t]) => [symbol, t.token, true]),
+    // retired: still an i token (baskets holding one keep redeeming) but closed to new mints
+    ...(d.retired ?? []).map((t) => [`${t.symbol} (retired)`, t.token, false]),
+  ];
+  for (const [symbol, token, mintable] of want) {
+    const [kind, isMintable] = await pub.readContract({ ...F, functionName: "tokenInfo", args: [token] });
+    if (Number(kind) === INVERSE_KIND && isMintable === mintable) continue;
+    if (factoryOwnedByMe) await send(`  factory setToken ${symbol.padEnd(16)} mintable ${mintable}`, { ...F, functionName: "setToken", args: [token, INVERSE_KIND, mintable] });
+    else call(factory, `setToken(${token}, 4 /* INVERSE */, ${mintable})  ${symbol}`);
   }
 }
-console.log(`\ndone: ${Object.keys(d.inverse).length} i tokens; saved deployments/${OUT.pathname.split("/").pop()}`);
-console.log("Next: approve the runner's agent wallets (setAgent, from the guardian), then seed each token ($200).");
+
+// retired tokens stop taking money directly too (the guardian of the old token)
+for (const t of d.retired ?? []) {
+  if (await pub.readContract({ address: t.token, abi: Token.abi, functionName: "mintsPaused" })) continue;
+  const g = getAddress(await pub.readContract({ address: t.token, abi: Token.abi, functionName: "guardian" }));
+  if (g === account.address) await send(`  ${t.symbol} (retired) setMintsPaused true`, { address: t.token, abi: Token.abi, functionName: "setMintsPaused", args: [true] });
+  else call(t.token, `setMintsPaused(true)  ${t.symbol} (retired), from its guardian ${g}`);
+}
+
+// ---------------------------------------------------------------- quick-resale exemption
+// Only live tokens (under --fresh, the new ones): a retired token's exemption doesn't matter. Each
+// token's own guardian sets it; calls for another guardian join the pending list.
+if (zapRouter) {
+  d.zapRouter = zapRouter;
+  for (const [symbol, t] of Object.entries(d.inverse)) {
+    const T = { address: t.token, abi: Token.abi };
+    if (await pub.readContract({ ...T, functionName: "quickExempt", args: [zapRouter] })) continue;
+    const g = getAddress(await pub.readContract({ ...T, functionName: "guardian" }));
+    if (g === account.address) await send(`  ${symbol.padEnd(6)} setQuickExempt ${zapRouter}`, { ...T, functionName: "setQuickExempt", args: [zapRouter, true] });
+    else call(t.token, `setQuickExempt(${zapRouter}, true)  ${symbol}, from its guardian ${g}`);
+  }
+} else {
+  console.log(`\n${NO_ROUTER_WARNING}`);
+}
+
+// ---------------------------------------------------------------- adapter handover
+// Each adapter is handed over on its own, the stock adapter first: a run that stopped halfway can't
+// leave one with the deployer just because the other already moved.
+const handOver = async (label, address, abi) => {
+  if (!address) return;
+  if ((await ownerOf(address)) === account.address && adapterOwner !== account.address)
+    await send(`  ${label} transferOwnership -> ${adapterOwner}`, { address, abi, functionName: "transferOwnership", args: [adapterOwner] });
+};
+await handOver("HyperCorePriceAdapter", d.stockAdapter, CoreAdapter.abi);
+await handOver("InversePriceAdapter", d.priceAdapter, InvAdapter.abi);
+save();
+
+console.log("\nadapters:");
+const owners = [
+  ["InversePriceAdapter", d.priceAdapter, true],
+  ["fallback adapter", d.priceAdapterFallback, d.priceAdapterFallback === d.stockAdapter],
+];
+for (const [label, address, ours] of owners) {
+  const o = await ownerOf(address);
+  const warn = ours && o !== adapterOwner ? `  WARNING: not ADAPTER_OWNER ${adapterOwner}` : !ours ? "  (supplied, not handed over by this script)" : "";
+  console.log(`  ${label.padEnd(20)} ${address} owner ${o ?? "unknown"}${warn}`);
+}
+
+const done = `${Object.keys(d.inverse).length} i tokens, price adapter ${d.priceAdapter}; saved deployments/${OUT.pathname.split("/").pop()}`;
+console.log("\nNext:");
+if (!zapRouter) console.log("  - WARNING: exempt the zap router from the quick-resale charge: rerun with ZAP_ROUTER=0x…");
+if (!factory) console.log("  - register the i tokens in the basket factory: rerun with FACTORY=0x… (or its owner calls setToken(token, 4, true))");
+if (d.stockAdapter) console.log(`  - add each stock market to the stock adapter ${d.stockAdapter} with setMarket (stocks price (0, false) until then)`);
+console.log("  - approve the runner's agent wallets (setAgent, from the guardian), then seed each token ($200)");
+if (pending.length) {
+  console.log(`\nPENDING: these calls are for the contracts' owners (target  call):`);
+  for (const p of pending) console.log(p);
+  console.log(`\npending: ${done}`);
+  process.exit(2);
+}
+console.log(`\ndone: ${done}`);

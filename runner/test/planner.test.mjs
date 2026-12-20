@@ -285,3 +285,19 @@ test("planner: checkpoint window allows a $12 gap for small tokens", async () =>
   // Without NAV only the 1% window applies.
   assert.equal(checkpointInRange(10500), false);
 });
+
+test("cash: a queue short by under a cent moves a cent when there is one to move", () => {
+  // Same week: the queue was a fraction of a cent short with free perp margin. The plan
+  // was empty every cycle (steps under a cent are left out), so the sale was never paid.
+  const plan = planCash({
+    navUsd: 2.35,
+    idleUsd: 1.1993,
+    spotUsdcUsd: 0,
+    perpAccountValueUsd: 1.15,
+    signedNotionalUsd: -2.49,
+    queuedGrossUsd: 1.19935,
+  });
+  assert.equal(plan.queuePriority, true);
+  assert.deepEqual(plan.steps.map((s) => [s.action, s.usd]), [["moveToSpot", 0.01], ["bridgeToEvm", 0.01]]);
+  assert.equal(plan.shortfallUsd, 0);
+});
