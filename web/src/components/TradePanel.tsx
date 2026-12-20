@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { formatUnits, parseUnits, type Address } from "viem";
-import { PREVIEW, STOCKS, shares as fmtShares, stockByToken, usd, type Basket } from "../data";
+import { PREVIEW, STOCKS, shares as fmtShares, usd, type Basket } from "../data";
 import { CURRENT } from "../chains";
-import { LIVE, reloadBaskets } from "../baskets";
-import { PROTOCOL_FEE, ZAP, client, dollarBalance, mintShares, quoteZap, redeemShares, unzappable, vaultAbi, zapIn, zapOut, type Step } from "../onchain";
+import { LIVE, legOf, reloadBaskets } from "../baskets";
+import { ROUTER_FEE, ZAP, client, dollarBalance, hasInverseLeg, mintShares, quoteZap, reclaimWaitingBuy, redeemShares, unzappable, vaultAbi, waitingBuys, zapIn, zapOut, type Step, type WaitingBuy } from "../onchain";
 import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "../wallet";
 import { Steps } from "./Steps";
 
@@ -18,7 +18,7 @@ type Side = "Buy" | "Sell" | "Mint" | "Redeem";
  *  themselves, with no fee. */
 export function TradePanel({ b }: { b: Basket }) {
   const live = b.address ? LIVE.get(b.address.toLowerCase()) : undefined;
-  const missing = live ? unzappable(live.tokens).map((t) => stockByToken(t)?.ticker ?? t.slice(0, 6)) : [];
+  const missing = live ? unzappable(live.tokens).map((t) => legOf(t)?.ticker ?? t.slice(0, 6)) : [];
   // the chain's dollar route: live where a router is deployed; shown (disabled) on Robinhood's preview
   const dollars = !!ZAP || (PREVIEW && CURRENT.key !== "elysium");
   const zappable = dollars && missing.length === 0;
@@ -33,6 +33,8 @@ export function TradePanel({ b }: { b: Basket }) {
   const [cash, setCash] = useState<bigint | null>(null);
   const [quote, setQuote] = useState<bigint | null>(null);
   const [copied, setCopied] = useState(false);
+  const [waiting, setWaiting] = useState<WaitingBuy[]>([]);
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
   const w = useWallet();
   const n = parseFloat(amt) || 0;
   const dollar = ZAP?.dollar.symbol ?? CURRENT.dollar;
@@ -48,6 +50,31 @@ export function TradePanel({ b }: { b: Basket }) {
     dollarBalance(w.address).then(setCash, () => setCash(null));
   }, [live, w.address, w.chainId, steps.length]);
 
+  // the visitor's buys of this basket still waiting for an i token to reopen, read from the router
+  useEffect(() => {
+    setWaiting([]);
+    if (!live || !w.address || !onRightChain(w) || !ZAP || !hasInverseLeg(live.tokens)) return;
+    let stop = false;
+    const load = () => waitingBuys(w.address!, live.address).then((x) => !stop && setWaiting(x), () => {});
+    load();
+    const t = setInterval(() => (load(), setNow(Math.floor(Date.now() / 1000))), 30_000);
+    return () => ((stop = true), clearInterval(t));
+  }, [live, w.address, w.chainId, steps.length]);
+
+  async function reclaim(id: bigint) {
+    setErr(null);
+    setNote(null);
+    setBusy(true);
+    try {
+      await reclaimWaitingBuy(id, setSteps);
+      setNote(`Your ${dollar} is back in your wallet.`);
+    } catch (e) {
+      setErr(friendly(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   // a live quote for Buy and Sell, once the wallet allows the router (a simulation of the real zap)
   useEffect(() => {
     setQuote(null);
@@ -57,13 +84,13 @@ export function TradePanel({ b }: { b: Basket }) {
     return () => clearTimeout(t);
   }, [amt, side, live, w.address, w.chainId, steps.length]);
 
-  const fee = side === "Buy" ? PROTOCOL_FEE + (live?.creatorFeeBps ?? 0) / 10_000 : PROTOCOL_FEE;
+  const fee = side === "Buy" ? ROUTER_FEE.basket + (live?.creatorFeeBps ?? 0) / 10_000 : ROUTER_FEE.basket;
   const estimate = side === "Buy" ? (n * (1 - fee - POOL_COST)) / (b.price || 1) : side === "Sell" ? n * b.price * (1 - fee - POOL_COST) : 0;
   const exact = quote === null ? null : side === "Buy" ? Number(formatUnits(quote, 18)) : Number(formatUnits(quote, dollarDec));
 
   // what n shares are made of, for Mint and Redeem
   const legs = b.parts.map((p, i) => {
-    const s = STOCKS[p.t];
+    const s = (live && legOf(live.tokens[i])) || STOCKS[p.t];
     const per = live && b.supply ? Number(live.holdings[i]) / 10 ** (s?.decimals ?? 18) / b.supply : (b.price * p.w) / 100 / (s?.price ?? 1);
     return { t: p.t, symbol: s?.symbol ?? p.t, qty: per * n, usd: per * n * (s?.price ?? 0) };
   });
@@ -89,16 +116,16 @@ export function TradePanel({ b }: { b: Basket }) {
       if (side === "Buy") {
         const a = parseUnits(amt, dollarDec);
         if (cash !== null && a > cash) throw new Error(`You have ${usd(cashNum!)} ${dollar}.`);
-        const r = await zapIn(live, a, w.address, SLIPPAGE, setSteps, b.price);
+        const r = await zapIn(live, a, w.address, SLIPPAGE, setSteps);
         if (r.waiting)
           setNote(
-            `One of ${b.symbol}'s i tokens is settling a transfer or paused, so your ${dollar} is waiting. The buy goes through by itself once it reopens, usually within minutes, at the price then. If it hasn't after an hour, you can take your ${dollar} back.`,
+            `One of ${b.symbol}'s i tokens is settling a transfer or paused, so your ${dollar} is waiting. The buy goes through by itself once it reopens, usually within minutes, at the price then. If it hasn't after an hour, you can take your ${dollar} back below.`,
           );
       } else {
         const sh = parseUnits(amt, 18);
         if ((side === "Sell" || side === "Redeem") && held !== null && sh > held) throw new Error(`You hold ${fmtShares(heldShares!)} ${b.symbol}.`);
         if (side === "Sell") await zapOut(live, sh, w.address, b.price, SLIPPAGE, setSteps);
-        else if (side === "Mint") await mintShares(live, live.tokens.map((t) => stockByToken(t)?.symbol ?? t.slice(0, 6)), sh, w.address, setSteps);
+        else if (side === "Mint") await mintShares(live, live.tokens.map((t) => legOf(t)?.symbol ?? t.slice(0, 6)), sh, w.address, setSteps);
         else await redeemShares(live, sh, w.address, setSteps);
       }
       setAmt("");
@@ -175,7 +202,7 @@ export function TradePanel({ b }: { b: Basket }) {
       {usdSide ? (
         <div style={{ display: "grid", gap: 10, fontSize: 13.5, margin: "22px 0" }}>
           {row(side === "Buy" ? "You get" : "You receive", !n ? "—" : side === "Buy" ? `${exact !== null ? "" : "≈ "}${fmtShares(exact ?? estimate)} ${b.symbol}` : `${exact !== null ? "" : "≈ "}${usd(exact ?? estimate)}`, true)}
-          {row("Fees", side === "Buy" ? `${((PROTOCOL_FEE + (live?.creatorFeeBps ?? 0) / 10_000) * 100).toFixed(2)}%${live?.creatorFeeBps ? " incl. creator" : ""}` : `${(PROTOCOL_FEE * 100).toFixed(2)}%`)}
+          {row("Fees", side === "Buy" ? `${((ROUTER_FEE.basket + (live?.creatorFeeBps ?? 0) / 10_000) * 100).toFixed(2)}%${live?.creatorFeeBps ? " incl. creator" : ""}` : `${(ROUTER_FEE.basket * 100).toFixed(2)}%`)}
           {row("Route", `${b.parts.length} ${dollar} pools`)}
           {row("Max slippage", `${SLIPPAGE * 100}%`)}
           {n > 0 && exact === null && !PREVIEW && (
@@ -205,6 +232,29 @@ export function TradePanel({ b }: { b: Basket }) {
         <p className="dim" role="status" style={{ fontSize: 13, marginTop: 12 }}>
           {note}
         </p>
+      )}
+      {waiting.length > 0 && (
+        <div style={{ display: "grid", gap: 8, fontSize: 13, marginTop: 14 }}>
+          <div className="eyebrow" style={{ fontSize: 10 }}>
+            Your buys waiting for an i token
+          </div>
+          {waiting.map((q) => (
+            <div key={String(q.id)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+              <span className="num">
+                {usd(Number(formatUnits(q.usdIn, dollarDec)))} {dollar}
+              </span>
+              {now >= q.reclaimAt ? (
+                <button className="btn-text" style={{ fontSize: 12, height: "auto" }} disabled={busy} onClick={() => reclaim(q.id)}>
+                  Take it back
+                </button>
+              ) : (
+                <span className="dim" style={{ fontSize: 12 }}>
+                  Can be taken back at {new Date(q.reclaimAt * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
       )}
 
       <p className="dim" style={{ fontSize: 12, margin: "16px 0 0", lineHeight: 1.5 }}>

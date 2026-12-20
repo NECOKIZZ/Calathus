@@ -173,6 +173,10 @@ const REASONS: Record<string, string> = {
   InverseNotLive: "One of these i tokens hasn't finished its $200 seed yet. Only seeded i tokens can go into a basket.",
   HypePriceStale: "Basket creation is paused until today's HYPE price is posted. Try again soon.",
   TooSmall: "Your first commitment must be at least 10% of the seed target.",
+  NotDue: "You can take a waiting buy back an hour after you sent it.",
+  NotPayer: "Only the wallet that paid can take this buy back.",
+  AlreadyDone: "This buy already went through or was taken back.",
+  LegsClosed: "One of this basket's i tokens is still closed, so the waiting buy can't go through yet.",
 };
 
 export function friendly(e: unknown): string {
