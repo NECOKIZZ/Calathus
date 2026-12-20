@@ -270,6 +270,16 @@ test("runner: the daily limit grows with the fund (4x NAV), past the old $5,000"
   assert.ok(!logs.some((l) => l.event === "daily-cap-reached"));
 });
 
+test("runner: heartbeat reports the NAV-based daily cap after a live fill", async () => {
+  const config = makeConfig({ DRY_RUN: "false", AGENT_PRIVATE_KEY: TEST_KEY });
+  const state = makeState({ navUsd: 100_000, idleUsd: 10_000, perpAccountValueUsd: 90_000, signedNotionalUsd: -80_000, leverageBps: 8000 });
+  const { runner, fileStore } = makeHarness({ config, state });
+  await runner.runCycle();
+  const heartbeat = JSON.parse(fileStore["heartbeat.json"]);
+  assert.equal(heartbeat.dailyCapUsd, 400_000, "4x NAV, not the $5,000 floor");
+  assert.ok(heartbeat.dailyNotionalUsd > 0, "the fill was recorded");
+});
+
 test("runner: a small fund keeps the $5,000 floor, and a set ceiling still binds", async () => {
   const config = makeConfig({ MAX_DAILY_NOTIONAL_USD: "6000" });
   const state = makeState({ navUsd: 100_000, idleUsd: 10_000, perpAccountValueUsd: 90_000, signedNotionalUsd: -80_000, leverageBps: 8000 });

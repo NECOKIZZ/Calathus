@@ -158,8 +158,8 @@ for (const m of markets) {
     if (!okMarket) throw new Error(`${m.symbol}: verifyMarket returned false; check the config`);
     console.log("  verifyMarket ok");
   }
-  const token = await deploy("  InverseToken          ", Token, [m.name, m.symbol, usdc, treasury, reader, coreWriter, coreDepositWallet, m.perpAssetId, m.perpDexIndex, guardian]);
-  d.inverse[m.symbol] = { token, stock: m.stock, reader, coin: m.coin, perpAssetId: m.perpAssetId, perpDexIndex: m.perpDexIndex };
+  const token = await deploy("  InverseToken          ", Token, [m.name, m.symbol, usdc, treasury, reader, coreWriter, coreDepositWallet, m.perpReadIndex, m.perpDexIndex, guardian]); // token takes the read index, not the asset id
+  d.inverse[m.symbol] = { token, stock: m.stock, reader, coin: m.coin, perpReadIndex: m.perpReadIndex, perpAssetId: m.perpAssetId, perpDexIndex: m.perpDexIndex };
   save();
 }
 save();
