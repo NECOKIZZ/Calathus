@@ -23,6 +23,7 @@ export const DEFAULTS = Object.freeze({
   minMoveUsd: 5, // money moves freeze the token; skip dust
   minStepUsd: 0.01, // never plan a move under a cent: it can round to 0 units and revert Zero()
   minQueuePayUsd: 10, // the queue's $10 entry minimum: pay from the head once cash covers one
+  closingFeeBps: 5, // the contract keeps 0.05% of a queued sale, so the queue needs that much less cash
   marginBufferBpsOfNotional: 2000, // keep >=20% of notional as perp margin
   heartbeatWarnHours: 20,
   heartbeatCriticalHours: 26,
@@ -251,12 +252,16 @@ export function planCash(input) {
     // spot -> EVM. If spot already covers the need, skip the perp leg.
     // A leg under a cent is left out, and the bridge does not count on it. Such a leg
     // rounds to 0 on chain and reverts Zero(), and the next cycle would plan it again.
-    let fromPerp = Math.min(Math.max(0, need - spotUsdcUsd), perpAvailable);
+    // A queue short by less than a cent still waits for that cent, so the queue's
+    // need is rounded up to a cent when there is a cent to move. Otherwise the plan
+    // would be empty every cycle and the last seller would never be paid.
+    const want = queuePriority ? Math.max(need, DEFAULTS.minStepUsd) : need;
+    let fromPerp = Math.min(Math.max(0, want - spotUsdcUsd), perpAvailable);
     if (fromPerp < DEFAULTS.minStepUsd) fromPerp = 0;
     if (fromPerp > 0) {
       steps.push({ action: "moveToSpot", usd: fromPerp, reason: queuePriority ? "queue-refill" : "idle-below-target" });
     }
-    let bridgeable = Math.min(need, spotUsdcUsd + fromPerp);
+    let bridgeable = Math.min(want, spotUsdcUsd + fromPerp);
     if (bridgeable < DEFAULTS.minStepUsd) bridgeable = 0;
     if (bridgeable > 0) {
       steps.push({ action: "bridgeToEvm", usd: bridgeable, reason: queuePriority ? "queue-refill" : "idle-below-target" });
