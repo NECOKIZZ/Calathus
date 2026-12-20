@@ -159,7 +159,7 @@ export const balanceOf = (t: Address, who: Address) => client.readContract({ add
 export type Step = { label: string; state: "todo" | "busy" | "done" | "failed"; hash?: string };
 export type OnStep = (steps: Step[]) => void;
 
-export async function run(steps: { label: string; go: () => Promise<`0x${string}` | null> }[], onStep: OnStep) {
+export async function run(steps: { label: string; go: () => Promise<`0x${string}` | null> }[], onStep: OnStep, waiter: { waitForTransactionReceipt: (a: { hash: `0x${string}` }) => Promise<{ status: string }> } = client) {
   const view: Step[] = steps.map((s) => ({ label: s.label, state: "todo" }));
   const show = () => onStep(view.map((s) => ({ ...s })));
   show();
@@ -171,7 +171,7 @@ export async function run(steps: { label: string; go: () => Promise<`0x${string}
       if (hash) {
         view[i].hash = hash;
         show();
-        const rc = await client.waitForTransactionReceipt({ hash });
+        const rc = await waiter.waitForTransactionReceipt({ hash });
         if (rc.status !== "success") throw new Error(`${steps[i].label} failed on chain`);
       }
       view[i].state = "done";

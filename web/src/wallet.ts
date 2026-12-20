@@ -115,9 +115,20 @@ export function disconnect() {
 
 /** Ask the wallet to move to the chain this page is showing, adding it to the wallet if needed. */
 export async function switchNetwork() {
+  return switchToChain({
+    id: TARGET.id,
+    name: LOCAL_FORK ? `${CURRENT.name} (local fork)` : CURRENT.name,
+    rpc: TARGET.rpc,
+    gas: CURRENT.gas,
+    explorer: CURRENT.explorer,
+  });
+}
+
+/** Ask the wallet to move to a given chain (the i token screen uses HyperEVM, whatever the page shows). */
+export async function switchToChain(c: { id: number; name: string; rpc: string; gas: { name: string; symbol: string; decimals: 18 }; explorer: string }) {
   const w = state.active;
   if (!w) return;
-  const hex = `0x${TARGET.id.toString(16)}`;
+  const hex = `0x${c.id.toString(16)}`;
   try {
     await w.provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: hex }] });
   } catch (e) {
@@ -127,10 +138,10 @@ export async function switchNetwork() {
       params: [
         {
           chainId: hex,
-          chainName: LOCAL_FORK ? `${CURRENT.name} (local fork)` : CURRENT.name,
-          nativeCurrency: CURRENT.gas,
-          rpcUrls: [TARGET.rpc],
-          ...(CURRENT.explorer ? { blockExplorerUrls: [CURRENT.explorer] } : {}),
+          chainName: c.name,
+          nativeCurrency: c.gas,
+          rpcUrls: [c.rpc],
+          ...(c.explorer ? { blockExplorerUrls: [c.explorer] } : {}),
         },
       ],
     });
@@ -173,6 +184,14 @@ const REASONS: Record<string, string> = {
   InverseNotLive: "One of these i tokens hasn't finished its $200 seed yet. Only seeded i tokens can go into a basket.",
   HypePriceStale: "Basket creation is paused until today's HYPE price is posted. Try again soon.",
   TooSmall: "Your first commitment must be at least 10% of the seed target.",
+  QueueTooSmall: "A buy or sale that has to wait must be at least $10 (or one whole share). Try a bigger amount, or wait a few seconds and try again.",
+  MintTooSmall: "The smallest buy is $1.",
+  Paused: "Buying this i token is paused right now. You can still sell.",
+  HeartbeatMissed: "Buying is paused until the token's daily check-in lands. You can still sell.",
+  Stale: "Hyperliquid's price for this token is out of date right now. Try again in a minute.",
+  TooLittleShares: "The price moved more than your 1% limit. Nothing was spent; try again.",
+  TooLittlePayout: "The price moved more than your 1% limit. Nothing was sold; try again.",
+  NotSeeded: "This i token hasn't finished its $200 seed yet.",
 };
 
 export function friendly(e: unknown): string {
