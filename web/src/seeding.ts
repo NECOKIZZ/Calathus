@@ -13,6 +13,7 @@ import { DEFAULT_CREATOR_FEE_BPS, approveStep, chain, client, factoryAbi, run, t
 import {
   assertSeedable,
   commitmentKey,
+  eventScanFromBlock,
   examplesAllowed,
   filterNewlySeeded,
   netSeedCommitUsd,
@@ -95,19 +96,20 @@ function recordedCommitment(wallet: Address, token: Address): number | undefined
 }
 
 // Recovery for a seeder with no local record, for example one who committed from
-// another browser. The events survive executeSeed. Some RPCs refuse a log scan from
-// block zero, so a failure just leaves the local record as the source, and each
-// wallet and token pair is tried at most once per page load rather than every poll.
+// another browser. The events survive executeSeed. The scan starts at the token's
+// deploy block when the deployment recorded one. Some RPCs refuse a long log scan, so
+// a failure just leaves the local record as the source, and each wallet and token pair
+// is tried at most once per page load rather than every poll.
 const eventRecoveryTried = new Set<string>();
 
-async function recoverCommitmentFromEvents(token: Address, me: Address): Promise<number> {
+async function recoverCommitmentFromEvents(token: Address, me: Address, fromBlock: bigint): Promise<number> {
   const key = commitmentKey(TARGET.id, me, token);
   if (eventRecoveryTried.has(key)) return 0;
   eventRecoveryTried.add(key);
   try {
     const [committed, refunded] = await Promise.all([
-      client.getContractEvents({ address: token, abi: inverseAbi, eventName: "SeedCommitted", args: { receiver: me }, fromBlock: 0n }),
-      client.getContractEvents({ address: token, abi: inverseAbi, eventName: "SeedRefunded", args: { owner: me }, fromBlock: 0n }),
+      client.getContractEvents({ address: token, abi: inverseAbi, eventName: "SeedCommitted", args: { receiver: me }, fromBlock }),
+      client.getContractEvents({ address: token, abi: inverseAbi, eventName: "SeedRefunded", args: { owner: me }, fromBlock }),
     ]);
     const net = netSeedCommitUsd(
       committed.map((l) => l.args.usd ?? 0n),
@@ -127,7 +129,7 @@ export async function readInverseSeeds(me?: Address): Promise<Seed[]> {
   if (list.length === 0) return []; // live chain, no i tokens yet. An empty state, not examples.
   const now = Math.floor(Date.now() / 1000);
   return Promise.all(
-    list.map(async ([symbol, { token, stock }]) => {
+    list.map(async ([symbol, { token, stock, deployBlock }]) => {
       const c = { address: token, abi: inverseAbi } as const;
       const [filled, committed, deadline, seeders, mine] = await Promise.all([
         client.readContract({ ...c, functionName: "seeded" }),
@@ -145,7 +147,9 @@ export async function readInverseSeeds(me?: Address): Promise<Seed[]> {
         // seedCommitOf was zeroed by executeSeed. The remembered commitment, or the
         // events behind it, is what tells the alert this wallet seeded.
         mineUsd = resolveMineUsd({ filled, onchainMineUsd, recordedUsd: recordedCommitment(me, token) });
-        if (mineUsd === 0) mineUsd = await recoverCommitmentFromEvents(token, me);
+        if (mineUsd === 0) {
+          mineUsd = await recoverCommitmentFromEvents(token, me, eventScanFromBlock(deployBlock ?? DEPLOYMENT?.deployBlock));
+        }
       }
       const s = { committedUsd: filled ? INVERSE_SEED_TARGET_USD : toUsd(committed), targetUsd: INVERSE_SEED_TARGET_USD, deadline: Number(deadline), filled };
       return {
@@ -189,7 +193,7 @@ export async function readBasketSeeds(me?: Address): Promise<Seed[]> {
         client.readContract({ ...c, functionName: "params", args: [id] }),
         me ? client.readContract({ ...c, functionName: "commitOf", args: [id, me] }) : Promise.resolve(0n),
       ]);
-      const [creator, status, deadline, targetUsd, , totalUsd, , basket] = r;
+      const [creator, status, deadline, targetUsd, , totalUsd, creatorLockedUsd, basket] = r;
       const filled = status === 2;
       const s = { committedUsd: toUsd(totalUsd), targetUsd: toUsd(targetUsd), deadline: Number(deadline), filled };
       return {
@@ -205,6 +209,7 @@ export async function readBasketSeeds(me?: Address): Promise<Seed[]> {
         basket: filled ? basket : undefined,
         tokens: p.tokens.length,
         creatorFeeBps: Number(p.creatorFeeBps),
+        creatorLockedUsd: toUsd(creatorLockedUsd),
         legs: p.tokens.map((token, i) => ({ symbol: symbolOf(token), weightBps: Number(p.weightsBps[i] ?? 0) })),
       } satisfies Seed;
     }),
@@ -421,6 +426,7 @@ function previewBasketSeeds(): Seed[] {
       tokens: 4,
       example: true,
       creatorFeeBps: DEFAULT_CREATOR_FEE_BPS,
+      creatorLockedUsd: 100, // 10% of the $1,000 example target
       legs: [
         { symbol: "NVDA", weightBps: 4000 },
         { symbol: "TSLA", weightBps: 3000 },

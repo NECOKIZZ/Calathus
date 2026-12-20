@@ -32,6 +32,10 @@ export interface Seed {
   example?: boolean;
   /** Basket only. The creator fee in basis points, charged on buys. */
   creatorFeeBps?: number;
+  /** Basket only. Dollars of the creator's opening commitment that stay locked until the
+   *  seed fills or is refunded. Anything above this can be withdrawn, so the card shows
+   *  the locked amount, not the creator's current commitment. */
+  creatorLockedUsd?: number;
   /** Basket only. What the basket will hold, with weights. */
   legs?: SeedLeg[];
 }
@@ -123,6 +127,17 @@ export function netSeedCommitUsd(committed: bigint[], refunded: bigint[], decima
   return net > 0n ? Number(net) / 10 ** decimals : 0;
 }
 
+/**
+ * First block for the i token event-recovery scan. The deployment's deploy block when it
+ * recorded one, so the scan starts at the token instead of genesis. Anything missing or
+ * malformed falls back to block zero, the old behaviour.
+ */
+export function eventScanFromBlock(deployBlock: number | undefined | null): bigint {
+  return typeof deployBlock === "number" && Number.isSafeInteger(deployBlock) && deployBlock >= 0
+    ? BigInt(deployBlock)
+    : 0n;
+}
+
 // ------------------------------------------------------------ card disclosure text
 /** Basis points as a percent with no trailing zeros. 25 becomes "0.25%", 50 "0.5%". */
 export function bpsPercent(bps: number): string {
@@ -135,6 +150,17 @@ export function creatorFeeLabel(creatorFeeBps: number | undefined): string | und
   if (creatorFeeBps === undefined) return undefined;
   if (creatorFeeBps === 0) return "No creator fee";
   return `Creator fee ${bpsPercent(creatorFeeBps)} on buys`;
+}
+
+/** The creator's locked amount for a basket seed card. This is the part that cannot be
+ *  taken back before the seed fills or is refunded, unlike a larger opening commitment.
+ *  Undefined when not known, so the card says nothing rather than guess. */
+export function creatorLockedLabel(creatorLockedUsd: number | undefined): string | undefined {
+  if (creatorLockedUsd === undefined || !(creatorLockedUsd >= 0)) return undefined;
+  const amount = Number.isInteger(creatorLockedUsd)
+    ? `$${creatorLockedUsd.toLocaleString("en-US")}`
+    : `$${creatorLockedUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `Creator locked ${amount}`;
 }
 
 /** The weights line for a basket seed card, heaviest first. */

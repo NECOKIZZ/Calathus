@@ -15,9 +15,9 @@
 //
 // Before go-live, check each reader with verifyMarket() (this script does, except on a local fork,
 // where HyperCore's read precompiles don't exist). verifyMarket asserts coin and size decimals
-// on chain and the reader constructor cross-checks asset id/dex arithmetic, but no precompile
-// names the spot pair: spotPairIndex in the config is trusted as written, check it by eye.
-// Then approve the runner's agent wallets with
+// on chain, that the spot pair's quote token is USDC and its base token is the configured
+// spotBaseToken with the configured size decimals, and the reader constructor cross-checks
+// asset id/dex arithmetic. Then approve the runner's agent wallets with
 // setAgent from the guardian, then seed the token.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { getAddress } from "viem";
@@ -53,7 +53,7 @@ console.log(`balance ${Number(await pub.getBalance({ address: account.address })
 
 let d = !REHEARSE && existsSync(OUT) ? JSON.parse(readFileSync(OUT, "utf8")) : null;
 if (d && d.chainId !== id) d = null;
-if (!d) d = { chain: c.name, chainId: id, deployedAt: new Date().toISOString(), deployer: account.address, guardian, treasury, usdc, inverse: {} };
+if (!d) d = { chain: c.name, chainId: id, deployedAt: new Date().toISOString(), deployBlock: Number((await pub.getBlock()).number), deployer: account.address, guardian, treasury, usdc, inverse: {} };
 mkdirSync(new URL("deployments/", ROOT), { recursive: true });
 const save = () => writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
 
@@ -63,18 +63,24 @@ for (const m of markets) {
     continue;
   }
   console.log(`${m.symbol} (${m.coin})`);
-  const reader = await deploy("  HyperCoreAccountReader", Reader, [m.perpReadIndex, m.perpAssetId, m.perpDexIndex, m.perpSzDecimals, m.spotPairIndex, m.spotSzDecimals, m.coin]);
+  // Recorded per token so the web app's seeding-alert event scan starts at this token's
+  // deployment instead of genesis. Captured before deploying, so it can only be early.
+  const deployBlock = Number((await pub.getBlock()).number);
+  const reader = await deploy("  HyperCoreAccountReader", Reader, [m.perpReadIndex, m.perpAssetId, m.perpDexIndex, m.perpSzDecimals, m.spotPairIndex, m.spotSzDecimals, m.coin, m.spotBaseToken ?? ""]);
   if (REHEARSE) {
     console.log("  verifyMarket skipped: a local fork has no HyperCore read precompiles");
   } else {
-    // Checks the coin name and size decimals against perpAssetInfo, so a wrong read index or asset id
-    // never gets a token deployed on top of it.
+    // Checks the coin name and size decimals against perpAssetInfo and the spot pair
+    // against spotInfo/tokenInfo, so a wrong index never gets a token deployed on it.
     const okMarket = await pub.readContract({ address: reader, abi: Reader.abi, functionName: "verifyMarket" });
     if (!okMarket) throw new Error(`${m.symbol}: verifyMarket returned false; check the config`);
     console.log("  verifyMarket ok");
   }
   const token = await deploy("  InverseToken          ", Token, [m.name, m.symbol, usdc, treasury, reader, coreWriter, coreDepositWallet, m.perpReadIndex, m.perpDexIndex, guardian]); // token takes the read index, not the asset id
-  d.inverse[m.symbol] = { token, stock: m.stock, reader, coin: m.coin, perpReadIndex: m.perpReadIndex, perpAssetId: m.perpAssetId, perpDexIndex: m.perpDexIndex };
+  d.inverse[m.symbol] = { token, stock: m.stock, reader, coin: m.coin, perpReadIndex: m.perpReadIndex, perpAssetId: m.perpAssetId, perpDexIndex: m.perpDexIndex, deployBlock };
+  // Top-level deployBlock is the first token's, for readers that scan the whole file.
+  // Only set it when this run deployed the file's first token, never backdate old ones.
+  if (d.deployBlock === undefined && Object.keys(d.inverse).length === 1) d.deployBlock = deployBlock;
   save();
 }
 save();
