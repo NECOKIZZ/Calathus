@@ -224,6 +224,9 @@ export function loadConfig(env = process.env, deps = {}) {
     navDropAlertBps: parseNumber(env, "NAV_DROP_ALERT_BPS", { def: 50, min: 1, max: 5000 }),
     // Alert after this many order failures in a row (thin books, rejected IOCs).
     orderFailAlertCount: parseNumber(env, "ORDER_FAIL_ALERT_COUNT", { def: 3, integer: true, min: 1 }),
+    // A money move that changed no balance twice in a row is not retried for this many
+    // cycles (Hyperliquid rejects some actions without an error on HyperEVM).
+    failedMoveBackoffCycles: parseNumber(env, "FAILED_MOVE_BACKOFF_CYCLES", { def: 10, integer: true, min: 1 }),
     killSwitchFile: (env.KILL_SWITCH_FILE ?? "kill-switch").trim(),
     heartbeatFile: (env.HEARTBEAT_FILE ?? "heartbeat.json").trim(),
     stateFile: (env.STATE_FILE ?? "runner-state.json").trim(),

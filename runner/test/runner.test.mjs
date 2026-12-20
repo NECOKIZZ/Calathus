@@ -96,7 +96,7 @@ function makeHarness({ config = makeConfig(), state = makeState(), nowMs = NOW_M
     fetchImpl: async () => ({ ok: true }),
     sleep: async () => {},
   });
-  return { runner, calls, logs, fileStore, config };
+  return { runner, calls, logs, fileStore, config, setState: (next) => { state = next; } };
 }
 
 const callNames = (calls) => calls.map((c) => c[0]);
@@ -292,6 +292,31 @@ test("runner: no buy filling while frozen", async () => {
   const { runner, calls } = makeHarness({ state: makeState({ queuedMintUsd: 120, isFrozen: true }) });
   await runner.runCycle();
   assert.ok(!callNames(calls).includes("processMints"));
+});
+
+test("runner: a money move that changes nothing twice is alerted and not retried for a while", async () => {
+  const config = makeConfig({ DRY_RUN: "false", AGENT_PRIVATE_KEY: TEST_KEY, FAILED_MOVE_BACKOFF_CYCLES: "3" });
+  // Cash is low, so the plan is to bring money back from the perp; Core rejects it
+  // every time, so spot never moves.
+  const state = makeState({ idleUsd: 20, spotUsdcUsd: 0, perpAccountValueUsd: 980, navUsd: 1000 });
+  const { runner, calls, logs } = makeHarness({ config, state });
+  for (let i = 0; i < 4; i++) await runner.runCycle();
+  const moves = calls.filter((c) => c[0] === "moveToSpot").length;
+  assert.equal(moves, 2, "sent twice, then held back");
+  assert.ok(logs.some((l) => l.event === "money-move-failing"));
+  assert.ok(logs.some((l) => l.event === "money-move-skipped"));
+});
+
+test("runner: a money move that shows up is not flagged", async () => {
+  const config = makeConfig({ DRY_RUN: "false", AGENT_PRIVATE_KEY: TEST_KEY });
+  let state = makeState({ idleUsd: 20, spotUsdcUsd: 0, perpAccountValueUsd: 980, navUsd: 1000 });
+  const h = makeHarness({ config, state });
+  await h.runner.runCycle();
+  const moved = h.calls.find((c) => c[0] === "moveToSpot");
+  assert.ok(moved);
+  h.setState({ ...state, spotUsdcUsd: moved[1], perpAccountValueUsd: 980 - moved[1] });
+  await h.runner.runCycle();
+  assert.ok(!h.logs.some((l) => l.event === "money-move-no-effect"));
 });
 
 test("config: daily limit defaults are 4x NAV, $5,000 floor, no ceiling", () => {

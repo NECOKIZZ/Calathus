@@ -116,10 +116,19 @@ contract MockInverseForZap is MockStock {
         instantCapUsd = type(uint256).max;
     }
 
+    bool public mintsPaused;
+    bool public frozen;
+
     function seeded() external pure returns (bool) { return true; }
     function setInstantCapUsd(uint256 cap) external { instantCapUsd = cap; }
+    function setMintsPaused(bool p) external { mintsPaused = p; }
+    function setFrozen(bool f) external { frozen = f; }
+    function breakerTripped() external pure returns (bool) { return false; }
+    function woundDown() external pure returns (bool) { return false; }
+    function isFrozen() external view returns (bool) { return frozen; }
 
     function mint(uint256 usd, uint256, address receiver) external returns (uint256 shares) {
+        require(!mintsPaused && !frozen, "Paused");
         usdToken.transferFrom(msg.sender, address(this), usd);
         shares = usd * 1e12;
         _mint(receiver, shares);
@@ -529,4 +538,126 @@ contract ZapRouterTest is ZapFixture {
         assertEq(usdg.balanceOf(address(zap)), 0, "router keeps nothing");
     }
 
+
+    // ------------------------------------------------- basket buys waiting on a paused leg
+    function _longShort() internal returns (BasketVault b, MockInverseForZap inv, uint256[] memory split) {
+        inv = new MockInverseForZap(usdg);
+        factory.setToken(address(inv), BasketFactory.Kind.INVERSE, true);
+        prices.set(address(inv), 1e18);
+        usdg.mint(address(inv), 100_000e6);
+        address[3] memory toks = [address(st[0]), address(st[2]), address(inv)];
+        uint16[3] memory w = [uint16(4000), 4000, 2000];
+        for (uint256 i; i < 3; ++i) {
+            for (uint256 j = i + 1; j < 3; ++j) {
+                if (toks[j] < toks[i]) (toks[i], toks[j], w[i], w[j]) = (toks[j], toks[i], w[j], w[i]);
+            }
+        }
+        BasketFactory.NewBasket memory p;
+        p.name = "Long Short";
+        p.symbol = "LS";
+        p.thesis = "A test thesis: these stocks belong together for reasons this test does not need to argue.";
+        p.tokens = new address[](3);
+        p.weightsBps = new uint16[](3);
+        p.seedAmounts = new uint256[](3);
+        for (uint256 i; i < 3; ++i) {
+            p.tokens[i] = toks[i];
+            p.weightsBps[i] = w[i];
+            p.seedAmounts[i] = uint256(1000e18) * w[i] / 10_000 * 1e18 / prices.price(toks[i]) + 1;
+            MockStock(toks[i]).mint(creator, 10_000e18);
+            vm.prank(creator);
+            MockStock(toks[i]).approve(address(factory), type(uint256).max);
+        }
+        p.mode = BasketVault.Mode.RIDER;
+        vm.prank(creator);
+        b = BasketVault(factory.createBasket(p));
+        split = new uint256[](3);
+        address[] memory bt = b.tokens();
+        uint256[] memory held = b.holdings();
+        for (uint256 i; i < 3; ++i) split[i] = held[i] * prices.price(bt[i]) / 1e18;
+    }
+
+    /// One paused i token no longer fails the whole basket buy: it waits and is filled when
+    /// the leg reopens (19 Dec sim: 0.7-4.9% of basket buys failed on a paused leg).
+    function test_basket_buy_waits_for_a_paused_leg_and_fills_later() public {
+        (BasketVault b, MockInverseForZap inv, uint256[] memory split) = _longShort();
+        inv.setMintsPaused(true);
+        assertFalse(zap.legsOpen(address(b)));
+        vm.prank(kemi);
+        vm.expectRevert(bytes("Paused"));
+        zap.zapIn(address(b), 1_000e6, split, all1(), 1, kemi);
+        uint256 cash = usdg.balanceOf(kemi);
+        vm.prank(kemi);
+        (uint256 shares, uint256 id) = zap.zapInOrQueue(address(b), 1_000e6, split, all1(), 1, kemi);
+        assertEq(shares, 0);
+        assertEq(id, 0);
+        assertEq(usdg.balanceOf(kemi), cash - 1_000e6);
+        assertEq(zap.queuedZapUsd(), 1_000e6);
+        assertEq(usdg.balanceOf(address(zap)), 1_000e6, "the router holds the waiting dollars");
+        assertEq(usdg.balanceOf(treasury), 0, "no fee until it is filled");
+        vm.expectRevert(ZapRouter.LegsClosed.selector);
+        zap.fillQueuedZap(0);
+
+        inv.setMintsPaused(false);
+        shares = zap.fillQueuedZap(0); // anyone (a keeper) can fill it
+        assertGt(shares, 90e18);
+        assertEq(b.balanceOf(kemi), shares, "shares go to the buyer");
+        assertEq(zap.queuedZapUsd(), 0);
+        assertEq(usdg.balanceOf(address(zap)), 0, "nothing left in the router");
+        assertEq(usdg.balanceOf(treasury), 2.5e6, "0.25% basket fee, charged at the fill");
+        assertEq(zap.queuedZapHead(), 1);
+        vm.expectRevert(ZapRouter.AlreadyDone.selector);
+        zap.fillQueuedZap(0);
+    }
+
+    function test_basket_buy_or_queue_buys_at_once_when_legs_are_open() public {
+        (BasketVault b,, uint256[] memory split) = _longShort();
+        vm.prank(kemi);
+        (uint256 shares, uint256 id) = zap.zapInOrQueue(address(b), 1_000e6, split, all1(), 1, kemi);
+        assertGt(shares, 90e18);
+        assertEq(id, type(uint256).max);
+        assertEq(zap.queuedZapCount(), 0);
+    }
+
+    function test_frozen_leg_also_waits() public {
+        (BasketVault b, MockInverseForZap inv, uint256[] memory split) = _longShort();
+        inv.setFrozen(true);
+        vm.prank(kemi);
+        (, uint256 id) = zap.zapInOrQueue(address(b), 500e6, split, all1(), 1, kemi);
+        assertEq(id, 0);
+        inv.setFrozen(false);
+        assertGt(zap.fillQueuedZap(0), 0);
+    }
+
+    function test_waiting_basket_buy_can_be_taken_back_after_an_hour() public {
+        (BasketVault b, MockInverseForZap inv, uint256[] memory split) = _longShort();
+        inv.setMintsPaused(true);
+        uint256 cash = usdg.balanceOf(kemi);
+        vm.prank(kemi);
+        zap.zapInOrQueue(address(b), 1_000e6, split, all1(), 1, kemi);
+        vm.prank(kemi);
+        vm.expectRevert(ZapRouter.NotDue.selector);
+        zap.cancelQueuedZap(0);
+        vm.warp(block.timestamp + 1 hours);
+        vm.prank(creator);
+        vm.expectRevert(ZapRouter.NotPayer.selector);
+        zap.cancelQueuedZap(0);
+        vm.prank(kemi);
+        zap.cancelQueuedZap(0);
+        assertEq(usdg.balanceOf(kemi), cash, "every dollar back");
+        assertEq(zap.queuedZapUsd(), 0);
+        inv.setMintsPaused(false);
+        vm.expectRevert(ZapRouter.AlreadyDone.selector);
+        zap.fillQueuedZap(0);
+    }
+
+    function test_waiting_basket_buy_keeps_its_minimum() public {
+        (BasketVault b, MockInverseForZap inv, uint256[] memory split) = _longShort();
+        inv.setMintsPaused(true);
+        vm.prank(kemi);
+        zap.zapInOrQueue(address(b), 1_000e6, split, all1(), 1_000e18, kemi);
+        inv.setMintsPaused(false);
+        vm.expectRevert();
+        zap.fillQueuedZap(0); // too few shares: stays queued for the buyer to take back
+        assertEq(zap.queuedZapUsd(), 1_000e6);
+    }
 }

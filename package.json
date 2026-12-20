@@ -23,6 +23,7 @@
     "runner": "node runner/src/index.mjs",
     "probe:account-reader": "node scripts/account-reader-probe.mjs",
     "league:keeper": "node scripts/league-keeper.mjs",
+    "zap:keeper": "node scripts/zap-queue-keeper.mjs",
     "robinhood:rehearse-league": "node scripts/rehearse-league.mjs"
   },
   "devDependencies": {
