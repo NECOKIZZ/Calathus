@@ -5,7 +5,7 @@ import { Steps } from "../components/Steps";
 import { SeedBar, SeededAlert } from "../components/SeedBar";
 import type { Step } from "../onchain";
 import { commitToSeed, completeSeed, markSeen, newlySeeded, readBasketSeeds, readInverseSeeds, refundSeed, type Seed } from "../seeding";
-import { creatorFeeLabel, weightsLabel } from "../seedingLogic";
+import { creatorFeeLabel, creatorLockedLabel, weightsLabel } from "../seedingLogic";
 import { friendly, onRightChain, openWallet, useWallet } from "../wallet";
 
 /**
@@ -103,7 +103,9 @@ function SeedCard({ seed, me, onDone }: { seed: Seed; me?: `0x${string}`; onDone
   // Example label and offers no Seed button.
   const live = !seed.example && !!DEPLOYMENT && !!DEPLOYMENT.dollar;
   const fee = seed.kind === "basket" ? creatorFeeLabel(seed.creatorFeeBps) : undefined;
+  const locked = seed.kind === "basket" ? creatorLockedLabel(seed.creatorLockedUsd) : undefined;
   const weights = seed.kind === "basket" ? weightsLabel(seed.legs) : undefined;
+  const disclosure = [weights, locked, fee].filter(Boolean);
   const left = Math.max(0, seed.targetUsd - seed.committedUsd);
   const value = parseFloat(amount) || 0;
 
@@ -140,11 +142,14 @@ function SeedCard({ seed, me, onDone }: { seed: Seed; me?: `0x${string}`; onDone
         )}
       </div>
       <SeedBar seed={seed} />
-      {(weights || fee) && (
+      {disclosure.length > 0 && (
         <p className="dim" style={{ fontSize: 12, marginTop: 10, lineHeight: 1.5 }}>
-          {weights}
-          {weights && fee ? <br /> : null}
-          {fee}
+          {disclosure.map((line, i) => (
+            <span key={line}>
+              {i > 0 ? <br /> : null}
+              {line}
+            </span>
+          ))}
         </p>
       )}
 
