@@ -493,3 +493,13 @@ test("runner: no NAV alert when the stock move explains the drop", async () => {
   await runner.runCycle();
   assert.ok(!logs.some((l) => l.event === "unexplained-nav-drop"));
 });
+
+test("runner: a queue a hair short of its gross is paid, since the contract keeps the closing fee", async () => {
+  // Week simulation, 20 Dec 2026: in a token everyone had left, a $1.20 sale waited
+  // 23 hours. Idle cash was $1.199349 against a queued gross of $1.199350. The contract
+  // pays the gross less its 0.05% closing fee, so that cash covered the sale.
+  const state = makeState({ idleUsd: 1.199349, queuedGrossUsd: 1.19935, navUsd: 2.35, perpAccountValueUsd: 1.15, signedNotionalUsd: -2.49 });
+  const { runner, calls } = makeHarness({ state });
+  await runner.runCycle();
+  assert.ok(callNames(calls).includes("processRedemptions"));
+});

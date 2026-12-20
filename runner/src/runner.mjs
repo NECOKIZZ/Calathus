@@ -379,7 +379,10 @@ export function createRunner(deps) {
     // If the reading still shows the whole queue covered (nothing changed, for
     // example a dry run), skip cash planning this cycle as before.
     let cashPlan = null;
-    if (queuedGrossUsd > 0 && state.idleUsd >= Math.min(DEFAULTS.minQueuePayUsd, queuedGrossUsd)) {
+    // The contract pays a queued sale its gross less the 0.05% closing fee it keeps, so
+    // cash that falls a hair short of the gross can still pay the whole queue.
+    const queueCashUsd = queuedGrossUsd * (1 - DEFAULTS.closingFeeBps / 10000);
+    if (queuedGrossUsd > 0 && state.idleUsd >= Math.min(DEFAULTS.minQueuePayUsd, queueCashUsd)) {
       const result = await contract.processRedemptions(config.processRedemptionsN);
       actions.push({ action: "processRedemptions", result: result.status });
       log("info", config.dryRun ? "dry-run-process-redemptions" : "process-redemptions", {
