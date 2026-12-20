@@ -30,6 +30,6 @@ LiquidV's vault code is private, so this is inferred from its public pages and f
 
 What the LiquidV way would cost Calathus, from the same week: each transfer is about 10% of the fund, so for a second or two, about 8 times an hour across the tokens, NAV reads about 10% wrong. A bot watching for the agents' transfers can buy in that moment and take about 10% of its purchase from the other holders. A seller in that moment gets about 10% too little.
 
-What it would buy: no waiting at all, and less code (no in-flight tracking, no buy queue, no write-off). The current design adds a wait of a few seconds to about 1 buy in 300, and the token sits about 400 bytes under the 24 KB contract size limit (20 Dec 2026, after moving three monitoring views to the runner).
+What it would buy: no waiting at all, and less code (no in-flight tracking, no buy queue, no write-off). The current design adds a wait of a few seconds to about 1 buy in 300, and the token sits 38 bytes under the 24 KB contract size limit (20 Dec 2026, with the quick-resale charge and compiled for size).
 
 Revisit if: transfers turn out to land within the same block in practice (so the gap is too short to act on), the buy queue proves confusing in the app, or LiquidV publishes how it handles this.

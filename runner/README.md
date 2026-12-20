@@ -78,7 +78,7 @@ itself:
   asset id `110002` vs precompile read index `10002` for xyz NVDA), then
   validates coin/asset-id/szDecimals against live Hyperliquid meta, the
   token's immutable `perpAsset`/`perpDexIndex` against config, and (live)
-  that the agent address `isOperator` on the token. Any mismatch stops
+  that the agent address is an operator on the token (the guardian or one of its three agent slots). Any mismatch stops
   the runner before it can trade the wrong thing.
 - **Alerts.** `unexplained-nav-drop` when NAV per share falls more than
   `NAV_DROP_ALERT_BPS` (default 0.5%) between two cycles beyond what the

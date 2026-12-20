@@ -48,6 +48,7 @@ export const INVERSE_TOKEN_ABI = [
   { type: "function", name: "breakerTripped", stateMutability: "view", inputs: [], outputs: [{ type: "bool" }] },
   { type: "function", name: "lastCheckpointAt", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   { type: "function", name: "lastResetDay", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "guardian", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
   { type: "function", name: "perpAsset", stateMutability: "view", inputs: [], outputs: [{ type: "uint32" }] },
   { type: "function", name: "perpDexIndex", stateMutability: "view", inputs: [], outputs: [{ type: "uint32" }] },
   {
@@ -56,13 +57,6 @@ export const INVERSE_TOKEN_ABI = [
     stateMutability: "view",
     inputs: [{ type: "uint256" }],
     outputs: [{ type: "address" }],
-  },
-  {
-    type: "function",
-    name: "isOperator",
-    stateMutability: "view",
-    inputs: [{ type: "address" }],
-    outputs: [{ type: "bool" }],
   },
   { type: "function", name: "bridgeToCore", stateMutability: "nonpayable", inputs: [{ type: "uint256" }], outputs: [] },
   { type: "function", name: "bridgeToEvm", stateMutability: "nonpayable", inputs: [{ type: "uint256" }], outputs: [] },
@@ -178,8 +172,8 @@ export function createContractClient(config, deps = {}) {
         navPerShare,
         queuedShares,
         trackingGap,
-        isOperator,
         queuedMint,
+        guardian,
       ] = await Promise.all([
         read("state"),
         read("idleUsd"),
@@ -195,10 +189,8 @@ export function createContractClient(config, deps = {}) {
         optional(read("navPerShare")),
         optional(read("queuedShares")),
         optional(read("trackingGapBps")),
-        config.agentAddress
-          ? optional(read("isOperator", [config.agentAddress]))
-          : Promise.resolve({ value: null, error: "no agent key configured" }),
         optional(read("queuedMintUsd")),
+        read("guardian"),
       ]);
 
       // Leverage, the queue's gross value and whether a rebalance is due are worked out here
@@ -217,6 +209,12 @@ export function createContractClient(config, deps = {}) {
           lev < DEFAULTS.bandLowBps ||
           lev > DEFAULTS.bandHighBps ||
           resetDue(new Date(), Number(lastResetDay)));
+      // The token's isOperator view went internal (20 Dec 2026, size limit); a key is an operator
+      // exactly when it is the guardian or sits in one of the three agent slots, as on chain.
+      const me = config.agentAddress?.toLowerCase();
+      const isOperator = me
+        ? { value: [guardian, agent0, agent1, agent2].some((a) => String(a).toLowerCase() === me), error: null }
+        : { value: null, error: "no agent key configured" };
       return {
         signedNotionalUsd: unitsToUsd(state.signedNotionalUsd),
         perpAccountValueUsd: unitsToUsd(state.perpAccountValueUsd),

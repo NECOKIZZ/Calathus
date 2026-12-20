@@ -63,6 +63,8 @@ contract InverseToken is ERC20, ReentrancyGuard {
     uint256 internal constant BREAKER_BPS = 15000; // 1.5x
     uint256 internal constant EXIT_FEE_BPS = 10; // 0.1% to treasury
     uint256 internal constant TRADE_COST_BPS = 5; // 0.05% kept in the token on mint and instant sale
+    uint256 internal constant QUICK_SECS = 15 minutes; // an instant sale this soon after a buy pays
+    uint256 internal constant QUICK_BPS = 25; //             0.25% more, kept in the token
     uint256 internal constant CLOSING_FEE_BPS = 5; // 0.05% kept in the token on queued sales
     uint256 internal constant LOW_CASH_MAX_BPS = 100; // up to 1% when the sale drains the buffer
     uint256 internal constant SEED_FEE_BPS = 100; // 1% when the seed executes
@@ -154,6 +156,10 @@ contract InverseToken is ERC20, ReentrancyGuard {
     RedeemRequest[] internal redeemQueue;
     uint256 public queueHead;
     uint256 public queuedShares;
+    /// When each holder last received freshly minted shares (inherited through transfers), for the
+    /// quick-resale charge. Addresses the guardian exempts (the zap router) neither pay nor pass it on.
+    mapping(address => uint256) internal boughtAt;
+    mapping(address => bool) internal quickExempt;
 
     // Buy queue (forward pricing). A buy placed while money is moving between the chains
     // waits here and is filled at NAV once it lands, so nobody buys at a price that
@@ -271,13 +277,13 @@ contract InverseToken is ERC20, ReentrancyGuard {
     }
 
     modifier onlyOperator() {
-        if (!isOperator(msg.sender)) revert NotOperator();
+        if (!_isOperator(msg.sender)) revert NotOperator();
         _;
     }
 
     /// Operators are the guardian and the approved agents. On HyperEVM they can only
     /// move this contract's own USDC between its own balances and take checkpoints.
-    function isOperator(address who) public view returns (bool) {
+    function _isOperator(address who) internal view returns (bool) {
         if (who == address(0)) return false;
         if (who == guardian) return true;
         for (uint256 i = 0; i < MAX_AGENTS; ++i) {
@@ -299,6 +305,20 @@ contract InverseToken is ERC20, ReentrancyGuard {
         guardian = msg.sender;
         pendingGuardian = address(0);
         emit GuardianSet(msg.sender);
+    }
+
+    function setQuickExempt(address a, bool on) external onlyGuardian {
+        quickExempt[a] = on;
+    }
+
+    /// Minted shares start the quick-resale clock; a transfer passes on the later of the two clocks,
+    /// so moving freshly bought shares to a fresh address doesn't skip the charge. An exempt sender
+    /// (the zap router) passes nothing on.
+    function _update(address from, address to, uint256 value) internal override {
+        super._update(from, to, value);
+        if (to == address(0) || to == address(this)) return;
+        uint256 t = from == address(0) ? block.timestamp : quickExempt[from] ? 0 : boughtAt[from];
+        if (t > boughtAt[to]) boughtAt[to] = t;
     }
 
     function setMintsPaused(bool p) external onlyGuardian {
@@ -821,10 +841,10 @@ contract InverseToken is ERC20, ReentrancyGuard {
         view
         returns (uint256 gross, uint256 exitFee, uint256 lowCashFee, uint256 tradeCost, uint256 payout)
     {
-        return _quote(shares, state());
+        return _quote(msg.sender, shares, state());
     }
 
-    function _quote(uint256 shares, IHyperCoreAccountReader.AccountState memory s)
+    function _quote(address owner, uint256 shares, IHyperCoreAccountReader.AccountState memory s)
         internal
         view
         returns (uint256 gross, uint256 exitFee, uint256 lowCashFee, uint256 tradeCost, uint256 payout)
@@ -832,7 +852,11 @@ contract InverseToken is ERC20, ReentrancyGuard {
         uint256 navShare = _navPerShare(s);
         gross = Math.mulDiv(shares, navShare, 1e30);
         exitFee = (gross * EXIT_FEE_BPS + 9999) / 10000;
-        tradeCost = (gross * TRADE_COST_BPS + 9999) / 10000;
+        // Sold within 15 minutes of buying: 0.25% more, kept for the holders who stay. A trade that
+        // quick mostly profits from a price move the hedge hasn't caught yet, at their cost.
+        uint256 costBps = TRADE_COST_BPS;
+        if (!quickExempt[owner] && block.timestamp < boughtAt[owner] + QUICK_SECS) costBps += QUICK_BPS;
+        tradeCost = (gross * costBps + 9999) / 10000;
         // Free while the sale leaves at least half the 10% cash target; from there it
         // rises to 1% as the sale empties the cash (LiquidV: a fee only when the vault is
         // short of free cash). Before 20 Dec it started at the target itself, so 8 in 10
@@ -870,7 +894,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
         IHyperCoreAccountReader.AccountState memory s
     ) internal returns (uint256 payout) {
         if (shares == 0) revert Zero();
-        (, uint256 exitFee, uint256 lowCashFee, uint256 tradeCost, uint256 pay) = _quote(shares, s);
+        (, uint256 exitFee, uint256 lowCashFee, uint256 tradeCost, uint256 pay) = _quote(owner, shares, s);
         payout = pay;
         if (payout < minPayout) revert TooLittlePayout(payout, minPayout);
         // The whole low-cash fee stays in the token for the holders who remain (owner's choice,

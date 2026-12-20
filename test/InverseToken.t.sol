@@ -112,6 +112,12 @@ contract InverseTokenTest is Test {
         token.checkpoint();
     }
 
+    /// Seed shares start the quick-resale clock too; move past its 15 minutes.
+    function _pastQuickWindow() internal {
+        vm.warp(block.timestamp + 15 minutes);
+        core.advance(1);
+    }
+
     function seed(uint256 usd) internal returns (uint256 shares) {
         vm.prank(alice);
         token.commitSeed(usd);
@@ -219,10 +225,10 @@ contract InverseTokenTest is Test {
         assertEq(core.lastActionId(), CoreActions.ADD_API_WALLET);
         assertEq(core.lastAction(), abi.encodePacked(uint8(1), uint24(9), abi.encode(a2, "AGENT_1")));
         assertEq(core.agentByName("AGENT_1"), a2);
-        assertTrue(token.isOperator(a2));
+        assertEq(token.agents(1), a2);
         token.setAgent(1, address(0));
         assertFalse(core.isAgent(a2), "revoked on Core");
-        assertFalse(token.isOperator(a2), "and on HyperEVM");
+        assertEq(token.agents(1), address(0), "and on HyperEVM");
         vm.expectRevert(InverseToken.BadSlot.selector);
         token.setAgent(3, a2);
         vm.prank(agent);
@@ -399,6 +405,7 @@ contract InverseTokenTest is Test {
     // -------------------------------------------------------------------- redeem
     function test_instant_redeem_fees_exact() public {
         seed(1000 * USD);
+        _pastQuickWindow();
         (uint256 gross, uint256 exitFee, uint256 lowCashFee, uint256 tradeCost, uint256 payout) =
             token.quoteRedeem(50e18);
         assertApproxEqAbs(gross, 50 * USD, 1);
@@ -1009,6 +1016,7 @@ contract InverseTokenTest is Test {
     /// low-cash fee, the rest queued at the 0.15% queue charges.
     function test_big_sale_pays_free_cash_now_and_queues_the_rest() public {
         seed(1000 * USD);
+        _pastQuickWindow();
         uint256 shares = token.balanceOf(alice) / 2;
         uint256 nps = token.navPerShare();
         uint256 before = usdc.balanceOf(alice);
@@ -1038,5 +1046,68 @@ contract InverseTokenTest is Test {
         assertGt(queued, 1e18);
         assertLt(queued * nps / 1e30, 10 * USD, "under the $10 queue minimum, queued all the same");
     }
-}
+    // ------------------------------------------------------------- quick resale
+    function _quickSetup() internal returns (uint256 shares) {
+        seed(1000 * USD);
+        _pastQuickWindow();
+        deal(address(usdc), bob, 100 * USD);
+        vm.startPrank(bob);
+        usdc.approve(address(token), type(uint256).max);
+        shares = token.mint(20 * USD, 0, bob);
+        vm.stopPrank();
+    }
 
+    function _keptOnSale(address who, uint256 shares) internal returns (uint256 kept) {
+        uint256 before = token.keptFeesPerShare();
+        vm.prank(who);
+        token.redeem(shares, 0, who);
+        kept = (token.keptFeesPerShare() - before) * token.totalSupply() / 1e30;
+    }
+
+    function test_sale_within_15_minutes_of_a_buy_pays_quarter_percent_more_kept_in_token() public {
+        uint256 shares = _quickSetup();
+        uint256 gross = shares * token.navPerShare() / 1e30;
+        uint256 kept = _keptOnSale(bob, shares / 2);
+        // 0.05% trade cost + 0.25% quick-resale charge, all kept for the holders who stay
+        assertApproxEqAbs(kept, (gross / 2) * 30 / 10000, 2);
+    }
+
+    function test_sale_after_15_minutes_pays_no_quick_charge() public {
+        uint256 shares = _quickSetup();
+        _pastQuickWindow();
+        uint256 gross = shares * token.navPerShare() / 1e30;
+        uint256 kept = _keptOnSale(bob, shares / 2);
+        assertApproxEqAbs(kept, (gross / 2) * 5 / 10000, 2);
+    }
+
+    function test_moving_fresh_shares_to_a_new_address_keeps_the_clock() public {
+        uint256 shares = _quickSetup();
+        address fresh = makeAddr("fresh");
+        vm.prank(bob);
+        token.transfer(fresh, shares);
+        uint256 gross = shares * token.navPerShare() / 1e30;
+        uint256 kept = _keptOnSale(fresh, shares / 2);
+        assertApproxEqAbs(kept, (gross / 2) * 30 / 10000, 2);
+    }
+
+    function test_exempt_router_neither_pays_nor_passes_on_the_clock() public {
+        address router = makeAddr("router");
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.NotGuardian.selector);
+        token.setQuickExempt(router, true);
+        token.setQuickExempt(router, true);
+        uint256 shares = _quickSetup();
+        // shares bought just now, passed through the exempt router: the router pays no charge
+        vm.prank(bob);
+        token.transfer(router, shares);
+        uint256 gross = shares * token.navPerShare() / 1e30;
+        uint256 kept = _keptOnSale(router, shares / 4);
+        assertApproxEqAbs(kept, (gross / 4) * 5 / 10000, 2);
+        // and whoever gets shares from the router doesn't inherit a fresh clock
+        address seller = makeAddr("seller");
+        vm.prank(router);
+        token.transfer(seller, shares / 4);
+        kept = _keptOnSale(seller, shares / 4);
+        assertApproxEqAbs(kept, (gross / 4) * 5 / 10000, 2);
+    }
+}

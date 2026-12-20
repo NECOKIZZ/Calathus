@@ -312,7 +312,11 @@ contract BasketSeederTest is ZapFixture {
         );
         address[5] memory cs = [address(factory), address(zap), address(seeder), address(v), address(inv)];
         string[5] memory names = ["BasketFactory", "ZapRouter", "BasketSeeder", "BasketVault", "InverseToken"];
-        for (uint256 i; i < 5; ++i) assertLe(cs[i].code.length, 24_576, names[i]);
+        for (uint256 i; i < 4; ++i) assertLe(cs[i].code.length, 24_576, names[i]);
+        // InverseToken is built for size (runs: 1, hardhat.config.ts); a test file compiles its own
+        // copy with the default settings, so check the deployable build's artifact instead.
+        inv;
+        assertLe(vm.getDeployedCode("contracts/InverseToken.sol:InverseToken").length, 24_576, names[4]);
     }
 
     // ------------------------------------------------------- i token legs
