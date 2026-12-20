@@ -192,6 +192,7 @@ const REASONS: Record<string, string> = {
   TooLittleShares: "The price moved more than your 1% limit. Nothing was spent; try again.",
   TooLittlePayout: "The price moved more than your 1% limit. Nothing was sold; try again.",
   NotSeeded: "This i token hasn't finished its $200 seed yet.",
+  FreshShares: "Shares bought in the last 15 minutes can't wait in the sale queue. Sell a smaller amount now (0.25% extra on recent shares) or try again 15 minutes after your last buy.",
   NotDue: "You can take a waiting buy back an hour after you sent it.",
   NotPayer: "Only the wallet that paid can take this buy back.",
   AlreadyDone: "This buy already went through or was taken back.",

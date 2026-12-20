@@ -63,6 +63,8 @@ contract InverseToken is ERC20, ReentrancyGuard {
     uint256 internal constant BREAKER_BPS = 15000; // 1.5x
     uint256 internal constant EXIT_FEE_BPS = 10; // 0.1% to treasury
     uint256 internal constant TRADE_COST_BPS = 5; // 0.05% kept in the token on mint and instant sale
+    uint256 internal constant QUICK_SECS = 15 minutes; // shares bought this recently are "fresh"
+    uint256 internal constant QUICK_BPS = 25; //             an instant sale of fresh shares pays 0.25% more, kept
     uint256 internal constant CLOSING_FEE_BPS = 5; // 0.05% kept in the token on queued sales
     uint256 internal constant LOW_CASH_MAX_BPS = 100; // up to 1% when the sale drains the buffer
     uint256 internal constant SEED_FEE_BPS = 100; // 1% when the seed executes
@@ -156,6 +158,20 @@ contract InverseToken is ERC20, ReentrancyGuard {
     uint256 public queueHead;
     uint256 public queuedShares;
 
+    // Quick-resale charge. Each holder's recent shares are counted, not just a timestamp: a holder's
+    // fresh shares are the ones received (bought, or sent to them while fresh) since their fresh
+    // count was last empty, and they all stay fresh until QUICK_SECS after the latest fresh shares
+    // arrived. Shares already old when new ones arrive never become fresh again, and a transfer of
+    // old or zero shares passes nothing on. Shares leaving an address count as fresh first, so
+    // selling old shares while holding fresh ones still charges the fresh ones, and fresh shares
+    // stay fresh when moved. Exempt addresses (the zap router) neither pay nor pass freshness on.
+    // Known limit (accepted 20 Dec 2026): sending a holder a tiny amount of fresh shares just before
+    // their window ends keeps their recent shares fresh longer; the most they pay is the 0.25% on
+    // those recent shares, and the sender gains nothing.
+    mapping(address => uint256) internal freshShares;
+    mapping(address => uint256) internal freshAt;
+    mapping(address => bool) public quickExempt;
+
     // Buy queue (forward pricing). A buy placed while money is moving between the chains
     // waits here and is filled at NAV once it lands, so nobody buys at a price that
     // misses money in transit, and nobody is turned away. The cash waits outside NAV.
@@ -207,6 +223,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
     event GuardianSet(address guardian);
     event MintsPaused(bool paused);
     event WoundDown(uint256 sweptUsd);
+    event QuickExemptSet(address indexed account, bool exempt);
 
     // --------------------------------------------------------------------- errors
     error NotGuardian();
@@ -236,6 +253,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
     error HedgeBacklog(uint256 idleUsd, uint256 capUsd);
     error HeartbeatMissed();
     error CommitTooSmall(uint256 usd);
+    error FreshShares(uint256 shares);
     error TooManyCommitters();
 
     constructor(
@@ -300,6 +318,36 @@ contract InverseToken is ERC20, ReentrancyGuard {
         guardian = msg.sender;
         pendingGuardian = address(0);
         emit GuardianSet(msg.sender);
+    }
+
+    function setQuickExempt(address a, bool on) external onlyGuardian {
+        quickExempt[a] = on;
+        emit QuickExemptSet(a, on);
+    }
+
+    /// `a`'s fresh shares: its recent shares, fresh until 15 minutes after the last fresh shares it
+    /// received (0 once that has passed, or if exempt).
+    /// Fresh shares never exceed the balance: they leave first.
+    function quickSharesOf(address a) public view returns (uint256) {
+        return quickExempt[a] || block.timestamp >= freshAt[a] + QUICK_SECS ? 0 : freshShares[a];
+    }
+
+    /// Mints make the receiver's new shares fresh, except the seed's (minted at a fixed $1 before
+    /// the first checkpoint, so there is no price move to catch). A transfer or burn takes fresh
+    /// shares first and passes them on as fresh; a zero or small transfer only moves that many, but
+    /// any fresh shares arriving restart the receiver's window for the fresh shares it already has.
+    function _update(address from, address to, uint256 value) internal override {
+        uint256 moved = lastCheckpointAt == 0 ? 0 : value;
+        if (from != address(0)) {
+            uint256 f = quickSharesOf(from);
+            if (f < moved) moved = f;
+            freshShares[from] = f - moved;
+        }
+        super._update(from, to, value);
+        if (moved != 0 && to != address(0) && to != address(this) && !quickExempt[to]) {
+            freshShares[to] = quickSharesOf(to) + moved;
+            freshAt[to] = block.timestamp;
+        }
     }
 
     function setMintsPaused(bool p) external onlyGuardian {
@@ -858,10 +906,10 @@ contract InverseToken is ERC20, ReentrancyGuard {
         view
         returns (uint256 gross, uint256 exitFee, uint256 lowCashFee, uint256 tradeCost, uint256 payout)
     {
-        return _quote(shares, state());
+        return _quote(msg.sender, shares, state());
     }
 
-    function _quote(uint256 shares, IHyperCoreAccountReader.AccountState memory s)
+    function _quote(address owner, uint256 shares, IHyperCoreAccountReader.AccountState memory s)
         internal
         view
         returns (uint256 gross, uint256 exitFee, uint256 lowCashFee, uint256 tradeCost, uint256 payout)
@@ -870,6 +918,10 @@ contract InverseToken is ERC20, ReentrancyGuard {
         gross = _gross(shares, navShare);
         exitFee = _fee(gross, EXIT_FEE_BPS);
         tradeCost = _fee(gross, TRADE_COST_BPS);
+        // Fresh shares sold at once pay 0.25% more, kept for the holders who stay: a trade that
+        // quick mostly profits from a move the agents haven't hedged yet, at their cost.
+        uint256 q = quickSharesOf(owner);
+        if (q > 0) tradeCost += _fee(_gross(q < shares ? q : shares, navShare), QUICK_BPS);
         // Free while the sale leaves at least half the 10% cash target; from there it
         // rises to 1% as the sale empties the cash (LiquidV: a fee only when the vault is
         // short of free cash). Before 20 Dec it started at the target itself, so 8 in 10
@@ -905,7 +957,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
         IHyperCoreAccountReader.AccountState memory s
     ) internal returns (uint256 payout) {
         if (shares == 0) revert Zero();
-        (, uint256 exitFee, uint256 lowCashFee, uint256 tradeCost, uint256 pay) = _quote(shares, s);
+        (, uint256 exitFee, uint256 lowCashFee, uint256 tradeCost, uint256 pay) = _quote(owner, shares, s);
         payout = pay;
         if (payout < minPayout) revert TooLittlePayout(payout, minPayout);
         // The whole low-cash fee stays in the token for the holders who remain (owner's choice,
@@ -1009,6 +1061,10 @@ contract InverseToken is ERC20, ReentrancyGuard {
                 if (gross < MIN_QUEUE_GROSS_USD) revert QueueTooSmall(gross);
             } catch {}
         }
+        // Queued sales are paid as soon as cash allows, so fresh shares could skip the quick-resale
+        // charge this way: they wait 15 minutes or sell at once, with the charge.
+        uint256 fresh = quickSharesOf(from);
+        if (fresh > 0) revert FreshShares(fresh);
         _transfer(from, address(this), shares);
         queuedShares += shares;
         id = redeemQueue.length;

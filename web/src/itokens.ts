@@ -64,6 +64,7 @@ export const inverseAbi = parseAbi([
   "error MintTooSmall(uint256 usd)",
   "error TooLittleShares(uint256 shares, uint256 minShares)",
   "error TooLittlePayout(uint256 payout, uint256 minPayout)",
+  "error FreshShares(uint256 shares)",
 ]);
 
 /** What the screen can say about a token right now. */

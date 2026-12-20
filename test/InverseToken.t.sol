@@ -112,6 +112,12 @@ contract InverseTokenTest is Test {
         token.checkpoint();
     }
 
+    /// Shares bought less than 15 minutes ago can't queue (quick-resale charge); move past that.
+    function _pastQuickWindow() internal {
+        vm.warp(block.timestamp + 15 minutes);
+        core.advance(1);
+    }
+
     function seed(uint256 usd) internal returns (uint256 shares) {
         vm.prank(alice);
         token.commitSeed(usd);
@@ -527,6 +533,7 @@ contract InverseTokenTest is Test {
         seed(1000 * USD);
         vm.prank(bob);
         token.mint(20 * USD, 0, bob);
+        _pastQuickWindow();
         for (uint256 i = 0; i < 300; ++i) {
             vm.prank(bob);
             uint256 id = token.requestRedeem(11e18, bob);
@@ -622,6 +629,7 @@ contract InverseTokenTest is Test {
         vm.prank(bob);
         token.mint(2000 * USD, 0, bob);
         hedge();
+        _pastQuickWindow();
         // Flat price from here. Alice sells half at once: it drains cash, a low-cash fee is kept.
         uint256 half = token.balanceOf(alice) / 2;
         vm.prank(alice);
@@ -1148,5 +1156,160 @@ contract InverseTokenTest is Test {
 
     function test_batch_redemptions_kept_fees_near_empty() public {
         _batchKeptFees(5, 196e18); // 980 of 990 leave; 10 shares carry the kept fees
+    }
+    // ------------------------------------------------------------- quick resale
+    event QuickExemptSet(address indexed account, bool exempt);
+
+    /// Seeded, past the window, and bob holds $20 of shares he bought just now.
+    function _quickSetup() internal returns (uint256 shares) {
+        seed(1000 * USD);
+        _pastQuickWindow();
+        vm.prank(bob);
+        shares = token.mint(20 * USD, 0, bob);
+    }
+
+    /// Dollars kept in the token by one instant sale.
+    function _keptOnSale(address who, uint256 shares) internal returns (uint256 kept) {
+        uint256 before = token.keptFeesPerShare();
+        vm.prank(who);
+        token.redeem(shares, 0, who);
+        kept = (token.keptFeesPerShare() - before) * token.totalSupply() / 1e30;
+    }
+
+    function _usd(uint256 shares) internal view returns (uint256) {
+        return shares * token.navPerShare() / 1e30;
+    }
+
+    function test_seed_shares_are_not_fresh() public {
+        seed(1000 * USD);
+        assertEq(token.quickSharesOf(alice), 0);
+    }
+
+    function test_fresh_shares_sold_at_once_pay_quarter_percent_more_kept_in_token() public {
+        uint256 shares = _quickSetup();
+        assertEq(token.quickSharesOf(bob), shares);
+        uint256 gross = _usd(shares / 2);
+        // 0.05% trade cost + 0.25% quick-resale charge, all kept for the holders who stay
+        assertApproxEqAbs(_keptOnSale(bob, shares / 2), gross * 30 / 10000, 2);
+    }
+
+    function test_no_quick_charge_after_15_minutes() public {
+        uint256 shares = _quickSetup();
+        _pastQuickWindow();
+        assertEq(token.quickSharesOf(bob), 0);
+        assertApproxEqAbs(_keptOnSale(bob, shares / 2), _usd(shares / 2) * 5 / 10000, 2);
+    }
+
+    function test_only_the_fresh_part_of_a_sale_pays() public {
+        uint256 old = _quickSetup();
+        _pastQuickWindow();
+        vm.prank(bob);
+        uint256 fresh = token.mint(10 * USD, 0, bob);
+        // selling everything: 0.05% on all of it, 0.25% on the fresh part only
+        uint256 kept = _keptOnSale(bob, old + fresh);
+        assertApproxEqAbs(kept, _usd(old + fresh) * 5 / 10000 + _usd(fresh) * 25 / 10000, 3);
+    }
+
+    function test_moving_fresh_shares_to_a_new_address_keeps_them_fresh() public {
+        uint256 shares = _quickSetup();
+        address other = makeAddr("other");
+        vm.prank(bob);
+        token.transfer(other, shares);
+        assertEq(token.quickSharesOf(other), shares);
+        assertEq(token.quickSharesOf(bob), 0);
+        assertApproxEqAbs(_keptOnSale(other, shares / 2), _usd(shares / 2) * 30 / 10000, 2);
+    }
+
+    function test_zero_or_small_transfers_cannot_charge_a_holder() public {
+        uint256 held = _quickSetup();
+        _pastQuickWindow(); // bob's shares are old now
+        address griefer = makeAddr("griefer");
+        usdc.mint(griefer, 10 * USD);
+        vm.startPrank(griefer);
+        usdc.approve(address(token), type(uint256).max);
+        token.mint(5 * USD, 0, griefer);
+        token.transfer(bob, 0); // a zero transfer moves no fresh shares
+        vm.stopPrank();
+        vm.prank(makeAddr("anyone"));
+        token.transferFrom(griefer, bob, 0); // nor does one sent with no allowance
+        assertEq(token.quickSharesOf(bob), 0);
+        // one fresh share makes one share fresh, not bob's whole balance
+        vm.prank(griefer);
+        token.transfer(bob, 1e18);
+        assertEq(token.quickSharesOf(bob), 1e18);
+        uint256 kept = _keptOnSale(bob, held + 1e18);
+        assertApproxEqAbs(kept, _usd(held + 1e18) * 5 / 10000 + _usd(1e18) * 25 / 10000, 3);
+    }
+
+    /// Known limit, accepted by the owner on 20 Dec 2026: a holder's recent shares stay fresh until
+    /// 15 minutes after the last fresh shares they received, so a tiny fresh transfer just before the
+    /// window ends keeps them fresh longer. Old shares are never caught, and the most the holder pays
+    /// is the 0.25% on the recent shares; the sender gains nothing.
+    function test_known_limit_a_tiny_fresh_transfer_extends_recent_shares() public {
+        uint256 recent = _quickSetup();
+        address griefer = makeAddr("griefer");
+        usdc.mint(griefer, 10 * USD);
+        vm.startPrank(griefer);
+        usdc.approve(address(token), type(uint256).max);
+        token.mint(5 * USD, 0, griefer);
+        vm.stopPrank();
+        vm.warp(block.timestamp + 14 minutes);
+        vm.prank(griefer);
+        token.transfer(bob, 1); // one wei of fresh shares
+        vm.warp(block.timestamp + 6 minutes); // 20 minutes after bob's buy
+        assertEq(token.quickSharesOf(bob), recent + 1);
+        vm.warp(block.timestamp + 9 minutes); // 15 minutes after the tiny transfer
+        assertEq(token.quickSharesOf(bob), 0);
+    }
+
+    function test_fresh_shares_cannot_skip_the_charge_through_the_queue() public {
+        uint256 shares = _quickSetup();
+        vm.prank(bob);
+        vm.expectRevert(abi.encodeWithSelector(InverseToken.FreshShares.selector, shares));
+        token.requestRedeem(shares, bob);
+        // redeemUpTo queues the whole sale while the price is stale: refused while fresh, too
+        core.setCoreTime(uint64(block.timestamp - 301));
+        vm.prank(bob);
+        vm.expectRevert(abi.encodeWithSelector(InverseToken.FreshShares.selector, shares));
+        token.redeemUpTo(shares, 0, bob);
+        core.advance(1);
+        // when cash pays part at once, the fresh shares go first (with the charge) and only
+        // old shares queue, so that sale goes through
+        vm.prank(alice);
+        uint256 fresh = token.mint(50 * USD, 0, alice);
+        uint256 all = token.balanceOf(alice);
+        vm.prank(alice);
+        (, uint256 sold, uint256 queued) = token.redeemUpTo(all, 0, alice);
+        assertGe(sold, fresh);
+        assertGt(queued, 0);
+        // after 15 minutes the queue is open again
+        _pastQuickWindow();
+        vm.prank(bob);
+        token.requestRedeem(shares, bob);
+    }
+
+    function test_exemption_is_guardian_only_public_and_logged() public {
+        address router = makeAddr("router");
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.NotGuardian.selector);
+        token.setQuickExempt(router, true);
+        vm.expectEmit(true, false, false, true);
+        emit QuickExemptSet(router, true);
+        token.setQuickExempt(router, true);
+        assertTrue(token.quickExempt(router));
+    }
+
+    function test_exempt_router_neither_pays_nor_passes_fresh_shares_on() public {
+        address router = makeAddr("router");
+        token.setQuickExempt(router, true);
+        uint256 shares = _quickSetup();
+        vm.prank(bob);
+        token.transfer(router, shares);
+        assertEq(token.quickSharesOf(router), 0);
+        assertApproxEqAbs(_keptOnSale(router, shares / 4), _usd(shares / 4) * 5 / 10000, 2);
+        address seller = makeAddr("seller");
+        vm.prank(router);
+        token.transfer(seller, shares / 4);
+        assertEq(token.quickSharesOf(seller), 0);
     }
 }

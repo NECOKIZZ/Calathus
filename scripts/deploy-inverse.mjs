@@ -35,6 +35,12 @@
 // that needs a pool. Without FACTORY, or when the deployer doesn't own the factory, the calls are
 // printed for the factory's owner, and the run ends with "pending", exit code 2.
 //
+// Quick-resale charge: ZAP_ROUTER=0x… (the zap router on this chain, remembered in the deployment
+// file) is exempted on every live i token (setQuickExempt, guardian only), so basket exits neither pay
+// the charge nor pass fresh shares on. Retired tokens are left alone. When the deployer isn't a
+// token's guardian, the call is printed for the guardian and the run ends "pending" (exit 2). Without
+// a router address the run prints a WARNING: basket sales of fresh shares would then pay the charge.
+//
 // --fresh redeploys every i token in the config even if it is already deployed (needed whenever the
 // InverseToken contract changes; tokens are not upgradeable). The old addresses move to `retired`:
 // switched off in the price adapter, closed to new basket mints in the factory (mintable false, so
@@ -95,6 +101,8 @@ mkdirSync(new URL("deployments/", ROOT), { recursive: true });
 const save = () => !DRY && writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
 
 const factory = process.env.FACTORY ? getAddress(process.env.FACTORY) : (d.factory ?? null);
+const zapRouter = process.env.ZAP_ROUTER ? getAddress(process.env.ZAP_ROUTER) : (d.zapRouter ?? null);
+const NO_ROUTER_WARNING = "WARNING: no ZAP_ROUTER given or on record, so the zap router is not exempt from the quick-resale charge. Basket sales of fresh shares would pay it; rerun with ZAP_ROUTER=0x…";
 const adapterOwner = getAddress(process.env.ADAPTER_OWNER ?? guardian);
 const fallbackEnv = process.env.FALLBACK_ADAPTER ? getAddress(process.env.FALLBACK_ADAPTER) : null;
 const ownableAbi = [{ type: "function", name: "owner", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] }];
@@ -128,6 +136,7 @@ if (DRY) {
   if (d.priceAdapter && fallbackEnv && fallbackEnv !== d.priceAdapterFallback) console.log(`  fallback changes ${d.priceAdapterFallback} -> ${fallbackEnv}`);
   console.log(`adapter owner after the run: ${adapterOwner}`);
   console.log(`factory: ${factory ?? "none given (set FACTORY to register the i tokens there)"}`);
+  console.log(zapRouter ? `quick-resale exemption for the zap router ${zapRouter} on every live i token` : NO_ROUTER_WARNING);
   if (FRESH && guardian !== d.guardian) console.log(`guardian on record changes ${d.guardian} -> ${guardian}`);
   process.exit(0);
 }
@@ -237,6 +246,22 @@ for (const t of d.retired ?? []) {
   else call(t.token, `setMintsPaused(true)  ${t.symbol} (retired), from its guardian ${g}`);
 }
 
+// ---------------------------------------------------------------- quick-resale exemption
+// Only live tokens (under --fresh, the new ones): a retired token's exemption doesn't matter. Each
+// token's own guardian sets it; calls for another guardian join the pending list.
+if (zapRouter) {
+  d.zapRouter = zapRouter;
+  for (const [symbol, t] of Object.entries(d.inverse)) {
+    const T = { address: t.token, abi: Token.abi };
+    if (await pub.readContract({ ...T, functionName: "quickExempt", args: [zapRouter] })) continue;
+    const g = getAddress(await pub.readContract({ ...T, functionName: "guardian" }));
+    if (g === account.address) await send(`  ${symbol.padEnd(6)} setQuickExempt ${zapRouter}`, { ...T, functionName: "setQuickExempt", args: [zapRouter, true] });
+    else call(t.token, `setQuickExempt(${zapRouter}, true)  ${symbol}, from its guardian ${g}`);
+  }
+} else {
+  console.log(`\n${NO_ROUTER_WARNING}`);
+}
+
 // ---------------------------------------------------------------- adapter handover
 // Each adapter is handed over on its own, the stock adapter first: a run that stopped halfway can't
 // leave one with the deployer just because the other already moved.
@@ -262,6 +287,7 @@ for (const [label, address, ours] of owners) {
 
 const done = `${Object.keys(d.inverse).length} i tokens, price adapter ${d.priceAdapter}; saved deployments/${OUT.pathname.split("/").pop()}`;
 console.log("\nNext:");
+if (!zapRouter) console.log("  - WARNING: exempt the zap router from the quick-resale charge: rerun with ZAP_ROUTER=0x…");
 if (!factory) console.log("  - register the i tokens in the basket factory: rerun with FACTORY=0x… (or its owner calls setToken(token, 4, true))");
 if (d.stockAdapter) console.log(`  - add each stock market to the stock adapter ${d.stockAdapter} with setMarket (stocks price (0, false) until then)`);
 console.log("  - approve the runner's agent wallets (setAgent, from the guardian), then seed each token ($200)");
