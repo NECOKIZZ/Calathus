@@ -18,7 +18,8 @@
 // on chain and the reader constructor cross-checks asset id/dex arithmetic, but no precompile
 // names the spot pair: spotPairIndex in the config is trusted as written, check it by eye.
 // Then approve the runner's agent wallets with
-// setAgent from the guardian, then seed the token.
+// setAgent from the guardian, then seed the token. With ZAP_ROUTER=0x… set, the script also exempts
+// the zap router from the quick-resale charge on every i token (guardian only).
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { getAddress } from "viem";
 import { ROOT, artifact, connect } from "./lib/deployer.mjs";
@@ -40,7 +41,7 @@ if (markets.length === 0) {
 const Reader = artifact("hypercore/HyperCoreAccountReader.sol", "HyperCoreAccountReader");
 const Token = artifact("InverseToken.sol", "InverseToken");
 
-const { c, id, pub, account, deploy } = await connect(MAINNET ? "hyperevm" : "hyperevmTestnet", { rehearse: REHEARSE, key: process.env.DEPLOYER_KEY });
+const { c, id, pub, account, deploy, send } = await connect(MAINNET ? "hyperevm" : "hyperevmTestnet", { rehearse: REHEARSE, key: process.env.DEPLOYER_KEY });
 const guardian = getAddress(process.env.GUARDIAN ?? account.address);
 const treasury = getAddress(process.env.TREASURY ?? account.address);
 const usdc = getAddress(addrs[net].usdc);
@@ -78,5 +79,19 @@ for (const m of markets) {
   save();
 }
 save();
+
+// Quick-resale charge: the zap router (ZAP_ROUTER=0x…) is exempt on every i token, so basket exits
+// neither pay it nor pass fresh shares on. Only the guardian can set it; when the guardian is not
+// the deployer, the script prints the calls for the guardian instead.
+if (process.env.ZAP_ROUTER) {
+  const router = getAddress(process.env.ZAP_ROUTER);
+  console.log(`\nquick-resale exemption for the zap router ${router}`);
+  for (const [symbol, t] of Object.entries(d.inverse)) {
+    const T = { address: t.token, abi: Token.abi };
+    if (await pub.readContract({ ...T, functionName: "quickExempt", args: [router] })) continue;
+    if (guardian === account.address) await send(`  ${symbol.padEnd(6)} setQuickExempt`, { ...T, functionName: "setQuickExempt", args: [router, true] });
+    else console.log(`  guardian: ${t.token}.setQuickExempt(${router}, true)  ${symbol}`);
+  }
+}
 console.log(`\ndone: ${Object.keys(d.inverse).length} i tokens; saved deployments/${OUT.pathname.split("/").pop()}`);
 console.log("Next: approve the runner's agent wallets (setAgent, from the guardian), then seed each token ($200).");

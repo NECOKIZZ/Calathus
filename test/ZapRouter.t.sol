@@ -457,6 +457,7 @@ contract ZapRouterTest is ZapFixture {
         core.setAccount(address(inv));
         core.setExists(true);
         inv.setAgent(0, agent);
+        inv.setQuickExempt(address(zap), true); // as deploy-inverse.mjs does with ZAP_ROUTER
         factory.setToken(address(inv), BasketFactory.Kind.INVERSE, true);
         prices.set(address(inv), 1e18);
         // Seed the inverse token with the creator: $1,000 in, 990 shares out.
