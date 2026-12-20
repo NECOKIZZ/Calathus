@@ -78,6 +78,7 @@ export const erc20Abi = parseAbi([
 ]);
 export const zapAbi = parseAbi([
   "function zapIn(address basket, uint256 usdIn, uint256[] split, uint16[] firstBps, uint256 minShares, address receiver) returns (uint256 shares)",
+  "function zapInOrQueue(address basket, uint256 usdIn, uint256[] split, uint16[] firstBps, uint256 minShares, address receiver) returns (uint256 shares, uint256 id)",
   "function zapOut(address basket, uint256 shares, uint16[] firstBps, uint256 minUsdOut, address receiver) returns (uint256 usdOut)",
   "function zapCreate((string name, string symbol, address[] tokens, uint16[] weightsBps, uint256[] seedAmounts, uint16 creatorFeeBps, uint8 mode, string thesis) p, uint256 usdIn, uint16[] firstBps, uint256 minShares) returns (address basket)",
   "error BadRoute(address token)",
@@ -276,11 +277,15 @@ export const PROTOCOL_FEE = 0.002;
 const SPLITS = [10_000, 7_000, 5_000];
 const SPLIT_FROM_USD = 5_000;
 
+/** The chain's i tokens (lowercase addresses). The router mints them at NAV, so they need no pool. */
+const INVERSE = new Set(Object.values(DEPLOYMENT?.inverse ?? {}).map((x) => x.token.toLowerCase()));
+export const hasInverseLeg = (tokens: Address[]) => tokens.some((t) => INVERSE.has(t.toLowerCase()));
+
 /** Stocks without a dollar route: a basket holding one can't be zapped (in kind still works). */
 export function unzappable(tokens: Address[]): Address[] {
   if (!ZAP || !DEPLOYMENT) return tokens;
   const routed = new Set(Object.values(DEPLOYMENT.markets).filter((m) => m.routes?.length).map((m) => m.token.toLowerCase()));
-  return tokens.filter((t) => !routed.has(t.toLowerCase()));
+  return tokens.filter((t) => !routed.has(t.toLowerCase()) && !INVERSE.has(t.toLowerCase()));
 }
 
 /** How to divide the dollars: each stock's dollar value inside the basket, at the adapter's prices. */
@@ -322,27 +327,56 @@ function simOut(b: LiveBasket, shares: bigint, owner: Address, navUsd: number) {
   return best(b.tokens.length, (Number(shares) / 1e18) * navUsd, async (f) => (await client.simulateContract({ account: owner, address: ZAP!.router, abi: zapAbi, functionName: "zapOut", args: [b.address, shares, f, 1n, owner] })).result);
 }
 
+const NOT_QUEUED = 2n ** 256n - 1n; // zapInOrQueue's id when the buy went through at once
+
 /** Buy shares with dollars. The swaps are simulated first; the zap then insists on at least
- *  (1 − slippage) of the simulated shares, or it reverts and nothing is spent. */
-export async function zapIn(b: LiveBasket, usdIn: bigint, owner: Address, slippage: number, onStep: OnStep): Promise<bigint> {
+ *  (1 − slippage) of the simulated shares, or it reverts and nothing is spent.
+ *
+ *  A basket with an i token uses zapInOrQueue: if one of its i tokens is paused or settling a
+ *  transfer, the dollars wait in the router and the buy goes through by itself once it reopens
+ *  (ZapRouter.fillQueuedZap, run by the keeper). Then `waiting` is true and the minimum comes from
+ *  the basket's price instead of a simulation, since nothing can be simulated while a leg is closed. */
+export async function zapIn(b: LiveBasket, usdIn: bigint, owner: Address, slippage: number, onStep: OnStep, navUsd = 0): Promise<{ shares: bigint; waiting: boolean }> {
   if (!ZAP) throw new Error("No zap on this chain.");
+  const router = ZAP.router;
   const split = await splitOf(b);
+  const queue = hasInverseLeg(b.tokens);
   let got = 0n;
+  let waiting = false;
   await run(
     [
-      approveStep(ZAP.dollar.token, ZAP.dollar.symbol, ZAP.router, usdIn, owner),
+      approveStep(ZAP.dollar.token, ZAP.dollar.symbol, router, usdIn, owner),
       {
         label: `Buy ${b.symbol}`,
         go: async () => {
-          const s = await simIn(b, usdIn, split, owner);
-          got = s.result;
-          return walletClient().writeContract({ chain, address: ZAP.router, abi: zapAbi, functionName: "zapIn", args: [b.address, usdIn, split, s.firstBps, withSlippage(s.result, slippage), owner] });
+          if (!queue) {
+            const s = await simIn(b, usdIn, split, owner);
+            got = s.result;
+            return walletClient().writeContract({ chain, address: router, abi: zapAbi, functionName: "zapIn", args: [b.address, usdIn, split, s.firstBps, withSlippage(s.result, slippage), owner] });
+          }
+          let firstBps = b.tokens.map(() => 10_000);
+          let minShares: bigint;
+          try {
+            const s = await simIn(b, usdIn, split, owner);
+            got = s.result;
+            firstBps = s.firstBps;
+            minShares = withSlippage(s.result, slippage);
+          } catch {
+            // a leg is closed: the buy will wait. Its minimum is the basket's price less fees and slippage.
+            if (!navUsd) throw new Error("This basket's price isn't available right now. Try again in a minute.");
+            const expected = (usdNum(usdIn) * (1 - PROTOCOL_FEE - b.creatorFeeBps / 10_000)) / navUsd;
+            minShares = withSlippage(BigInt(Math.floor(expected * 1e18)), slippage * 2);
+          }
+          const sim = await client.simulateContract({ account: owner, address: router, abi: zapAbi, functionName: "zapInOrQueue", args: [b.address, usdIn, split, firstBps, minShares, owner] });
+          waiting = sim.result[1] !== NOT_QUEUED;
+          if (!waiting) got = sim.result[0];
+          return walletClient().writeContract({ chain, address: router, abi: zapAbi, functionName: "zapInOrQueue", args: [b.address, usdIn, split, firstBps, minShares, owner] });
         },
       },
     ],
     onStep,
   );
-  return got;
+  return { shares: got, waiting };
 }
 
 /** Sell shares for dollars, with the same simulate-then-protect rule. */

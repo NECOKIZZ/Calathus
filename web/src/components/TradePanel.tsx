@@ -27,6 +27,7 @@ export function TradePanel({ b }: { b: Basket }) {
   const [amt, setAmt] = useState("");
   const [steps, setSteps] = useState<Step[]>([]);
   const [err, setErr] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [held, setHeld] = useState<bigint | null>(null);
   const [cash, setCash] = useState<bigint | null>(null);
@@ -79,6 +80,7 @@ export function TradePanel({ b }: { b: Basket }) {
 
   async function go() {
     setErr(null);
+    setNote(null);
     if (!w.address) return openWallet();
     if (!onRightChain(w)) return switchNetwork().catch((e) => setErr(friendly(e)));
     if (!live) return;
@@ -87,7 +89,11 @@ export function TradePanel({ b }: { b: Basket }) {
       if (side === "Buy") {
         const a = parseUnits(amt, dollarDec);
         if (cash !== null && a > cash) throw new Error(`You have ${usd(cashNum!)} ${dollar}.`);
-        await zapIn(live, a, w.address, SLIPPAGE, setSteps);
+        const r = await zapIn(live, a, w.address, SLIPPAGE, setSteps, b.price);
+        if (r.waiting)
+          setNote(
+            `One of ${b.symbol}'s i tokens is settling a transfer or paused, so your ${dollar} is waiting. The buy goes through by itself once it reopens, usually within minutes, at the price then. If it hasn't after an hour, you can take your ${dollar} back.`,
+          );
       } else {
         const sh = parseUnits(amt, 18);
         if ((side === "Sell" || side === "Redeem") && held !== null && sh > held) throw new Error(`You hold ${fmtShares(heldShares!)} ${b.symbol}.`);
@@ -195,6 +201,11 @@ export function TradePanel({ b }: { b: Basket }) {
       </button>
       {steps.length > 0 && <Steps steps={steps} />}
       {err && <div className="modal-err">{err}</div>}
+      {note && (
+        <p className="dim" role="status" style={{ fontSize: 13, marginTop: 12 }}>
+          {note}
+        </p>
+      )}
 
       <p className="dim" style={{ fontSize: 12, margin: "16px 0 0", lineHeight: 1.5 }}>
         {kind ? (
