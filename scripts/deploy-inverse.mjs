@@ -26,9 +26,14 @@
 // stock markets yet; add them with setMarket). A basket factory or zap router on HyperEVM must use the
 // InversePriceAdapter's address. The adapters go to ADAPTER_OWNER (default: the guardian) at the end.
 //
-// FALLBACK_ADAPTER is checked: it must be a contract that answers priceOf. Setting it again later
-// points the existing InversePriceAdapter at it (setFallback). Only adapters this script deployed are
-// handed to ADAPTER_OWNER; a supplied fallback keeps its own owner, which is printed.
+// FALLBACK_ADAPTER is checked: it must be a contract that answers priceOf, and it can't be the
+// InversePriceAdapter itself or an adapter that points back to it (stocks would then never price).
+// Setting it again later points the existing InversePriceAdapter at it (setFallback). The deployment
+// file always records the fallback the adapter points at on chain, so a call still pending for the
+// owner doesn't change the record. Only adapters this script deployed are handed to ADAPTER_OWNER; a
+// supplied fallback keeps its own owner, which is printed. An adapter of ours that ends the run with
+// another owner than ADAPTER_OWNER is listed as pending (exit 2), not only warned about.
+// FACTORY is checked the same way before anything is deployed: a contract answering tokenInfo and owner.
 //
 // Factory: FACTORY=0x… (the basket factory on this chain) registers each i token there
 // (setToken(token, INVERSE, true)), so baskets and the zap router treat it as an i token, not a stock
@@ -118,13 +123,30 @@ async function checkFallback(address) {
     throw new Error(`FALLBACK_ADAPTER ${address} doesn't answer priceOf(address): ${e.shortMessage ?? e.message}`);
   }
 }
-if (fallbackEnv) {
+/** The factory must be a basket factory: a contract answering tokenInfo(address) and owner(). */
+async function checkFactory(address) {
+  const code = await pub.getCode({ address });
+  if (!code || code === "0x") throw new Error(`FACTORY ${address} has no code: not a contract`);
+  const Factory = artifact("BasketFactory.sol", "BasketFactory");
   try {
-    await checkFallback(fallbackEnv);
+    await pub.readContract({ address, abi: Factory.abi, functionName: "tokenInfo", args: [usdc] });
   } catch (e) {
-    console.error(e.message);
-    process.exit(1);
+    throw new Error(`FACTORY ${address} doesn't answer tokenInfo(address): not a basket factory (${e.shortMessage ?? e.message})`);
   }
+  if ((await ownerOf(address)) === null) throw new Error(`FACTORY ${address} doesn't answer owner(): not a basket factory`);
+}
+try {
+  if (fallbackEnv) {
+    // an adapter can't fall back to itself, or to one that falls back to it: stocks would never price
+    if (d.priceAdapter && fallbackEnv === getAddress(d.priceAdapter)) throw new Error(`FALLBACK_ADAPTER ${fallbackEnv} is the InversePriceAdapter itself`);
+    await checkFallback(fallbackEnv);
+    const back = await pub.readContract({ address: fallbackEnv, abi: InvAdapter.abi, functionName: "fallbackAdapter" }).then(getAddress, () => null);
+    if (back && d.priceAdapter && back === getAddress(d.priceAdapter)) throw new Error(`FALLBACK_ADAPTER ${fallbackEnv} falls back to the InversePriceAdapter: a loop`);
+  }
+  if (factory) await checkFactory(factory);
+} catch (e) {
+  console.error(e.message);
+  process.exit(1);
 }
 
 if (DRY) {
@@ -203,8 +225,9 @@ const currentFallback = getAddress(await pub.readContract({ ...A, functionName: 
 if (fallbackEnv && fallbackEnv !== currentFallback) {
   if (adapterOwnedByMe) await send(`  setFallback ${fallbackEnv}`, { ...A, functionName: "setFallback", args: [fallbackEnv] });
   else call(d.priceAdapter, `setFallback(${fallbackEnv})`);
-  d.priceAdapterFallback = fallbackEnv;
 }
+// the record follows the chain: a setFallback still pending for the owner leaves it as it is
+d.priceAdapterFallback = getAddress(await pub.readContract({ ...A, functionName: "fallbackAdapter" }));
 
 const toSet = [];
 for (const [symbol, t] of Object.entries(d.inverse)) {
@@ -277,12 +300,15 @@ save();
 console.log("\nadapters:");
 const owners = [
   ["InversePriceAdapter", d.priceAdapter, true],
-  ["fallback adapter", d.priceAdapterFallback, d.priceAdapterFallback === d.stockAdapter],
+  ["fallback adapter", d.priceAdapterFallback, !!d.stockAdapter && d.priceAdapterFallback?.toLowerCase() === d.stockAdapter.toLowerCase()],
 ];
 for (const [label, address, ours] of owners) {
   const o = await ownerOf(address);
   const warn = ours && o !== adapterOwner ? `  WARNING: not ADAPTER_OWNER ${adapterOwner}` : !ours ? "  (supplied, not handed over by this script)" : "";
   console.log(`  ${label.padEnd(20)} ${address} owner ${o ?? "unknown"}${warn}`);
+  // ours, owned by someone else than ADAPTER_OWNER (and not the deployer, who just handed it over):
+  // only its current owner can move it, so the run ends pending
+  if (ours && o !== adapterOwner) call(address, `transferOwnership(${adapterOwner})  ${label}, from its owner ${o ?? "unknown"}`);
 }
 
 const done = `${Object.keys(d.inverse).length} i tokens, price adapter ${d.priceAdapter}; saved deployments/${OUT.pathname.split("/").pop()}`;

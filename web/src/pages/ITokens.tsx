@@ -3,7 +3,7 @@ import { formatUnits, parseUnits } from "viem";
 import { usd, shares as fmtShares } from "../data";
 import { Steps } from "../components/Steps";
 import type { Step } from "../onchain";
-import { HYPER, HYPER_GAS, buyIToken, hyperUsdcBalance, readITokens, sellIToken, type IToken, type ITokenStatus } from "../itokens";
+import { HYPER, HYPER_GAS, buyIToken, hyperUsdcBalance, readITokens, reclaimMint, sellIToken, waitingMints, type IToken, type ITokenStatus, type WaitingMint } from "../itokens";
 import { friendly, openWallet, switchToChain, useWallet } from "../wallet";
 
 const SLIPPAGE = 0.01;
@@ -94,14 +94,44 @@ function ITokenPanel({ t, me, onDone }: { t: IToken; me: `0x${string}` | null; o
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [cash, setCash] = useState<bigint | null>(null);
+  const [waiting, setWaiting] = useState<WaitingMint[]>([]);
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
   const n = parseFloat(amt) || 0;
   const onHyper = !!HYPER && w.chainId === HYPER.id;
   const heldNum = t.held !== null ? Number(formatUnits(t.held, 18)) : null;
+  const freshNum = t.fresh !== null && t.fresh > 0n ? Number(formatUnits(t.fresh, 18)) : null;
   const cashNum = cash !== null ? Number(formatUnits(cash, 6)) : null;
 
   useEffect(() => {
     if (me) hyperUsdcBalance(me).then(setCash, () => setCash(null));
   }, [me, steps.length]);
+
+  // the wallet's buys of this token still waiting in its buy queue, read from the chain
+  useEffect(() => {
+    setWaiting([]);
+    if (!me) return;
+    let stop = false;
+    const load = () => waitingMints(t, me).then((x) => !stop && setWaiting(x), () => {});
+    load();
+    const timer = setInterval(() => (load(), setNow(Math.floor(Date.now() / 1000))), 15_000);
+    return () => ((stop = true), clearInterval(timer));
+  }, [t.token, me, steps.length]);
+
+  async function reclaim(id: bigint) {
+    if (!me) return;
+    setErr(null);
+    setNote(null);
+    setBusy(true);
+    try {
+      await reclaimMint(t, id, me, setSteps);
+      setNote("Your USDC is back in your wallet.");
+      onDone();
+    } catch (e) {
+      setErr(friendly(e));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const canBuy = t.status === "open" || t.status === "settling";
   const canSell = t.status !== "seeding";
@@ -121,7 +151,13 @@ function ITokenPanel({ t, me, onDone }: { t: IToken; me: `0x${string}` | null; o
         const a = parseUnits(amt, 6);
         if (cash !== null && a > cash) throw new Error(`You have ${usd(cashNum!)} USDC on HyperEVM.`);
         const r = await buyIToken(t, a, me, SLIPPAGE, setSteps);
-        setNote(r.settling ? SETTLING_NOTE : `Bought ${fmtShares(Number(formatUnits(r.shares, 18)))} ${t.symbol}.`);
+        setNote(
+          r.settling
+            ? `${SETTLING_NOTE} If it hasn't filled after an hour, you can take your USDC back below.`
+            : r.shares > 0n
+              ? `Bought ${fmtShares(Number(formatUnits(r.shares, 18)))} ${t.symbol}.`
+              : `Your buy of ${t.symbol} went through.`,
+        );
       } else {
         const sh = parseUnits(amt, 18);
         if (t.held !== null && sh > t.held) throw new Error(`You hold ${fmtShares(heldNum!)} ${t.symbol}.`);
@@ -186,6 +222,11 @@ function ITokenPanel({ t, me, onDone }: { t: IToken; me: `0x${string}` | null; o
         <Row k={side === "Buy" ? "You get about" : "You receive about"} v={!n || estimate === null ? "—" : side === "Buy" ? `${fmtShares(estimate)} ${t.symbol}` : usd(estimate)} />
         <Row k="Price" v={t.navUsd !== null ? `${usd(t.navUsd)} a share` : "Settling"} />
         <Row k="Fees" v={side === "Buy" ? "0.05%, kept in the token" : "0.15%, plus up to 1% when cash is short"} />
+        {side === "Sell" && freshNum !== null && (
+          <div className="dim" style={{ fontSize: 12 }}>
+            {fmtShares(freshNum)} of your {t.symbol} are recent (bought in the last 15 minutes, or until 15 minutes after the last recent shares you received). Selling them now costs 0.25% more, and they can't wait in the sale queue.
+          </div>
+        )}
         <Row k="Max slippage" v={`${SLIPPAGE * 100}%`} />
         {t.status === "settling" && side === "Buy" && <div className="dim" style={{ fontSize: 12 }}>{SETTLING_NOTE}</div>}
         {t.status === "buys-paused" && <div className="dim" style={{ fontSize: 12 }}>Buying {t.symbol} is paused right now. You can still sell.</div>}
@@ -201,6 +242,27 @@ function ITokenPanel({ t, me, onDone }: { t: IToken; me: `0x${string}` | null; o
         <p className="dim" role="status" style={{ fontSize: 13, marginTop: 12 }}>
           {note}
         </p>
+      )}
+      {waiting.length > 0 && (
+        <div style={{ display: "grid", gap: 8, fontSize: 13, marginTop: 14 }}>
+          <div className="eyebrow" style={{ fontSize: 10 }}>
+            Your {t.symbol} buys waiting to fill
+          </div>
+          {waiting.map((q) => (
+            <div key={String(q.id)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+              <span className="mono">{usd(Number(formatUnits(q.usd, 6)))} USDC</span>
+              {now >= q.reclaimAt ? (
+                <button className="btn-text" style={{ fontSize: 12, height: "auto" }} disabled={busy || !onHyper} onClick={() => reclaim(q.id)}>
+                  Take it back
+                </button>
+              ) : (
+                <span className="dim" style={{ fontSize: 12 }}>
+                  Can be taken back at {new Date(q.reclaimAt * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
       )}
     </div>
   );

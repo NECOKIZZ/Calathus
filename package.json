@@ -19,6 +19,8 @@
     "base:rehearse": "hardhat build && node scripts/deploy-chainlink.mjs base --rehearse && node scripts/base-probe.mjs && node scripts/base-zap-probe.mjs",
     "probe:base-zap": "hardhat build && node scripts/base-zap-probe.mjs",
     "test:engine": "node --test test/league-engine.test.mjs",
+    "test:markets": "node --test test/inverse-markets.test.mjs",
+    "markets:inverse": "node scripts/inverse-markets.mjs",
     "test:runner": "node --test \"runner/test/*.test.mjs\"",
     "runner": "node runner/src/index.mjs",
     "probe:account-reader": "node scripts/account-reader-probe.mjs",

@@ -451,8 +451,8 @@ export interface WaitingBuy {
 
 /** The buyer's basket buys still waiting in the router, read from the chain, so they show after a
  *  reload or on another device. The queue's head skips everything already filled or taken back, so
- *  this reads only the buys still waiting (at most `max`). */
-export async function waitingBuys(owner: Address, basket?: Address, max = 200): Promise<WaitingBuy[]> {
+ *  this reads from the head to the end, a page at a time. */
+export async function waitingBuys(owner: Address, basket?: Address): Promise<WaitingBuy[]> {
   if (!ZAP) return [];
   const c = { address: ZAP.router, abi: zapAbi } as const;
   const [head, count, after] = await Promise.all([
@@ -460,13 +460,18 @@ export async function waitingBuys(owner: Address, basket?: Address, max = 200): 
     client.readContract({ ...c, functionName: "queuedZapCount" }),
     client.readContract({ ...c, functionName: "ZAP_CANCEL_AFTER" }),
   ]);
-  const ids: bigint[] = [];
-  for (let i = head; i < count && ids.length < max; i++) ids.push(i);
-  const rows = await Promise.all(ids.map((id) => client.readContract({ ...c, functionName: "queuedZap", args: [id] })));
-  return rows
-    .map((q, k) => ({ q, id: ids[k] }))
-    .filter(({ q }) => !q.done && q.payer.toLowerCase() === owner.toLowerCase() && (!basket || q.basket.toLowerCase() === basket.toLowerCase()))
-    .map(({ q, id }) => ({ id, basket: q.basket, usdIn: q.usdIn, queuedAt: Number(q.queuedAt), reclaimAt: Number(q.queuedAt) + Number(after) }));
+  const out: WaitingBuy[] = [];
+  for (let from = head; from < count; from += 100n) {
+    const ids: bigint[] = [];
+    for (let i = from; i < count && i < from + 100n; i++) ids.push(i);
+    const rows = await Promise.all(ids.map((id) => client.readContract({ ...c, functionName: "queuedZap", args: [id] })));
+    rows.forEach((q, k) => {
+      if (q.done || q.payer.toLowerCase() !== owner.toLowerCase()) return;
+      if (basket && q.basket.toLowerCase() !== basket.toLowerCase()) return;
+      out.push({ id: ids[k], basket: q.basket, usdIn: q.usdIn, queuedAt: Number(q.queuedAt), reclaimAt: Number(q.queuedAt) + Number(after) });
+    });
+  }
+  return out;
 }
 
 /** Take back the dollars of a buy that is still waiting an hour after it was sent (payer only). */

@@ -1,0 +1,48 @@
+{
+ "perpDexs": [
+  null,
+  {
+   "name": "xyz"
+  }
+ ],
+ "meta": {
+  "universe": [
+   {
+    "name": "xyz:XYZ100",
+    "szDecimals": 4
+   },
+   {
+    "name": "xyz:TSLA",
+    "szDecimals": 3
+   },
+   {
+    "name": "xyz:NVDA",
+    "szDecimals": 3
+   }
+  ]
+ },
+ "spotMeta": {
+  "tokens": [
+   {
+    "name": "USDC",
+    "index": 0,
+    "szDecimals": 8
+   },
+   {
+    "name": "NVDAX",
+    "index": 845,
+    "szDecimals": 2
+   }
+  ],
+  "universe": [
+   {
+    "name": "@702",
+    "index": 702,
+    "tokens": [
+     845,
+     0
+    ]
+   }
+  ]
+ }
+}
