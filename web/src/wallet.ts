@@ -192,6 +192,10 @@ const REASONS: Record<string, string> = {
   TooLittleShares: "The price moved more than your 1% limit. Nothing was spent; try again.",
   TooLittlePayout: "The price moved more than your 1% limit. Nothing was sold; try again.",
   NotSeeded: "This i token hasn't finished its $200 seed yet.",
+  NotDue: "You can take a waiting buy back an hour after you sent it.",
+  NotPayer: "Only the wallet that paid can take this buy back.",
+  AlreadyDone: "This buy already went through or was taken back.",
+  LegsClosed: "One of this basket's i tokens is still closed, so the waiting buy can't go through yet.",
 };
 
 export function friendly(e: unknown): string {
