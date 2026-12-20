@@ -66,7 +66,7 @@ contract InversePriceAdapterTest is Test {
         vm.prank(agent);
         token.moveToPerp(891 * USD);
         settle();
-        int256 nav = int256(token.navUsd());
+        int256 nav = int256(token.totalAssetsUsd());
         vm.prank(agent);
         core.agentTradeUsd(-nav);
         core.advance(1);

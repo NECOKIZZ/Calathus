@@ -62,6 +62,16 @@ itself:
 - **Bridges that don't land.** The token stays frozen until a bridge lands;
   the runner waits, and alerts `bridge-not-landed` after 30 minutes. The
   guardian can `writeOffBridge()` after an hour.
+- **Money moves that change nothing.** Hyperliquid's CoreWriter reports
+  nothing when Core drops an action (Bounce and LiquidV have the same
+  blind spot and rely on their keepers reading balances). After each
+  bridge or spot/perp transfer the runner checks, once the freeze is over,
+  that the balance it should have moved did move by at least half the
+  amount; if not it warns `money-move-no-effect`, and after two in a row
+  alerts `money-move-failing` and skips cash moves for
+  `FAILED_MOVE_BACKOFF_CYCLES` rounds instead of sending more into a
+  failing path. The token itself notices a send back to HyperEVM that
+  never left spot and unfreezes.
 - **Kill switch.** If `KILL_SWITCH_FILE` exists, the runner halts before
   any read or action (checked before startup validation too).
 - **Fail-closed startup.** Config cross-checks the asset-id trap (order
@@ -152,6 +162,7 @@ From the repo root, tests are `node --test "runner/test/*.test.mjs"`.
 | `TRIP_BREAKER_ON_LEVERAGE` | `false` | trip breaker above 1.5x |
 | `NAV_DROP_ALERT_BPS` | `50` | alert when NAV per share falls this far beyond what the mark explains |
 | `ORDER_FAIL_ALERT_COUNT` | `3` | alert after this many failed orders in a row |
+| `FAILED_MOVE_BACKOFF_CYCLES` | `10` | rounds to skip cash moves after two that changed nothing |
 | `KILL_SWITCH_FILE` | `kill-switch` | presence halts the runner |
 | `HEARTBEAT_FILE` | `heartbeat.json` | written every cycle |
 | `STATE_FILE` | `runner-state.json` | daily notional accounting |

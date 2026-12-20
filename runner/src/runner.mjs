@@ -59,6 +59,40 @@ export function createRunner(deps) {
   // guardian can write it off after an hour).
   let frozenSinceMs = null;
   let frozenAlerted = false;
+  // The last money move, to check next cycle that it changed a balance. A CoreWriter
+  // action that Hyperliquid rejects doesn't revert on HyperEVM, so without this check
+  // the runner would send the same failing move every cycle (19 Dec finding 10).
+  let lastMove = null;
+  const noEffect = new Map(); // step -> moves in a row that changed nothing
+  const skipUntil = new Map(); // step -> cycle number before which it is not retried
+  let cycleNo = 0;
+
+  /** Did the last move show up? Spot USDC changes only through the token's own moves. */
+  function checkLastMove(state) {
+    if (!lastMove) return;
+    const m = lastMove;
+    lastMove = null;
+    const moved =
+      m.step === "bridgeToEvm" ? state.idleUsd - m.idleUsd
+        : m.step === "moveToSpot" || m.step === "bridgeToCore" ? state.spotUsdcUsd - m.spotUsdcUsd
+          : m.spotUsdcUsd - state.spotUsdcUsd; // moveToPerp
+    if (moved >= m.usd * 0.5) {
+      noEffect.delete(m.step);
+      return;
+    }
+    const n = (noEffect.get(m.step) ?? 0) + 1;
+    noEffect.set(m.step, n);
+    log("warn", "money-move-no-effect", { step: m.step, usd: round2(m.usd), moved: round2(moved), inARow: n });
+    if (n >= 2) {
+      skipUntil.set(m.step, cycleNo + config.failedMoveBackoffCycles);
+      alert("money-move-failing", {
+        step: m.step,
+        usd: round2(m.usd),
+        inARow: n,
+        note: "Hyperliquid rejected the move without an error (check margin or balance); not retrying it for a while",
+      });
+    }
+  }
 
   function log(level, event, fields = {}) {
     logger({
@@ -267,6 +301,8 @@ export function createRunner(deps) {
 
     frozenSinceMs = null;
     frozenAlerted = false;
+    cycleNo += 1;
+    checkLastMove(state);
 
     // Fill buys that waited while money was moving between the chains, at today's
     // NAV, before anything else moves money and freezes the token again.
@@ -338,11 +374,12 @@ export function createRunner(deps) {
 
     // Pay the queue from the head as soon as cash covers an entry ($10 minimum),
     // not only once it covers the whole queue: waiting for every last cent of the
-    // queue could leave all of it unpaid. Then read again and plan cash for the rest.
+    // queue could leave all of it unpaid. A seller's last share or more can queue
+    // under $10 (redeemUpTo), so a smaller queue is paid once cash covers all of it. Then read again and plan cash for the rest.
     // If the reading still shows the whole queue covered (nothing changed, for
     // example a dry run), skip cash planning this cycle as before.
     let cashPlan = null;
-    if (queuedGrossUsd > 0 && state.idleUsd >= DEFAULTS.minQueuePayUsd) {
+    if (queuedGrossUsd > 0 && state.idleUsd >= Math.min(DEFAULTS.minQueuePayUsd, queuedGrossUsd)) {
       const result = await contract.processRedemptions(config.processRedemptionsN);
       actions.push({ action: "processRedemptions", result: result.status });
       log("info", config.dryRun ? "dry-run-process-redemptions" : "process-redemptions", {
@@ -367,7 +404,9 @@ export function createRunner(deps) {
         cashTargetBps: config.cashTargetBps,
         toleranceBps: config.cashToleranceBps,
       });
-      if (cashPlan.steps.length > 0) {
+      if (cashPlan.steps.length > 0 && (skipUntil.get(cashPlan.steps[0].action) ?? 0) > cycleNo) {
+        log("warn", "money-move-skipped", { step: cashPlan.steps[0].action, usd: round2(cashPlan.steps[0].usd), reason: "changed nothing twice in a row" });
+      } else if (cashPlan.steps.length > 0) {
         const step = cashPlan.steps[0]; // one money move per cycle, then freeze
         if (!MONEY_MOVES.has(step.action)) throw new Error(`unknown cash step ${step.action}`);
         let result;
@@ -382,6 +421,7 @@ export function createRunner(deps) {
         }
         if (result) {
           actions.push({ action: step.action, usd: round2(step.usd), result: result.status });
+          if (!config.dryRun) lastMove = { step: step.action, usd: step.usd, spotUsdcUsd: state.spotUsdcUsd, idleUsd: state.idleUsd };
           log("info", config.dryRun ? "dry-run-cash-move" : "cash-move", {
             step: step.action,
             usd: round2(step.usd),
