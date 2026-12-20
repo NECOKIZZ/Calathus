@@ -588,6 +588,44 @@ contract InverseTokenTest is Test {
         assertTrue(token.breakerTripped());
     }
 
+    /// Week simulation, 19 Dec 2026: at a flat price, holders selling out (one instantly with
+    /// a low-cash fee, the rest through the queue) pushed the gap past -50 bp and tripped the
+    /// breaker, because kept fees were taken out in dollars while the sellers took their part
+    /// of them (-55 bp here). Counted per share, the gap is the hedge trade's own cost,
+    /// modelled as 0.05% on the notional cut, net of the charges kept (-4 bp here).
+    function test_tracking_gap_stays_flat_when_holders_leave() public {
+        seed(300 * USD);
+        vm.prank(bob);
+        token.mint(2000 * USD, 0, bob);
+        hedge();
+        // Flat price from here. Alice sells half at once: it drains cash, a low-cash fee is kept.
+        uint256 half = token.balanceOf(alice) / 2;
+        vm.prank(alice);
+        token.redeemUpTo(half, 0, alice);
+        uint256 b = token.balanceOf(bob);
+        vm.prank(bob);
+        token.requestRedeem(b, bob);
+        // The agent cuts the short to what stays (paying 0.05% on the cut), brings the
+        // queue's cash back and pays it.
+        uint256 owed = token.queuedGrossEstimateUsd();
+        vm.prank(agent);
+        core.agentTradeUsd(int256(owed));
+        core.applyFunding(-int256(owed * 5 / 10000));
+        vm.prank(agent);
+        token.moveToSpot(owed + 1 * USD);
+        settle();
+        vm.prank(agent);
+        token.bridgeToEvm(owed + 1 * USD);
+        settle();
+        token.processRedemptions(10);
+        assertEq(token.queuedShares(), 0, "queue paid");
+        int256 gap = token.trackingGapBps();
+        assertLt(gap, 25, "inside the warning line");
+        assertGt(gap, -25, "inside the warning line");
+        token.checkTracking();
+        assertFalse(token.breakerTripped());
+    }
+
     function test_checkpoint_cannot_wipe_a_gap() public {
         seed(1000 * USD);
         uint256 cpBefore = token.checkpointNavPerShare();
@@ -696,4 +734,241 @@ contract InverseTokenTest is Test {
         assertTrue(token.woundDown());
         assertEq(usdc.balanceOf(address(token)), 0);
     }
+
+    // ------------------------------------------------------- slow bridges
+    /// A bridge that takes longer than the 5 s / 20 L1 block freeze. Before this fix the
+    /// freeze ended while the money was still between chains, NAV read it as gone, and a
+    /// buyer could mint below the true price (19 Dec sim: NAV up to 20% low).
+    function test_slow_bridge_to_core_keeps_nav_and_stays_frozen() public {
+        vm.prank(alice);
+        token.commitSeed(1000 * USD);
+        token.executeSeed();
+        uint256 nav = token.navUsd();
+        core.setHoldTransfers(true);
+        vm.prank(agent);
+        token.bridgeToCore(500 * USD);
+        settle(); // the fixed freeze is over, the money has not landed
+        settle();
+        assertEq(token.navUsd(), nav, "money in flight still counted");
+        assertTrue(token.isFrozen(), "frozen until it lands");
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.Frozen.selector);
+        token.mint(100 * USD, 0, bob);
+        vm.startPrank(agent);
+        vm.expectRevert(InverseToken.BridgeInFlight.selector);
+        token.moveToPerp(1 * USD);
+        vm.expectRevert(InverseToken.BridgeInFlight.selector);
+        token.bridgeToCore(1 * USD);
+        vm.stopPrank();
+        core.setHoldTransfers(false);
+        core.advance(1);
+        assertEq(token.navUsd(), nav, "landed: counted once");
+        assertFalse(token.isFrozen());
+        vm.prank(bob);
+        token.mint(100 * USD, 0, bob);
+        assertEq(token.toCoreInFlightUsd(), 0, "cleared by the next mint");
+        vm.prank(agent);
+        token.moveToPerp(500 * USD);
+    }
+
+    function test_slow_bridge_to_evm_keeps_nav_and_stays_frozen() public {
+        seed(1000 * USD);
+        vm.prank(agent);
+        token.moveToSpot(50 * USD);
+        settle();
+        uint256 nav = token.navUsd();
+        uint256 idle = token.idleUsd();
+        core.setHoldTransfers(true);
+        vm.prank(agent);
+        token.bridgeToEvm(50 * USD);
+        settle();
+        settle();
+        assertEq(token.navUsd(), nav, "left Core, not on HyperEVM yet: still counted");
+        assertTrue(token.isFrozen());
+        vm.prank(alice);
+        vm.expectRevert(InverseToken.Frozen.selector);
+        token.redeem(1e18, 0, alice);
+        core.setHoldTransfers(false);
+        core.advance(1);
+        assertEq(token.idleUsd(), idle + 50 * USD);
+        assertEq(token.navUsd(), nav);
+        assertFalse(token.isFrozen());
+        // A sale after it landed spends idle cash below the mark it was checked against:
+        // the bridge is cleared first, so the token does not freeze again.
+        vm.prank(alice);
+        token.redeem(50e18, 0, alice);
+        assertEq(token.toEvmInFlightUsd(), 0);
+        assertFalse(token.isFrozen());
+    }
+
+    /// Someone gifts USDC to the Core account while a bridge is slow. That can only make
+    /// NAV read low by the gift (the gifter's loss), never high.
+    function test_gift_during_slow_bridge_never_raises_nav() public {
+        vm.prank(alice);
+        token.commitSeed(1000 * USD);
+        token.executeSeed();
+        uint256 nav = token.navUsd();
+        core.setHoldTransfers(true);
+        vm.prank(agent);
+        token.bridgeToCore(500 * USD);
+        settle();
+        core.giftSpot(100 * USD);
+        assertLe(token.navUsd(), nav + 100 * USD);
+        assertGe(token.navUsd(), nav);
+        assertTrue(token.isFrozen(), "a gift smaller than the bridge does not end the freeze");
+        core.giftSpot(400 * USD);
+        assertFalse(token.isFrozen(), "gift as big as the bridge ends it, at the gifter's cost");
+        assertEq(token.navUsd(), nav, "the gift stands in for the bridge: NAV reads low by the gift, the gifter's loss");
+    }
+
+    /// Core drops the action (here: asked for more than spot holds). Nothing leaves, the
+    /// token waits, and after an hour the guardian writes it off with no change to NAV.
+    function test_bridge_core_drops_is_written_off_after_an_hour() public {
+        seed(1000 * USD);
+        uint256 nav = token.navUsd();
+        vm.prank(agent);
+        token.bridgeToEvm(5000 * USD);
+        assertEq(core.failedActions(), 1);
+        settle();
+        assertTrue(token.isFrozen(), "never landed");
+        assertEq(token.navUsd(), nav, "nothing left spot, nothing counted twice");
+        vm.expectRevert(InverseToken.NotDue.selector);
+        token.writeOffBridge();
+        vm.warp(block.timestamp + 1 hours);
+        core.advance(1);
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.NotGuardian.selector);
+        token.writeOffBridge();
+        token.writeOffBridge();
+        assertFalse(token.isFrozen());
+        assertEq(token.navUsd(), nav);
+    }
+
+    /// A bridge to Core that never lands is written off: NAV stops counting it.
+    function test_lost_bridge_to_core_written_off_drops_nav() public {
+        vm.prank(alice);
+        token.commitSeed(1000 * USD);
+        token.executeSeed();
+        uint256 nav = token.navUsd();
+        core.setHoldTransfers(true);
+        vm.prank(agent);
+        token.bridgeToCore(500 * USD);
+        vm.warp(block.timestamp + 1 hours);
+        core.advance(21);
+        assertTrue(token.isFrozen());
+        token.writeOffBridge();
+        assertEq(token.navUsd(), nav - 500 * USD);
+        assertFalse(token.isFrozen());
+    }
+
+    // ------------------------------------------------------- buy queue (forward pricing)
+    function _queuedBuyDuringTransfer(uint256 usd, uint256 minShares) internal returns (uint256 id, uint256 nav) {
+        seed(1000 * USD);
+        nav = token.navUsd();
+        core.setHoldTransfers(true);
+        vm.prank(agent);
+        token.moveToSpot(50 * USD);
+        settle();
+        vm.prank(agent);
+        token.bridgeToEvm(50 * USD);
+        settle();
+        assertTrue(token.isFrozen());
+        uint256 shares;
+        vm.prank(bob);
+        (shares, id) = token.mintOrQueue(usd, minShares, bob);
+        assertEq(shares, 0, "no shares while money is moving");
+    }
+
+    /// A buy placed while money is moving waits and fills at the NAV once it lands.
+    function test_buy_during_transfer_waits_and_fills_at_the_settled_price() public {
+        (uint256 id, uint256 nav) = _queuedBuyDuringTransfer(100 * USD, 0);
+        assertEq(id, 0);
+        assertEq(token.queuedMintUsd(), 100 * USD);
+        assertEq(token.navUsd(), nav, "queued cash is not in NAV");
+        assertTrue(token.isFrozen(), "queued cash does not look like the bridge landing");
+        vm.expectRevert(InverseToken.Frozen.selector);
+        token.processMints(10);
+        core.setHoldTransfers(false);
+        core.advance(1);
+        uint256 px = token.navPerShare();
+        assertEq(token.processMints(10), 1);
+        uint256 expected = (100 * USD - 50_000) * 1e30 / px; // 0.05% trade cost
+        assertEq(token.balanceOf(bob), expected, "filled at the NAV after landing");
+        assertEq(token.queuedMintUsd(), 0);
+        assertEq(token.mintQueueHead(), 1);
+        assertGe(token.navPerShare(), px, "other holders never lose");
+        assertApproxEqRel(token.navPerShare(), px, 1e14, "only the 0.05% trade cost stays in the token");
+    }
+
+    function test_mint_or_queue_mints_at_once_when_nothing_is_moving() public {
+        seed(1000 * USD);
+        vm.prank(bob);
+        (uint256 shares, uint256 id) = token.mintOrQueue(100 * USD, 0, bob);
+        assertGt(shares, 0);
+        assertEq(id, type(uint256).max);
+        assertEq(token.mintQueueLength(), 0);
+    }
+
+    function test_queued_buy_below_its_minimum_is_refunded() public {
+        _queuedBuyDuringTransfer(100 * USD, type(uint256).max);
+        uint256 cash = usdc.balanceOf(bob);
+        core.setHoldTransfers(false);
+        core.advance(1);
+        assertEq(token.processMints(10), 0);
+        assertEq(usdc.balanceOf(bob), cash + 100 * USD);
+        assertEq(token.balanceOf(bob), 0);
+        assertEq(token.queuedMintUsd(), 0);
+    }
+
+    function test_queued_buy_is_refunded_if_mints_pause() public {
+        _queuedBuyDuringTransfer(100 * USD, 0);
+        token.setMintsPaused(true);
+        uint256 cash = usdc.balanceOf(bob);
+        core.setHoldTransfers(false);
+        core.advance(1);
+        token.processMints(10);
+        assertEq(usdc.balanceOf(bob), cash + 100 * USD);
+    }
+
+    function test_later_buys_wait_behind_queued_ones() public {
+        _queuedBuyDuringTransfer(100 * USD, 0);
+        core.setHoldTransfers(false);
+        core.advance(1);
+        assertFalse(token.isFrozen());
+        vm.prank(alice);
+        (uint256 shares, uint256 id) = token.mintOrQueue(50 * USD, 0, alice);
+        assertEq(shares, 0, "first come, first filled");
+        assertEq(id, 1);
+        assertEq(token.processMints(10), 2);
+        assertGt(token.balanceOf(bob), 0);
+    }
+
+    function test_cancel_a_queued_buy_after_an_hour() public {
+        (uint256 id,) = _queuedBuyDuringTransfer(100 * USD, 0);
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.NotDue.selector);
+        token.cancelMint(id);
+        vm.warp(block.timestamp + 1 hours);
+        vm.prank(alice);
+        vm.expectRevert(InverseToken.NotOwner.selector);
+        token.cancelMint(id);
+        uint256 cash = usdc.balanceOf(bob);
+        vm.prank(bob);
+        token.cancelMint(id);
+        assertEq(usdc.balanceOf(bob), cash + 100 * USD);
+        assertEq(token.queuedMintUsd(), 0);
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.AlreadyDone.selector);
+        token.cancelMint(id);
+    }
+
+    function test_queued_buys_under_ten_dollars_are_refused() public {
+        seed(1000 * USD);
+        vm.prank(agent);
+        token.moveToSpot(5 * USD);
+        vm.prank(bob);
+        vm.expectRevert(abi.encodeWithSelector(InverseToken.QueueTooSmall.selector, 5 * USD));
+        token.mintOrQueue(5 * USD, 0, bob);
+    }
 }
+

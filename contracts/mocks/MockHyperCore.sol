@@ -34,6 +34,7 @@ contract MockHyperCore is ICoreWriter, ICoreDepositWallet, IHyperCoreAccountRead
     uint64 public pendingToCoreBlock;
     uint256 public pendingToEvm;
 
+    bool public holdTransfers; // a slow bridge: in-flight transfers wait until released
     bool public broken;
     bool public exists;
     uint256 public failedActions;
@@ -79,10 +80,20 @@ contract MockHyperCore is ICoreWriter, ICoreDepositWallet, IHyperCoreAccountRead
         else perpCollateral -= uint256(-usd);
     }
 
+    function setHoldTransfers(bool h) external {
+        holdTransfers = h;
+    }
+
+    /// Someone sends USDC to the account on Core (a gift; nothing the token asked for).
+    function giftSpot(uint256 usd) external {
+        spotUsdc += usd;
+    }
+
     /// Next L1 block: settle in-flight transfers and refresh the read time.
     function advance(uint64 blocks) public {
         l1Block += blocks;
         coreTime = uint64(block.timestamp);
+        if (holdTransfers) return;
         if (pendingToCore != 0 && l1Block > pendingToCoreBlock) {
             spotUsdc += pendingToCore;
             pendingToCore = 0;

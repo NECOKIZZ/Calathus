@@ -197,14 +197,21 @@ export function loadConfig(env = process.env, deps = {}) {
     indexInMeta,
     szDecimals,
     maxTradeUsd: parseNumber(env, "MAX_TRADE_USD", { def: 1000, min: 10 }),
-    maxDailyNotionalUsd: parseNumber(env, "MAX_DAILY_NOTIONAL_USD", { def: 5000, min: 10 }),
+    // Daily trading limit, tied to the fund's size: a share of NAV (40000 = 4x NAV a
+    // day; the busiest day in the 19 Dec simulated week traded 2.2x NAV), never below
+    // the floor so a small fund can still hedge, and never above the optional ceiling
+    // (0 = none). A fixed $5,000 left a busy token unhedged for hours and would be
+    // 0.5% of a $1M fund.
+    maxDailyNotionalBps: parseNumber(env, "MAX_DAILY_NOTIONAL_BPS", { def: 40000, min: 100, max: 1_000_000 }),
+    minDailyNotionalUsd: parseNumber(env, "MIN_DAILY_NOTIONAL_USD", { def: 5000, min: 10 }),
+    maxDailyNotionalUsd: parseNumber(env, "MAX_DAILY_NOTIONAL_USD", { def: 0, min: 0 }),
     pollSeconds: parseNumber(env, "POLL_SECONDS", { def: 30, min: 5 }),
     slippageBps: parseNumber(env, "SLIPPAGE_BPS", { def: 15, min: 0, max: 500 }),
     bandLowBps: parseNumber(env, "BAND_LOW_BPS", { def: 9000, min: 1, max: 10000 }),
     bandHighBps: parseNumber(env, "BAND_HIGH_BPS", { def: 11100, min: 10000 }),
     cashTargetBps: parseNumber(env, "CASH_TARGET_BPS", { def: 1000, min: 0, max: 10000 }),
     cashToleranceBps: parseNumber(env, "CASH_TOLERANCE_BPS", { def: 200, min: 0 }),
-    bigHedgeUsd: parseNumber(env, "BIG_HEDGE_USD", { def: 250, min: 0 }),
+    bigHedgeUsd: parseNumber(env, "BIG_HEDGE_USD", { def: 10, min: 0 }),
     processRedemptionsN: parseNumber(env, "PROCESS_REDEMPTIONS_N", {
       def: 64,
       integer: true,

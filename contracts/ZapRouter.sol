@@ -355,7 +355,7 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         uint256[] memory split = new uint256[](n);
         for (uint256 i; i < n; ++i) split[i] = p.weightsBps[i];
         (uint256[] memory amounts, uint256 unspent) = _buyAll(p.tokens, split, firstBps, usdIn);
-        if (unspent != 0) usd.safeTransfer(msg.sender, unspent); // back to the seeder, which pays it out pro rata to committers
+        if (unspent != 0) usd.safeTransfer(msg.sender, unspent); // back to the seeder, which repays the committers pro rata
         BasketFactory.NewBasket memory q = p;
         q.seedAmounts = amounts;
         for (uint256 i; i < n; ++i) IERC20(p.tokens[i]).forceApprove(factory, amounts[i]);

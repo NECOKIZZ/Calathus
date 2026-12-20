@@ -49,12 +49,13 @@ function makeState(overrides = {}) {
   };
 }
 
-function makeHarness({ config = makeConfig(), state = makeState(), nowMs = NOW_MS, files = {}, placeIocOrder } = {}) {
+function makeHarness({ config = makeConfig(), state = makeState(), nowMs = NOW_MS, nowFn, files = {}, placeIocOrder, fail = [] } = {}) {
   const calls = [];
   const logs = [];
   const fileStore = { ...files };
   const record = (name) => async (...args) => {
     calls.push([name, ...args]);
+    if (fail.includes(name)) throw new Error(`${name} reverted: Zero()`);
     return { status: config.dryRun ? "dry-run" : "sent", hash: config.dryRun ? null : "0xabc" };
   };
   const contract = {
@@ -69,6 +70,7 @@ function makeHarness({ config = makeConfig(), state = makeState(), nowMs = NOW_M
     moveToSpot: record("moveToSpot"),
     checkpoint: record("checkpoint"),
     processRedemptions: record("processRedemptions"),
+    processMints: record("processMints"),
     tripBreaker: record("tripBreaker"),
   };
   const hyperliquid = {
@@ -85,7 +87,7 @@ function makeHarness({ config = makeConfig(), state = makeState(), nowMs = NOW_M
     contract,
     hyperliquid,
     logger: (line) => logs.push(line),
-    nowFn: () => nowMs,
+    nowFn: nowFn ?? (() => nowMs),
     fileExists: (p) => p in fileStore,
     readFile: (p) => fileStore[p],
     writeFile: (p, body) => {
@@ -160,13 +162,38 @@ test("runner: queue payable processes redemptions before any bridge", async () =
   assert.ok(!callNames(calls).includes("bridgeToCore"));
 });
 
-test("runner: queue refill moves perp to spot first, one step only", async () => {
+test("runner: queue refill pays the head first, then moves perp to spot, one move only", async () => {
   const state = makeState({ idleUsd: 90, queuedGrossUsd: 300, perpAccountValueUsd: 910 });
   const { runner, calls } = makeHarness({ state });
   const result = await runner.runCycle();
   assert.equal(result.status, "cash-move");
-  assert.deepEqual(callNames(calls), ["readState", "moveToSpot"]);
-  assert.equal(calls[1][1], 210);
+  // $90 covers at least one $10 entry, so the head is paid now instead of waiting for
+  // cash to cover all $300; then the state is read again and the refill planned.
+  const names = callNames(calls).filter((n) => n !== "readState"); // a live run reads again after paying
+  assert.deepEqual(names, ["processRedemptions", "moveToSpot"]);
+  assert.equal(calls[calls.length - 1][1], 210);
+});
+
+test("runner: a failed money move does not stop the hedge", async () => {
+  // Excess idle cash plans a bridge, and leverage is below the band. The bridge
+  // reverts; before the fix the whole cycle threw here and never hedged.
+  const state = makeState({ idleUsd: 400, signedNotionalUsd: -800, leverageBps: 8000 });
+  const { runner, calls, logs } = makeHarness({ state, fail: ["bridgeToCore"] });
+  const result = await runner.runCycle();
+  assert.equal(result.status, "ok");
+  assert.ok(logs.some((l) => l.event === "cash-move-failed"));
+  assert.ok(callNames(calls).includes("placeIocOrder"));
+});
+
+test("runner: hedges only the NAV that is not queued to leave", async () => {
+  // $500 of the $1,000 NAV is queued and cash covers it: the short is cut to $500.
+  const state = makeState({ idleUsd: 600, queuedGrossUsd: 500 });
+  const { runner, calls } = makeHarness({ state });
+  await runner.runCycle();
+  const order = calls.find((c) => c[0] === "placeIocOrder")?.[1];
+  assert.ok(order, "an order was placed");
+  assert.equal(order.isBuy, true);
+  assert.ok(Math.abs(Number(order.size) * 150 - 500) < 1);
 });
 
 test("runner: daily reset trades to 1x then checkpoints", async () => {
@@ -212,6 +239,66 @@ test("runner: daily cap blocks the order and alerts", async () => {
   await runner.runCycle();
   assert.ok(!callNames(calls).includes("placeIocOrder"));
   assert.ok(logs.some((l) => l.event === "daily-cap-reached"));
+});
+
+test("runner: the daily limit grows with the fund (4x NAV), past the old $5,000", async () => {
+  // A $100k fund 20% under-hedged after $6,000 of trading today: the old fixed $5,000
+  // left it unhedged until midnight; 4x NAV allows $400,000.
+  const state = makeState({ navUsd: 100_000, idleUsd: 10_000, perpAccountValueUsd: 90_000, signedNotionalUsd: -80_000, leverageBps: 8000 });
+  const files = {
+    "runner-state.json": JSON.stringify({ day: new Date(NOW_MS).toISOString().slice(0, 10), notionalUsd: 6000, trades: 9 }),
+  };
+  const { runner, calls, logs } = makeHarness({ state, files });
+  await runner.runCycle();
+  assert.ok(callNames(calls).includes("placeIocOrder"));
+  assert.ok(!logs.some((l) => l.event === "daily-cap-reached"));
+});
+
+test("runner: a small fund keeps the $5,000 floor, and a set ceiling still binds", async () => {
+  const config = makeConfig({ MAX_DAILY_NOTIONAL_USD: "6000" });
+  const state = makeState({ navUsd: 100_000, idleUsd: 10_000, perpAccountValueUsd: 90_000, signedNotionalUsd: -80_000, leverageBps: 8000 });
+  const files = {
+    "runner-state.json": JSON.stringify({ day: new Date(NOW_MS).toISOString().slice(0, 10), notionalUsd: 5995, trades: 9 }),
+  };
+  const { runner, calls, logs } = makeHarness({ config, state, files });
+  await runner.runCycle();
+  assert.ok(!callNames(calls).includes("placeIocOrder"));
+  const alert = logs.find((l) => l.event === "daily-cap-reached");
+  assert.equal(alert.dailyCapUsd, 6000);
+});
+
+test("runner: a freeze that lasts 30 minutes (a bridge that has not landed) alerts once", async () => {
+  let now = NOW_MS;
+  const { runner, logs } = makeHarness({ state: makeState({ isFrozen: true }), nowFn: () => now });
+  await runner.runCycle();
+  now += 29 * 60_000;
+  await runner.runCycle();
+  assert.equal(logs.filter((l) => l.event === "bridge-not-landed").length, 0);
+  now += 2 * 60_000;
+  await runner.runCycle();
+  now += 60_000;
+  await runner.runCycle();
+  assert.equal(logs.filter((l) => l.event === "bridge-not-landed").length, 1);
+});
+
+test("runner: fills queued buys first once nothing is moving", async () => {
+  const config = makeConfig({ DRY_RUN: "false", AGENT_PRIVATE_KEY: TEST_KEY });
+  const { runner, calls } = makeHarness({ config, state: makeState({ queuedMintUsd: 120 }) });
+  await runner.runCycle();
+  assert.equal(callNames(calls)[1], "processMints");
+});
+
+test("runner: no buy filling while frozen", async () => {
+  const { runner, calls } = makeHarness({ state: makeState({ queuedMintUsd: 120, isFrozen: true }) });
+  await runner.runCycle();
+  assert.ok(!callNames(calls).includes("processMints"));
+});
+
+test("config: daily limit defaults are 4x NAV, $5,000 floor, no ceiling", () => {
+  const c = makeConfig();
+  assert.equal(c.maxDailyNotionalBps, 40000);
+  assert.equal(c.minDailyNotionalUsd, 5000);
+  assert.equal(c.maxDailyNotionalUsd, 0);
 });
 
 test("runner: live order records daily notional and persists it", async () => {
