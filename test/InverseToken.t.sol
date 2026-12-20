@@ -22,6 +22,27 @@ contract InverseTokenTest is Test {
     uint32 constant DEX = 1; // a HIP-3 perp dex index
     uint32 constant SPOT = type(uint32).max;
 
+    // The token dropped these views to stay under the size limit; the runner works them
+    // out the same way (runner/src/contract.mjs).
+    function _lev() internal view returns (uint256) {
+        uint256 nav = token.totalAssetsUsd();
+        if (nav == 0) return 0;
+        int256 n = token.state().signedNotionalUsd;
+        return (n < 0 ? uint256(-n) : uint256(n)) * 10000 / nav;
+    }
+
+    function _rebalanceDue() internal view returns (bool) {
+        if (!token.seeded()) return false;
+        if (token.state().signedNotionalUsd > 0) return true;
+        uint256 lev = _lev();
+        if (lev < 9000 || lev > 11100) return true;
+        return block.timestamp % 1 days >= 21 hours && token.lastResetDay() != block.timestamp / 1 days;
+    }
+
+    function _queuedGross() internal view returns (uint256) {
+        return (token.queuedShares() * token.navPerShare() + 1e30 - 1) / 1e30;
+    }
+
     function setUp() public {
         vm.warp(1_800_000_000); // Friday 2027-01-15 08:00 UTC
         usdc = new MockStock("USD Coin", "USDC", 6);
@@ -106,7 +127,7 @@ contract InverseTokenTest is Test {
         assertEq(usdc.balanceOf(treasury), 10 * USD, "seed fee to treasury");
         assertApproxEqAbs(token.totalAssetsUsd(), 990 * USD, 2);
         assertApproxEqAbs(token.navPerShare(), 1e18, 1e13);
-        assertApproxEqAbs(token.leverageBps(), 10000, 1);
+        assertApproxEqAbs(_lev(), 10000, 1);
         assertApproxEqAbs(token.idleUsd(), 99 * USD, 1, "10% stays on HyperEVM");
     }
 
@@ -297,9 +318,9 @@ contract InverseTokenTest is Test {
         core.setPrices(110e18, 110e18);
         assertApproxEqRel(token.navPerShare(), 0.9e18, 1e14, "stock +10% = token -10%");
         assertApproxEqAbs(token.trackingGapBps(), 0, 1);
-        assertTrue(token.rebalanceDue(), "1.22x is outside the band");
+        assertTrue(_rebalanceDue(), "1.22x is outside the band");
         hedge();
-        assertApproxEqAbs(token.leverageBps(), 10000, 2);
+        assertApproxEqAbs(_lev(), 10000, 2);
         assertApproxEqRel(token.navPerShare(), 0.9e18, 1e14);
     }
 
@@ -610,7 +631,7 @@ contract InverseTokenTest is Test {
         token.requestRedeem(b, bob);
         // The agent cuts the short to what stays (paying 0.05% on the cut), brings the
         // queue's cash back and pays it.
-        uint256 owed = token.queuedGrossEstimateUsd();
+        uint256 owed = _queuedGross();
         vm.prank(agent);
         core.agentTradeUsd(int256(owed));
         core.applyFunding(-int256(owed * 5 / 10000));
@@ -661,7 +682,7 @@ contract InverseTokenTest is Test {
         token.checkpoint();
         core.setPrices(1025e17, 1025e17); // short ~$203 against NAV ~$193: $10 off
         core.advance(1);
-        assertGt(token.leverageBps(), 10100, "outside the 1% window");
+        assertGt(_lev(), 10100, "outside the 1% window");
         uint256 before = token.lastCheckpointAt();
         vm.prank(agent);
         token.checkpoint();
@@ -691,14 +712,14 @@ contract InverseTokenTest is Test {
 
     function test_daily_reset_marked_after_21_utc() public {
         seed(1000 * USD);
-        assertFalse(token.rebalanceDue());
+        assertFalse(_rebalanceDue());
         vm.warp((block.timestamp / 1 days) * 1 days + 21 hours + 60);
         core.advance(1);
-        assertTrue(token.rebalanceDue(), "reset due after 21:00 UTC");
+        assertTrue(_rebalanceDue(), "reset due after 21:00 UTC");
         vm.prank(agent);
         token.checkpoint();
         assertEq(token.lastResetDay(), block.timestamp / 1 days);
-        assertFalse(token.rebalanceDue());
+        assertFalse(_rebalanceDue());
     }
 
     // ---------------------------------------------------------------- governance

@@ -25,7 +25,7 @@ itself:
    checkpoints with the short within max(1% of NAV, $12) of NAV (the $12
    floor lets a $100 token checkpoint despite Hyperliquid's $10 minimum
    order), and pauses mints if no checkpoint lands for 26 hours. The runner warns at 20h and alerts at 26h.
-4. **Watch.** `rebalanceDue`, `trackingGapBps`, `leverageBps`, the breaker.
+4. **Watch.** `trackingGapBps`, the breaker, and the leverage and rebalance-due figures the runner logs each round (it works them out from `state()`, `totalAssetsUsd` and `lastResetDay`; the token no longer has those views).
    Optionally trips the breaker above 1.5x (`TRIP_BREAKER_ON_LEVERAGE=true`;
    anyone can trip it, it only pauses mints).
 
