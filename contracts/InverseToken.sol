@@ -158,11 +158,16 @@ contract InverseToken is ERC20, ReentrancyGuard {
     uint256 public queueHead;
     uint256 public queuedShares;
 
-    // Quick-resale charge. Each holder's freshly bought shares (bought less than QUICK_SECS ago)
-    // are counted, not just a timestamp, so receiving a few shares only makes those few fresh.
-    // Shares leaving an address count as fresh first, so selling old shares while holding fresh
-    // ones still charges the fresh ones, and fresh shares stay fresh when moved to another
-    // address. Exempt addresses (the zap router) neither pay nor pass freshness on.
+    // Quick-resale charge. Each holder's recent shares are counted, not just a timestamp: a holder's
+    // fresh shares are the ones received (bought, or sent to them while fresh) since their fresh
+    // count was last empty, and they all stay fresh until QUICK_SECS after the latest fresh shares
+    // arrived. Shares already old when new ones arrive never become fresh again, and a transfer of
+    // old or zero shares passes nothing on. Shares leaving an address count as fresh first, so
+    // selling old shares while holding fresh ones still charges the fresh ones, and fresh shares
+    // stay fresh when moved. Exempt addresses (the zap router) neither pay nor pass freshness on.
+    // Known limit (accepted 20 Dec 2026): sending a holder a tiny amount of fresh shares just before
+    // their window ends keeps their recent shares fresh longer; the most they pay is the 0.25% on
+    // those recent shares, and the sender gains nothing.
     mapping(address => uint256) internal freshShares;
     mapping(address => uint256) internal freshAt;
     mapping(address => bool) public quickExempt;
@@ -328,7 +333,8 @@ contract InverseToken is ERC20, ReentrancyGuard {
 
     /// Mints make the receiver's new shares fresh, except the seed's (minted at a fixed $1 before
     /// the first checkpoint, so there is no price move to catch). A transfer or burn takes fresh
-    /// shares first and passes them on as fresh; a zero or small transfer only moves that many.
+    /// shares first and passes them on as fresh; a zero or small transfer only moves that many, but
+    /// any fresh shares arriving restart the receiver's window for the fresh shares it already has.
     function _update(address from, address to, uint256 value) internal override {
         uint256 moved = lastCheckpointAt == 0 ? 0 : value;
         if (from != address(0)) {

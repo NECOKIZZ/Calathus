@@ -1241,6 +1241,27 @@ contract InverseTokenTest is Test {
         assertApproxEqAbs(kept, _usd(held + 1e18) * 5 / 10000 + _usd(1e18) * 25 / 10000, 3);
     }
 
+    /// Known limit, accepted by the owner on 20 Dec 2026: a holder's recent shares stay fresh until
+    /// 15 minutes after the last fresh shares they received, so a tiny fresh transfer just before the
+    /// window ends keeps them fresh longer. Old shares are never caught, and the most the holder pays
+    /// is the 0.25% on the recent shares; the sender gains nothing.
+    function test_known_limit_a_tiny_fresh_transfer_extends_recent_shares() public {
+        uint256 recent = _quickSetup();
+        address griefer = makeAddr("griefer");
+        usdc.mint(griefer, 10 * USD);
+        vm.startPrank(griefer);
+        usdc.approve(address(token), type(uint256).max);
+        token.mint(5 * USD, 0, griefer);
+        vm.stopPrank();
+        vm.warp(block.timestamp + 14 minutes);
+        vm.prank(griefer);
+        token.transfer(bob, 1); // one wei of fresh shares
+        vm.warp(block.timestamp + 6 minutes); // 20 minutes after bob's buy
+        assertEq(token.quickSharesOf(bob), recent + 1);
+        vm.warp(block.timestamp + 9 minutes); // 15 minutes after the tiny transfer
+        assertEq(token.quickSharesOf(bob), 0);
+    }
+
     function test_fresh_shares_cannot_skip_the_charge_through_the_queue() public {
         uint256 shares = _quickSetup();
         vm.prank(bob);
