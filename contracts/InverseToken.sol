@@ -65,7 +65,6 @@ contract InverseToken is ERC20, ReentrancyGuard {
     uint256 internal constant TRADE_COST_BPS = 5; // 0.05% kept in the token on mint and instant sale
     uint256 internal constant CLOSING_FEE_BPS = 5; // 0.05% kept in the token on queued sales
     uint256 internal constant LOW_CASH_MAX_BPS = 100; // up to 1% when the sale drains the buffer
-    uint256 internal constant LOW_CASH_KEEP_BPS = 50; // up to 0.5% of it stays in the token
     uint256 internal constant SEED_FEE_BPS = 100; // 1% when the seed executes
     uint256 internal constant TRACK_WARN_BPS = 25;
     uint256 internal constant TRACK_BREAKER_BPS = 50;
@@ -893,13 +892,13 @@ contract InverseToken is ERC20, ReentrancyGuard {
         (uint256 gross, uint256 exitFee, uint256 lowCashFee, uint256 tradeCost, uint256 pay) = _quote(shares, s);
         payout = pay;
         if (payout < minPayout) revert TooLittlePayout(payout, minPayout);
-        uint256 keep = Math.min(lowCashFee, gross * LOW_CASH_KEEP_BPS / 10000);
-        uint256 toTreasury = exitFee + (lowCashFee - keep);
-        if (payout + toTreasury > _availableForInstant(_navPerShare(s))) revert InsufficientCash();
+        // The whole low-cash fee stays in the token for the holders who remain (owner's choice,
+        // 20 Dec 2026, as LiquidV keeps it in the vault); only the exit fee goes to the treasury.
+        if (payout + exitFee > _availableForInstant(_navPerShare(s))) revert InsufficientCash();
         _burn(owner, shares);
         uint256 left = totalSupply();
-        if (left > 0) keptFeesPerShare += Math.mulDiv(keep + tradeCost, 1e30, left);
-        if (toTreasury > 0) usdc.safeTransfer(treasury, toTreasury);
+        if (left > 0) keptFeesPerShare += Math.mulDiv(lowCashFee + tradeCost, 1e30, left);
+        if (exitFee > 0) usdc.safeTransfer(treasury, exitFee);
         if (payout > 0) usdc.safeTransfer(receiver, payout);
         emit Redeemed(owner, receiver, shares, payout, exitFee, lowCashFee, tradeCost);
     }

@@ -389,8 +389,8 @@ contract InverseTokenTest is Test {
         uint256 got = token.redeem(50e18, payout, alice);
         assertEq(got, payout);
         assertEq(payout, gross - exitFee - lowCashFee - tradeCost);
-        uint256 keep = lowCashFee < gross * 50 / 10000 ? lowCashFee : gross * 50 / 10000;
-        assertEq(usdc.balanceOf(treasury) - before, exitFee + lowCashFee - keep);
+        // the whole low-cash fee stays in the token; only the exit fee reaches the treasury
+        assertEq(usdc.balanceOf(treasury) - before, exitFee);
     }
 
     function test_instant_redeem_needs_cash() public {
