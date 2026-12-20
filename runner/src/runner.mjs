@@ -149,16 +149,20 @@ export function createRunner(deps) {
     return cap;
   }
 
-  function dailyRemainingUsd(navUsd = 0) {
+  function rollDaily() {
     const today = utcDay(nowFn());
     if (daily.day !== today) daily = { day: today, notionalUsd: 0, trades: 0 };
+  }
+
+  function dailyRemainingUsd(navUsd = 0) {
+    rollDaily();
     lastDailyCapUsd = dailyCapUsd(navUsd);
     return Math.max(0, lastDailyCapUsd - daily.notionalUsd);
   }
 
   function recordTrade(notionalUsd) {
     if (config.dryRun) return; // dry-run sends nothing and spends no cap
-    dailyRemainingUsd(); // roll the day if needed
+    rollDaily(); // roll the day if needed; never reset the NAV-based cap to the floor
     daily.notionalUsd += notionalUsd;
     daily.trades += 1;
     try {
@@ -169,6 +173,9 @@ export function createRunner(deps) {
   }
 
   function writeHeartbeat(status, state) {
+    // Report the cap for the fund's actual size, even on early-exit cycles.
+    if (state?.navUsd != null) dailyRemainingUsd(state.navUsd);
+    else rollDaily();
     const body = {
       ts: new Date(nowFn()).toISOString(),
       status,
