@@ -35,6 +35,9 @@ contract MockHyperCore is ICoreWriter, ICoreDepositWallet, IHyperCoreAccountRead
     uint256 public pendingToEvm;
 
     bool public holdTransfers; // a slow bridge: in-flight transfers wait until released
+    bool public holdSendDebit; // Core has not run the send yet: spot not debited
+    bool public dropSendAsset; // Core silently drops the send
+    uint256 public pendingSendDebit;
     bool public broken;
     bool public exists;
     uint256 public failedActions;
@@ -84,6 +87,14 @@ contract MockHyperCore is ICoreWriter, ICoreDepositWallet, IHyperCoreAccountRead
         holdTransfers = h;
     }
 
+    function setHoldSendDebit(bool h) external {
+        holdSendDebit = h;
+    }
+
+    function setDropSendAsset(bool d) external {
+        dropSendAsset = d;
+    }
+
     /// Someone sends USDC to the account on Core (a gift; nothing the token asked for).
     function giftSpot(uint256 usd) external {
         spotUsdc += usd;
@@ -97,6 +108,11 @@ contract MockHyperCore is ICoreWriter, ICoreDepositWallet, IHyperCoreAccountRead
         if (pendingToCore != 0 && l1Block > pendingToCoreBlock) {
             spotUsdc += pendingToCore;
             pendingToCore = 0;
+        }
+        if (pendingSendDebit != 0 && !holdSendDebit) {
+            spotUsdc -= pendingSendDebit;
+            pendingToEvm += pendingSendDebit;
+            pendingSendDebit = 0;
         }
         if (pendingToEvm != 0) {
             uint256 amt = pendingToEvm;
@@ -157,8 +173,12 @@ contract MockHyperCore is ICoreWriter, ICoreDepositWallet, IHyperCoreAccountRead
             require(amountWei % 100 == 0, "wei not scaled");
             uint256 amt = amountWei / 100;
             if (dest == CoreActions.USDC_SYSTEM_ADDRESS) {
-                if (srcDex != type(uint32).max || dstDex != type(uint32).max || amt > spotUsdc) {
+                if (srcDex != type(uint32).max || dstDex != type(uint32).max || amt > spotUsdc || dropSendAsset) {
                     failedActions++;
+                    return;
+                }
+                if (holdSendDebit) {
+                    pendingSendDebit += amt;
                     return;
                 }
                 spotUsdc -= amt;

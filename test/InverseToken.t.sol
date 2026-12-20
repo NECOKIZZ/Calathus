@@ -845,19 +845,29 @@ contract InverseTokenTest is Test {
         assertEq(token.totalAssetsUsd(), nav, "the gift stands in for the bridge: NAV reads low by the gift, the gifter's loss");
     }
 
-    /// Core drops the action (here: asked for more than spot holds). Nothing leaves, the
-    /// token waits, and after an hour the guardian writes it off with no change to NAV.
+    /// Asking for more than spot holds reverts here instead of failing silently on
+    /// Core and freezing the token. A send Core drops anyway is noticed only after
+    /// the 2-minute slow-bridge wait, not at the end of the fixed freeze.
     function test_bridge_core_drops_is_written_off_after_an_hour() public {
         seed(1000 * USD);
         uint256 nav = token.totalAssetsUsd();
         vm.prank(agent);
+        vm.expectRevert(InverseToken.InsufficientCash.selector);
         token.bridgeToEvm(5000 * USD);
-        assertEq(core.failedActions(), 1);
-        assertTrue(token.isFrozen(), "inside the fixed freeze");
+        assertEq(core.failedActions(), 0, "never sent to Core");
+        assertFalse(token.isFrozen(), "no freeze for a send that never happened");
+        vm.prank(agent);
+        token.moveToSpot(50 * USD);
         settle();
-        // Nothing left spot once the fixed freeze is over: Core dropped the send, so the
-        // token carries on without waiting an hour for the guardian (19 Dec finding 10).
-        assertFalse(token.isFrozen(), "dropped send noticed");
+        core.setDropSendAsset(true);
+        vm.prank(agent);
+        token.bridgeToEvm(50 * USD);
+        assertEq(core.failedActions(), 1);
+        settle();
+        assertTrue(token.isFrozen(), "a slow bridge may not have debited spot yet");
+        vm.warp(block.timestamp + 2 minutes);
+        core.advance(1);
+        assertFalse(token.isFrozen(), "dropped send noticed after the wait");
         assertEq(token.totalAssetsUsd(), nav, "nothing counted twice");
         vm.prank(agent);
         token.moveToSpot(1 * USD); // the next move clears the record of it
@@ -1038,5 +1048,105 @@ contract InverseTokenTest is Test {
         assertGt(queued, 1e18);
         assertLt(queued * nps / 1e30, 10 * USD, "under the $10 queue minimum, queued all the same");
     }
-}
 
+    // ------------------------------------------------- PR #9/#10 review fixes
+    /// F1: windDown must not sweep a queued buyer's cash to the treasury.
+    function test_wind_down_refuses_while_a_buy_is_queued() public {
+        (uint256 id,) = _queuedBuyDuringTransfer(100 * USD, 0);
+        core.setHoldTransfers(false);
+        core.advance(1);
+        // Everyone leaves; the queued buy is never processed.
+        uint256 all = token.balanceOf(alice);
+        vm.prank(alice);
+        token.requestRedeem(all, alice);
+        int256 sz = core.size();
+        vm.prank(agent);
+        core.agentTrade(-sz);
+        uint256 margin = core.perpCollateral();
+        vm.prank(agent);
+        token.moveToSpot(margin);
+        settle();
+        uint256 spot = core.spotUsdc();
+        vm.prank(agent);
+        token.bridgeToEvm(spot);
+        settle();
+        assertEq(token.processRedemptions(1), 1);
+        assertEq(token.totalSupply(), 0);
+        assertEq(token.queuedMintUsd(), 100 * USD);
+        uint256 treasuryBefore = usdc.balanceOf(treasury);
+        vm.expectRevert(InverseToken.NotDue.selector);
+        token.windDown();
+        assertEq(usdc.balanceOf(treasury), treasuryBefore, "queued cash not swept");
+        // The buyer takes their cash back, then wind-down can sweep what is left.
+        vm.warp(block.timestamp + 1 hours);
+        core.advance(1);
+        uint256 bobBefore = usdc.balanceOf(bob);
+        vm.prank(bob);
+        token.cancelMint(id);
+        assertEq(usdc.balanceOf(bob) - bobBefore, 100 * USD, "buyer refunded in full");
+        token.windDown();
+        assertTrue(token.woundDown());
+    }
+
+    /// F2: a gift to idle cash before Core debits spot must not lift the freeze.
+    function test_gift_to_idle_before_spot_debit_stays_frozen() public {
+        seed(1000 * USD);
+        vm.prank(agent);
+        token.moveToSpot(50 * USD);
+        settle();
+        uint256 nav = token.totalAssetsUsd();
+        core.setHoldSendDebit(true);
+        vm.prank(agent);
+        token.bridgeToEvm(50 * USD);
+        settle();
+        settle();
+        vm.prank(bob);
+        usdc.transfer(address(token), 50 * USD); // gift as big as the bridge
+        assertTrue(token.isFrozen(), "gift does not stand in for the bridge");
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.Frozen.selector);
+        token.mint(100 * USD, 0, bob);
+        // Core runs the send: spot debits, money arrives, freeze lifts, gift counted once.
+        core.setHoldSendDebit(false);
+        core.advance(1);
+        assertFalse(token.isFrozen());
+        assertEq(token.totalAssetsUsd(), nav + 50 * USD, "gift counted once, bridge counted once");
+    }
+
+    /// PR #9: kept closing fees from a multi-entry batch are credited against the
+    /// shares left after the batch, not the shrinking supply entry by entry.
+    function _batchKeptFees(uint256 entries, uint256 eachShares) internal {
+        seed(1000 * USD);
+        for (uint256 i = 0; i < entries; ++i) {
+            vm.prank(alice);
+            token.requestRedeem(eachShares, alice);
+        }
+        int256 sz = core.size();
+        vm.prank(agent);
+        core.agentTrade(-sz);
+        uint256 margin = core.perpCollateral();
+        vm.prank(agent);
+        token.moveToSpot(margin);
+        settle();
+        uint256 spot = core.spotUsdc();
+        vm.prank(agent);
+        token.bridgeToEvm(spot);
+        settle();
+        uint256 navShare = token.navPerShare();
+        uint256 gross = eachShares * navShare / 1e30;
+        uint256 closingEach = (gross * 5 + 9999) / 10000;
+        uint256 left = token.totalSupply() - entries * eachShares;
+        uint256 expected = token.keptFeesPerShare() + (closingEach * entries) * 1e30 / left;
+        assertEq(token.processRedemptions(entries), entries);
+        assertEq(token.totalSupply(), left);
+        assertEq(token.keptFeesPerShare(), expected, "batch closing fees over final supply");
+    }
+
+    function test_batch_redemptions_kept_fees_five_entries() public {
+        _batchKeptFees(5, 180e18); // 900 of 990 shares leave in one batch
+    }
+
+    function test_batch_redemptions_kept_fees_near_empty() public {
+        _batchKeptFees(5, 196e18); // 980 of 990 leave; 10 shares carry the kept fees
+    }
+}
