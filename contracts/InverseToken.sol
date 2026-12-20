@@ -566,16 +566,8 @@ contract InverseToken is ERC20, ReentrancyGuard {
         return Math.mulDiv(absN, 10000, nav);
     }
 
-    function leverageBps() public view returns (uint256) {
-        return _leverageBps(state());
-    }
-
     function _queuedGrossEstimate(uint256 navShare) internal view returns (uint256) {
         return Math.mulDiv(queuedShares, navShare, 1e30, Math.Rounding.Ceil);
-    }
-
-    function queuedGrossEstimateUsd() public view returns (uint256) {
-        return _queuedGrossEstimate(navPerShare());
     }
 
     /// Cash an instant sale may use: idle USDC above what the queue is owed. The queue
@@ -584,17 +576,6 @@ contract InverseToken is ERC20, ReentrancyGuard {
         uint256 idle = idleUsd();
         uint256 owed = _queuedGrossEstimate(navShare);
         return idle > owed ? idle - owed : 0;
-    }
-
-    /// For monitoring: true when the agents should trade (outside 0.90x-1.11x, short
-    /// on the wrong side, or the 21:00 UTC reset not yet done today).
-    function rebalanceDue() external view returns (bool) {
-        if (!seeded || woundDown) return false;
-        IHyperCoreAccountReader.AccountState memory s = state();
-        if (s.signedNotionalUsd > 0) return true;
-        uint256 lev = _leverageBps(s);
-        if (lev < BAND_LOW_BPS || lev > BAND_HIGH_BPS) return true;
-        return _resetPending();
     }
 
     function _resetPending() internal view returns (bool) {
@@ -889,7 +870,7 @@ contract InverseToken is ERC20, ReentrancyGuard {
         IHyperCoreAccountReader.AccountState memory s
     ) internal returns (uint256 payout) {
         if (shares == 0) revert Zero();
-        (uint256 gross, uint256 exitFee, uint256 lowCashFee, uint256 tradeCost, uint256 pay) = _quote(shares, s);
+        (, uint256 exitFee, uint256 lowCashFee, uint256 tradeCost, uint256 pay) = _quote(shares, s);
         payout = pay;
         if (payout < minPayout) revert TooLittlePayout(payout, minPayout);
         // The whole low-cash fee stays in the token for the holders who remain (owner's choice,
