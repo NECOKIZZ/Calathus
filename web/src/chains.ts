@@ -103,6 +103,9 @@ export function chooseChain(key: ChainKey) {
 // ------------------------------------------------------------------ deployments
 export interface Deployment {
   chainId: number;
+  /** Block the deployment started at, when the deploy script recorded one. Event scans
+   *  start here instead of genesis. */
+  deployBlock?: number;
   factory: `0x${string}`;
   adapter: `0x${string}`;
   reader?: `0x${string}`;
@@ -110,7 +113,7 @@ export interface Deployment {
   league?: `0x${string}`; // the FundingLeague
   seeder?: `0x${string}`; // the BasketSeeder: shared basket seeds
   /** Calathus inverse tokens on this chain, live or still seeding, by symbol (iNVDA => NVDA). */
-  inverse?: Record<string, { token: `0x${string}`; stock: string }>;
+  inverse?: Record<string, { token: `0x${string}`; stock: string; deployBlock?: number }>;
   dollar?: { symbol: string; token: `0x${string}`; decimals: number };
   markets: Record<string, { token: `0x${string}`; routes?: { dex: string; kind: string; pool: string; liquidityUsd: number }[] }>;
 }

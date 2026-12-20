@@ -7,6 +7,8 @@ import {
   bpsPercent,
   commitmentKey,
   creatorFeeLabel,
+  creatorLockedLabel,
+  eventScanFromBlock,
   examplesAllowed,
   filterNewlySeeded,
   legacySeedKey,
@@ -98,6 +100,15 @@ test("seed status follows the contract rules", () => {
   assert.equal(seedStatus({ ...base, filled: true }, 1500), "seeded");
 });
 
+test("event recovery scan starts at the deploy block when recorded", () => {
+  assert.equal(eventScanFromBlock(12_345), 12_345n);
+  assert.equal(eventScanFromBlock(0), 0n);
+  assert.equal(eventScanFromBlock(undefined), 0n);
+  assert.equal(eventScanFromBlock(null), 0n);
+  assert.equal(eventScanFromBlock(-1), 0n);
+  assert.equal(eventScanFromBlock(1.5), 0n);
+});
+
 test("creator fee and weights disclosure", () => {
   assert.equal(bpsPercent(25), "0.25%");
   assert.equal(bpsPercent(50), "0.5%");
@@ -113,6 +124,11 @@ test("creator fee and weights disclosure", () => {
     ]),
     "NVDA 40% · TSLA 30% · AAPL 5%",
   );
+  // The locked amount, not a larger opening commitment the creator could withdraw.
+  assert.equal(creatorLockedLabel(100), "Creator locked $100");
+  assert.equal(creatorLockedLabel(4.8), "Creator locked $4.80");
+  assert.equal(creatorLockedLabel(1_250), "Creator locked $1,250");
+  assert.equal(creatorLockedLabel(undefined), undefined);
   assert.equal(weightsLabel(undefined), undefined);
   assert.equal(weightsLabel([]), undefined);
 });

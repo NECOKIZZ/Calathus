@@ -12,10 +12,12 @@ import {IHyperCoreAccountReader} from "../interfaces/IHyperCoreAccountReader.sol
 /// Both numbers are stored separately here, and accountState reverts BadMarketConfig unless
 /// the caller passes the read index, so wiring an asset id into InverseToken.perpAsset fails
 /// loudly at the first read instead of silently pricing nothing. verifyMarket() additionally
-/// asserts on chain that the read index really is the expected coin; the deploy flow calls it.
-/// What verifyMarket cannot assert: no precompile names the spot pair, so spotPairIndex is
-/// config-only (a wrong pair prices the tracking spot check wrong, nothing else). The asset
-/// id and dex index are cross-checked arithmetically in the constructor instead.
+/// asserts on chain that the read index really is the expected coin and, when a spot pair is
+/// configured, that spotInfo names USDC as its quote token and tokenInfo names the expected
+/// base token with the configured size decimals; the deploy flow calls it. The asset id and
+/// dex index are cross-checked arithmetically in the constructor instead. On the main dex
+/// (dex 0) the order asset id is the read index itself; on a builder dex it is
+/// 100000 + readIndex.
 ///
 /// Reads follow Bounce's HyperliquidHandler (github.com/bounce-tech/bounce-smart-contracts,
 /// MIT): spotBalance for spot USDC, accountMarginSummary for perp equity. Keep the token in
@@ -27,6 +29,8 @@ contract HyperCoreAccountReader is IHyperCoreAccountReader {
     address internal constant SPOT_PX = 0x0000000000000000000000000000000000000808;
     address internal constant L1_BLOCK_NUMBER = 0x0000000000000000000000000000000000000809;
     address internal constant PERP_ASSET_INFO = 0x000000000000000000000000000000000000080a;
+    address internal constant SPOT_INFO = 0x000000000000000000000000000000000000080b;
+    address internal constant TOKEN_INFO = 0x000000000000000000000000000000000000080C;
     address internal constant ACCOUNT_MARGIN_SUMMARY = 0x000000000000000000000000000000000000080F;
     address internal constant CORE_USER_EXISTS = 0x0000000000000000000000000000000000000810;
     address internal constant POSITION2 = 0x0000000000000000000000000000000000000813;
@@ -42,6 +46,8 @@ contract HyperCoreAccountReader is IHyperCoreAccountReader {
     uint8 public immutable spotSzDecimals; // base token szDecimals, e.g. 2 for NVDAX
     bytes32 public immutable expectedCoinHash;
     string public expectedCoin; // e.g. "xyz:NVDA"; strings cannot be immutable
+    bytes32 public immutable expectedSpotBaseHash;
+    string public expectedSpotBase; // e.g. "NVDAX"; empty when no spot pair is configured
 
     error BadConfig();
     error BadMarketConfig(uint32 perpAsset, uint32 perpDexIndex);
@@ -55,19 +61,27 @@ contract HyperCoreAccountReader is IHyperCoreAccountReader {
         uint8 perpSzDecimals_,
         uint32 spotPairIndex_,
         uint8 spotSzDecimals_,
-        string memory expectedCoin_
+        string memory expectedCoin_,
+        string memory expectedSpotBase_
     ) {
         // Perp prices carry 6 - szDecimals decimals and spot prices 8 - szDecimals, so both
         // bounds keep the scaling exponents below non-negative.
         if (perpSzDecimals_ > 6 || spotSzDecimals_ > 8 || bytes(expectedCoin_).length == 0) {
             revert BadConfig();
         }
-        // Index arithmetic (measured, probe-results.md): readIndex = dex * 10000 + indexInMeta,
-        // assetId = 100000 + readIndex. A config that breaks it is wiring the trap in by hand.
+        // A configured spot pair must name its base token for verifyMarket to check, and an
+        // unconfigured pair must not carry a name nothing will check.
+        if ((spotPairIndex_ == SPOT_UNCONFIGURED) != (bytes(expectedSpotBase_).length == 0)) {
+            revert BadConfig();
+        }
+        // Index arithmetic (measured, probe-results.md): readIndex = dex * 10000 + indexInMeta.
+        // The order asset id is the read index on the main dex (dex 0) and 100000 + readIndex
+        // on a builder dex. A config that breaks it is wiring the trap in by hand.
         if (perpReadIndex_ < perpDexIndex_ * 10_000 || perpReadIndex_ >= (perpDexIndex_ + 1) * 10_000) {
             revert BadConfig();
         }
-        if (perpAssetId_ != 100_000 + perpReadIndex_) revert BadConfig();
+        uint32 expectedAssetId = perpDexIndex_ == 0 ? perpReadIndex_ : 100_000 + perpReadIndex_;
+        if (perpAssetId_ != expectedAssetId) revert BadConfig();
         perpReadIndex = perpReadIndex_;
         perpAssetId = perpAssetId_;
         perpDexIndex = perpDexIndex_;
@@ -76,6 +90,8 @@ contract HyperCoreAccountReader is IHyperCoreAccountReader {
         spotSzDecimals = spotSzDecimals_;
         expectedCoin = expectedCoin_;
         expectedCoinHash = keccak256(bytes(expectedCoin_));
+        expectedSpotBase = expectedSpotBase_;
+        expectedSpotBaseHash = keccak256(bytes(expectedSpotBase_));
     }
 
     /// @notice Assert the configured read index is the expected market on chain. Deploy flow
@@ -88,6 +104,25 @@ contract HyperCoreAccountReader is IHyperCoreAccountReader {
         bool onlyIsolated;
     }
 
+    /// Spot pair metadata (hyper-evm-lib PrecompileLib.SpotInfo, MIT): tokens is
+    /// [base, quote] HyperCore token indices.
+    struct SpotInfo {
+        string name;
+        uint64[2] tokens;
+    }
+
+    /// Spot token metadata (hyper-evm-lib PrecompileLib.TokenInfo, MIT).
+    struct TokenInfo {
+        string name;
+        uint64[] spots;
+        uint64 deployerTradingFeeShare;
+        address deployer;
+        address evmContract;
+        uint8 szDecimals;
+        uint8 weiDecimals;
+        int8 evmExtraWeiDecimals;
+    }
+
     function verifyMarket() external view returns (bool) {
         // The precompile returns one dynamic struct, so the encoding carries a leading
         // offset word (measured on mainnet); decode as a struct, not as loose fields.
@@ -95,6 +130,20 @@ contract HyperCoreAccountReader is IHyperCoreAccountReader {
             abi.decode(_read(PERP_ASSET_INFO, abi.encode(perpReadIndex)), (PerpAssetInfo));
         if (keccak256(bytes(info.coin)) != expectedCoinHash || info.szDecimals != perpSzDecimals) {
             revert MarketMismatch();
+        }
+        if (spotPairIndex != SPOT_UNCONFIGURED) {
+            SpotInfo memory spot =
+                abi.decode(_read(SPOT_INFO, abi.encode(uint64(spotPairIndex))), (SpotInfo));
+            // The tracking spot price is only meaningful against USDC (token 0).
+            if (spot.tokens[1] != USDC_TOKEN) revert MarketMismatch();
+            TokenInfo memory base =
+                abi.decode(_read(TOKEN_INFO, abi.encode(spot.tokens[0])), (TokenInfo));
+            if (
+                keccak256(bytes(base.name)) != expectedSpotBaseHash
+                    || base.szDecimals != spotSzDecimals
+            ) {
+                revert MarketMismatch();
+            }
         }
         return true;
     }

@@ -17,12 +17,13 @@ One `HyperCoreAccountReader` per inverse token, configured for one market:
 | Field | Value | Why |
 |---|---|---|
 | `perpReadIndex` | 10002 | dexIndex 1 (xyz) * 10000 + indexInMeta 2. This is what position2/markPx/perpAssetInfo take. |
-| `perpAssetId` | 110002 | 100000 + read index. Orders and bbo only. Passing it to a read reverts on chain; passing it to `accountState` reverts `BadMarketConfig`. |
+| `perpAssetId` | 110002 | 100000 + read index on a builder dex (on the main dex, dex 0, the asset id is the read index itself). Orders and bbo only. Passing it to a read reverts on chain; passing it to `accountState` reverts `BadMarketConfig`. |
 | `perpDexIndex` | 1 | xyz. accountMarginSummary is per dex. |
 | `perpSzDecimals` | 3 | From xyz meta; also asserted by `verifyMarket()` against perpAssetInfo. |
 | `spotPairIndex` | 702 | NVDAX/USDC. Use `type(uint32).max` for no spot leg (spotPx reads 0, tracking spot check skips). |
-| `spotSzDecimals` | 2 | NVDAX base token (spotPxDecimals 6 = 8 - 2, as in `contracts/probe/HyperEvmProbe.sol`). |
+| `spotSzDecimals` | 2 | NVDAX base token (spotPxDecimals 6 = 8 - 2, as in `contracts/probe/HyperEvmProbe.sol`). Asserted by `verifyMarket()` against tokenInfo. |
 | `expectedCoin` | `"xyz:NVDA"` | Asserted by `verifyMarket()` at deploy time. |
+| `spotBaseToken` | `"NVDAX"` | Base token of the spot pair. `verifyMarket()` asserts spotInfo's quote token is USDC (index 0) and tokenInfo names this base with `spotSzDecimals`. Empty only with no spot pair. |
 
 Wiring rule: `InverseToken.perpAsset` must be set to the **read index** (10002), because
 the token passes it straight to `reader.accountState`. The reader enforces this.

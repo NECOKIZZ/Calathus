@@ -94,6 +94,71 @@ contract MockPosition2Precompile {
     }
 }
 
+contract MockSpotInfoPrecompile {
+    struct SpotInfo {
+        string name;
+        uint64[2] tokens;
+    }
+
+    fallback() external {
+        uint64 spot = abi.decode(msg.data, (uint64));
+        // Live mainnet spotInfo(702): name "@702", tokens [845 (NVDAX), 0 (USDC)].
+        // Any other pair names a different base, so a wrong pair index mismatches.
+        SpotInfo memory info =
+            spot == 702 ? SpotInfo("@702", [uint64(845), uint64(0)]) : SpotInfo("@703", [uint64(999), uint64(0)]);
+        bytes memory out = abi.encode(info);
+        assembly {
+            return(add(out, 32), mload(out))
+        }
+    }
+}
+
+contract MockTokenInfoPrecompile {
+    struct TokenInfo {
+        string name;
+        uint64[] spots;
+        uint64 deployerTradingFeeShare;
+        address deployer;
+        address evmContract;
+        uint8 szDecimals;
+        uint8 weiDecimals;
+        int8 evmExtraWeiDecimals;
+    }
+
+    fallback() external {
+        uint64 token = abi.decode(msg.data, (uint64));
+        TokenInfo memory info;
+        if (token == 845) {
+            // NVDAX as measured on mainnet: szDecimals 2, weiDecimals 8.
+            uint64[] memory spots = new uint64[](1);
+            spots[0] = 702;
+            info = TokenInfo(
+                "NVDAX",
+                spots,
+                100_000,
+                0xE2810Af447C12C787ce02e60587C248529344b8A,
+                0xa8ddb5Cd96b5222AFe198316E9A57CAA642850D5,
+                2,
+                8,
+                10
+            );
+        } else if (token == 0) {
+            uint64[] memory spots = new uint64[](0);
+            info = TokenInfo(
+                "USDC", spots, 0, address(0), 0x6B9E773128f453f5c2C60935Ee2DE2CBc5390A24, 8, 8, -2
+            );
+        } else {
+            uint64[] memory spots = new uint64[](1);
+            spots[0] = 703;
+            info = TokenInfo("OTHER", spots, 0, address(0), address(0), 2, 8, 0);
+        }
+        bytes memory out = abi.encode(info);
+        assembly {
+            return(add(out, 32), mload(out))
+        }
+    }
+}
+
 /// @notice A precompile that always reverts, like markPx(110002) does on mainnet.
 contract MockRevertingPrecompile {
     fallback() external {
