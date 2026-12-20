@@ -374,11 +374,12 @@ export function createRunner(deps) {
 
     // Pay the queue from the head as soon as cash covers an entry ($10 minimum),
     // not only once it covers the whole queue: waiting for every last cent of the
-    // queue could leave all of it unpaid. Then read again and plan cash for the rest.
+    // queue could leave all of it unpaid. A seller's last share or more can queue
+    // under $10 (redeemUpTo), so a smaller queue is paid once cash covers all of it. Then read again and plan cash for the rest.
     // If the reading still shows the whole queue covered (nothing changed, for
     // example a dry run), skip cash planning this cycle as before.
     let cashPlan = null;
-    if (queuedGrossUsd > 0 && state.idleUsd >= DEFAULTS.minQueuePayUsd) {
+    if (queuedGrossUsd > 0 && state.idleUsd >= Math.min(DEFAULTS.minQueuePayUsd, queuedGrossUsd)) {
       const result = await contract.processRedemptions(config.processRedemptionsN);
       actions.push({ action: "processRedemptions", result: result.status });
       log("info", config.dryRun ? "dry-run-process-redemptions" : "process-redemptions", {

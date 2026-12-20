@@ -162,6 +162,22 @@ test("runner: queue payable processes redemptions before any bridge", async () =
   assert.ok(!callNames(calls).includes("bridgeToCore"));
 });
 
+test("runner: a queue under $10 is paid once cash covers it", async () => {
+  // A seller's last share or more can queue under the $10 minimum. Before, the runner
+  // waited for $10 of idle cash, which a nearly empty token never has again.
+  const state = makeState({ idleUsd: 3.97, queuedGrossUsd: 3.9, navUsd: 6.6, perpAccountValueUsd: 2.6, signedNotionalUsd: -6.7 });
+  const { runner, calls } = makeHarness({ state });
+  await runner.runCycle();
+  assert.ok(callNames(calls).includes("processRedemptions"));
+});
+
+test("runner: a small queue is not paid before cash covers it", async () => {
+  const state = makeState({ idleUsd: 2, queuedGrossUsd: 3.9 });
+  const { runner, calls } = makeHarness({ state });
+  await runner.runCycle();
+  assert.ok(!callNames(calls).includes("processRedemptions"));
+});
+
 test("runner: queue refill pays the head first, then moves perp to spot, one move only", async () => {
   const state = makeState({ idleUsd: 90, queuedGrossUsd: 300, perpAccountValueUsd: 910 });
   const { runner, calls } = makeHarness({ state });
