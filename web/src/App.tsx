@@ -1,4 +1,4 @@
-import { Footer, Nav, Tape, useRoute } from "./components/shared";
+import { Footer, LandingNav, Nav, Tape, useRoute } from "./components/shared";
 import { Stocks, StockPage } from "./pages/Stocks";
 import { Home, Builder, Faq } from "./pages/Home";
 import { Markets } from "./pages/Markets";
@@ -47,6 +47,7 @@ function Create({ first }: { first?: string }) {
 
 export default function App() {
   const route = useRoute();
+  const landing = route.length === 0;
   useBasketStatus(); // re-render every page when the live baskets reload
   usePriceStatus(); //  and when live prices arrive from the feeds
   const page =
@@ -75,9 +76,10 @@ export default function App() {
     );
   return (
     <>
-      <Nav route={route} />
-      <PreviewBar landing={route.length === 0} />
-      <Tape />
+      {/* the landing page has its own bar and no price tape: live numbers belong inside the app */}
+      {landing ? <LandingNav /> : <Nav route={route} />}
+      <PreviewBar landing={landing} />
+      {!landing && <Tape />}
       <main>{page}</main>
       <Footer />
       <WalletModal />

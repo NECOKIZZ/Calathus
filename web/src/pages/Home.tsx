@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
 import { Plus, Minus, X, ArrowRight } from "lucide-react";
-import { BASKETS, PREVIEW, STOCKS, tracking, usd } from "../data";
+import { PREVIEW, STOCKS, usd } from "../data";
 import { CURRENT } from "../chains";
 import { ZAP, createBasket, unzappable, variantsOf, zapCreate, type Leg, type Step } from "../onchain";
 import { CREATOR_MIN_SHARE, canSeedTogether, liveInverseTokens, openBasketSeed, sharedSeedTarget, type LiveInverse } from "../seeding";
@@ -9,10 +9,8 @@ import { parseUnits, type Address } from "viem";
 import { reloadBaskets } from "../baskets";
 import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "../wallet";
 import { Steps } from "../components/Steps";
-import { round, standings } from "../league";
-import { BasketTable } from "../components/BasketTable";
-import { BasketCert, StockCert } from "../components/Cert";
-import { BasketMark, Change, Reveal, SectionHead, go } from "../components/shared";
+import { StockCert } from "../components/Cert";
+import { Reveal, SectionHead, go } from "../components/shared";
 import { ABOUT } from "../stockInfo";
 
 // ------------------------------------------------------------------ hero: a hand of stock cards on the basket
@@ -70,7 +68,9 @@ function Fan() {
   }, []);
   const mid = (HAND.length - 1) / 2;
   return (
-    <div className="hide-md" style={{ display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "120px 44px 170px", flex: "none" }}>
+    // Pinned to the right of the hero (not a flex item), so the headline never has to shrink or wrap to make
+    // room for it: the copy can run over the first card, and the side veil keeps it readable.
+    <div className="hero-fan hide-md" aria-hidden>
       {HAND.map((t, i) => {
         const off = i - mid;
         const h = hover === i;
@@ -81,7 +81,6 @@ function Fan() {
             key={t}
             onMouseEnter={() => setHover(i)}
             onMouseLeave={() => setHover(null)}
-            onClick={() => go(`/stock/${t}`)}
             className={`hand-card${h ? " is-up" : ""}`}
             style={{
               margin: "0 -44px",
@@ -92,7 +91,7 @@ function Fan() {
             }}
           >
             <Readout t={t} tilt={rot * 0.4} active={h} />
-            <StockCert t={t} size="lg" />
+            <StockCert t={t} size="lg" plain />
           </div>
         );
       })}
@@ -100,75 +99,56 @@ function Fan() {
   );
 }
 
-/** Tablets and phones: the same idea, small and still. */
-function MiniFan() {
+/** Tablets and phones: the page turns into one column, and the basket becomes an object under the copy
+    (a round of weave with three cards resting in it) instead of a backdrop the words have to fight. */
+function BasketStage() {
   return (
-    <div className="show-md" style={{ position: "relative", height: 300, marginTop: 48, justifyContent: "center" }}>
-      {["NVDA", "GOOGL", "MSFT"].map((t, i) => (
-        <div key={t} style={{ position: "absolute", top: 0, left: "50%", transform: `translateX(calc(-50% + ${(i - 1) * 54}px)) rotate(${(i - 1) * 10}deg)`, transformOrigin: "50% 120%" }}>
-          <StockCert t={t} size="md" />
+    <div className="basket-stage show-md" aria-hidden>
+      <div className="basket-stage-weave">
+        <div />
+      </div>
+      {["NVDA", "GOOGL", "MSFT"].filter((t) => STOCKS[t]).map((t, i) => (
+        <div key={t} className="basket-stage-card" style={{ transform: `translate(calc(-50% + ${(i - 1) * 62}px), -50%) rotate(${(i - 1) * 9}deg)`, zIndex: i === 1 ? 3 : 2 }}>
+          <StockCert t={t} size="md" plain />
         </div>
       ))}
     </div>
   );
 }
 
-/** The hero sits on a woven basket, fading into the page. */
-function Desk({ children }: { children: React.ReactNode }) {
-  return <div className="basket-bg">{children}</div>;
-}
-
 function Hero() {
   return (
-    <Desk>
-    <section className="wrap hero" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 24, minHeight: "calc(100vh - 108px)", padding: "72px 32px 48px", position: "relative", zIndex: 2 }}>
-      <div className="hero-copy" style={{ maxWidth: 640, position: "relative", zIndex: 35 }}>
-        <motion.h1 className="display h1" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.1, ease: [0.2, 0.8, 0.2, 1] }}>
-          The market,
-          <br />
-          <span className="serif" style={{ color: "var(--accent)", fontSize: "1.1em", letterSpacing: "-0.03em" }}>
-            by the basket.
-          </span>
-        </motion.h1>
-        <motion.p className="lead" style={{ fontSize: 24, color: "var(--text)", marginTop: 28 }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.35 }}>
-          Tokenized stock baskets.
-        </motion.p>
-        <motion.p className="muted" style={{ fontSize: 17, margin: "8px 0 0" }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.45 }}>
-          Build one, hold one, redeem it any time.
-        </motion.p>
-        <motion.div className="hero-form" style={{ display: "flex", gap: 14, marginTop: 40, flexWrap: "wrap" }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.5 }}>
-          <a href="#/create" className="btn btn-lime">
-            Start a basket <ArrowRight size={18} />
-          </a>
-          <a href="#/markets" className="btn btn-line">
-            Explore markets
-          </a>
-        </motion.div>
-        <motion.div
-          className="mono"
-          style={{ display: "flex", gap: 28, marginTop: 64, fontSize: 12, letterSpacing: "0.12em", color: "var(--text-3)", flexWrap: "wrap" }}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.8, delay: 0.7 }}
-        >
-          <span>
-            <b style={{ color: "var(--text)", fontWeight: 600 }}>{Object.keys(STOCKS).length}</b> STOCKS
-          </span>
-          <span>
-            <b style={{ color: "var(--text)", fontWeight: 600 }}>3</b> CHAINS
-          </span>
-          <span>
-            <b style={{ color: "var(--text)", fontWeight: 600 }}>0%</b> TO REDEEM
-          </span>
-        </motion.div>
-        <MiniFan />
-      </div>
-      <Fan />
-      {/* the fade at the foot of the hero sits in front of the cards; a hovered card rises above it */}
-      <div className="hero-veil" aria-hidden />
-      <div className="hero-veil-side" aria-hidden />
-    </section>
-    </Desk>
+    <div className="basket-bg">
+      <section className="wrap hero">
+        <div className="hero-copy">
+          <motion.h1 className="display h1" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.1, ease: [0.2, 0.8, 0.2, 1] }}>
+            <span className="h1-line">The market,</span>
+            <span className="h1-line serif" style={{ color: "var(--accent)", fontSize: "1.1em", letterSpacing: "-0.03em" }}>
+              by the basket.
+            </span>
+          </motion.h1>
+          <motion.p className="lead" style={{ fontSize: 24, color: "var(--text)", marginTop: 28 }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.35 }}>
+            Tokenized stock baskets.
+          </motion.p>
+          <motion.p className="muted" style={{ fontSize: 17, margin: "8px 0 0" }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.45 }}>
+            Build one, hold one, redeem it any time.
+          </motion.p>
+          <motion.div className="hero-form" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.5 }}>
+            <a href="#/create" className="btn btn-lime">
+              Start a basket <ArrowRight size={18} />
+            </a>
+            <a href="#/markets" className="btn btn-line">
+              Explore markets
+            </a>
+          </motion.div>
+        </div>
+        <BasketStage />
+        <Fan />
+        {/* the fade at the foot of the hero sits in front of the cards; a hovered card rises above it */}
+        <div className="hero-veil hide-md" aria-hidden />
+        <div className="hero-veil-side hide-md" aria-hidden />
+      </section>
+    </div>
   );
 }
 
@@ -181,26 +161,26 @@ function Deck() {
     <section className="section">
       <div className="wrap">
         <SectionHead
-          eyebrow={`${all.length} stock tokens · ${CURRENT.name}`}
+          eyebrow="Stock tokens"
           title={
             <>
               Every stock, <span className="serif">one token.</span>
             </>
           }
-          link={{ href: "#/stocks", label: "All stocks" }}
         />
       </div>
+      {/* each row is clipped on its own, with room below for the card shadows, so no hard edge cuts between them */}
       <div className="deck">
         <div className="deck-track">
           {[...a, ...a].map((t, i) => (
-            <StockCert key={t + i} t={t} size="md" onClick={() => go(`/stock/${t}`)} />
+            <StockCert key={t + i} t={t} size="md" />
           ))}
         </div>
       </div>
-      <div className="deck" style={{ marginTop: -8 }}>
+      <div className="deck deck-2">
         <div className="deck-track rev">
           {[...b, ...b].map((t, i) => (
-            <StockCert key={t + i} t={t} size="md" onClick={() => go(`/stock/${t}`)} />
+            <StockCert key={t + i} t={t} size="md" />
           ))}
         </div>
       </div>
@@ -555,103 +535,32 @@ export function Builder({ first }: { first?: string }) {
   );
 }
 
-// ------------------------------------------------------------------ league
-function LeagueTeaser() {
-  const r = round();
-  const table = standings(r.pot).slice(0, 5);
-  return (
-    <section className="wrap section">
-      <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "1fr 1.15fr", gap: 72, alignItems: "center" }}>
-        <Reveal>
-          <div className="eyebrow">The League · week {r.week}</div>
-          <h2 className="display h2" style={{ textAlign: "left", marginTop: 16 }}>
-            Play the <span className="serif">week.</span>
-          </h2>
-          <p className="lead" style={{ maxWidth: 400 }}>
-            Stake your shares. The best baskets split the pot every Monday.
-          </p>
-          <div style={{ display: "flex", gap: 48, marginTop: 40 }}>
-            <div>
-              <div className="eyebrow" style={{ fontSize: 11 }}>
-                Pot so far
-              </div>
-              <div className="num" style={{ fontSize: 30, fontWeight: 600, marginTop: 6 }}>
-                {usd(r.pot)}
-              </div>
-            </div>
-            <div>
-              <div className="eyebrow" style={{ fontSize: 11 }}>
-                Ends in
-              </div>
-              <div className="num" style={{ fontSize: 30, fontWeight: 600, marginTop: 6 }}>
-                {r.endsIn}
-              </div>
-            </div>
-          </div>
-          <a href="#/league" className="btn btn-line" style={{ marginTop: 40 }}>
-            Open the League
-          </a>
-        </Reveal>
-        <Reveal delay={120} style={{ position: "relative" }}>
-          <span className="glow glow-a" style={{ width: 420, height: 320, right: -60, bottom: -80 }} />
-          <span className="glow glow-c" style={{ width: 260, height: 220, left: -40, top: -60 }} />
-          <div className="glass" style={{ position: "relative", padding: 12 }}>
-            {table.map((x) => (
-              <div key={x.b.id} onClick={() => go(`/basket/${x.b.id}`)} style={{ display: "grid", gridTemplateColumns: "28px 40px 1fr auto auto", gap: 14, alignItems: "center", padding: "14px 12px", cursor: "pointer", borderRadius: 8 }}>
-                <span className="num" style={{ color: x.rank === 1 ? "var(--accent)" : "var(--text-3)", fontWeight: 600 }}>
-                  {String(x.rank).padStart(2, "0")}
-                </span>
-                <BasketMark basket={x.b} size={36} />
-                <span style={{ fontWeight: 500 }}>{x.b.name}</span>
-                <Change v={x.r} />
-                <span className="num muted" style={{ width: 70, textAlign: "right" }}>
-                  {x.wins ? usd(x.prize) : "—"}
-                </span>
-              </div>
-            ))}
-          </div>
-        </Reveal>
-      </div>
-    </section>
-  );
-}
+// ------------------------------------------------------------------ how it works: four steps, no numbers to watch
+const STEPS: [string, string, string][] = [
+  ["Pick", "3 to 10 stocks", "Choose the stocks and set each weight, from 5% to 50%. Write down why: the thesis is stored in the basket."],
+  ["Seed", "From $10", "Put in dollars or the stocks themselves. Or open the seed to others, and everyone gets in at one price."],
+  ["Hold", "One token", "The basket is a single token that holds real stock tokens in fixed amounts. Anyone can mint it or trade it."],
+  ["Redeem", "Any time", "Hand the token back and the stocks inside come out to your wallet, with no fee."],
+];
 
-// ------------------------------------------------------------------ featured basket certificates
-function Featured() {
+function HowItWorks() {
   return (
-    <section className="wrap section">
-      <SectionHead eyebrow="Baskets" title={<>Hold the whole <span className="serif">idea.</span></>} link={{ href: "#/markets", label: "All markets" }} />
-      <div style={{ display: "flex", gap: 20, overflowX: "auto", padding: "8px 4px 28px", scrollbarWidth: "none" }}>
-        {BASKETS.map((b, i) => (
-          <Reveal key={b.id} delay={i * 70}>
-            <BasketCert b={b} size="md" onClick={() => go(`/basket/${b.id}`)} style={{ cursor: "pointer" }} />
-          </Reveal>
-        ))}
-      </div>
-      <div style={{ marginTop: 40 }}>
-        <BasketTable rows={BASKETS.slice(0, 5)} compact />
-      </div>
-    </section>
-  );
-}
-
-// ------------------------------------------------------------------ numbers + FAQ
-function Numbers() {
-  const items: [string, string][] = [
-    [String(Object.keys(STOCKS).length), "stock tokens"],
-    ["3", "chains"],
-    ["0%", "to mint or redeem in kind"],
-  ];
-  return (
-    <section className="wrap section">
-      <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", borderTop: "1px solid var(--line)", borderBottom: "1px solid var(--line)" }}>
-        {items.map(([n, l], i) => (
-          <Reveal key={l} delay={i * 100} style={{ padding: "52px 32px", borderLeft: i ? "1px solid var(--line)" : undefined }}>
-            <div className="display" style={{ fontSize: 88, fontWeight: 600 }}>
-              {n}
-            </div>
-            <div className="serif" style={{ marginTop: 10, fontSize: 22, color: "var(--text-2)" }}>
-              {l}
+    <section id="how" className="wrap section">
+      <Reveal>
+        <div className="eyebrow">How it works</div>
+        <h2 className="display h3" style={{ marginTop: 16 }}>
+          From an idea to <span className="serif">a token.</span>
+        </h2>
+      </Reveal>
+      <div className="steps-grid" role="list">
+        {STEPS.map(([title, tag, body], i) => (
+          <Reveal key={title} delay={i * 90} className="step">
+            <div role="listitem">
+              <div className="step-n mono">{String(i + 1).padStart(2, "0")}</div>
+              <h3 className="step-t">
+                {title} <span className="serif">· {tag}</span>
+              </h3>
+              <p className="muted">{body}</p>
             </div>
           </Reveal>
         ))}
@@ -660,12 +569,69 @@ function Numbers() {
   );
 }
 
+// ------------------------------------------------------------------ primitives: what the two core tokens make possible
+type Prim = { name: string; eg: string; body: string };
+
+const NOW: Prim[] = [
+  { name: "Baskets", eg: "NVDA · TSM · MU · AMD", body: "A token that holds 3 to 10 stocks. Let the weights drift with the market, or have them traded back to target." },
+  { name: "iTokens", eg: "iNVDA = −1× NVDA", body: "Goes up when its stock goes down. Each one holds its short in its own Hyperliquid account, and can sit inside a basket." },
+  { name: "Seed together", eg: "one price · 7 days", body: "Start a basket with part of its seed and let anyone add the rest. If it doesn't fill in 7 days, everyone is paid back." },
+];
+
+const NEXT: Prim[] = [
+  { name: "Yield baskets", eg: "NVDA + iNVDA", body: "Stocks held with their own iTokens, so the prices cancel and what's left is funding and dividends." },
+  { name: "Pairs", eg: "NVDA vs AMD", body: "Long one stock and short another in a single token, as a one-tap template." },
+  { name: "The League", eg: "weekly pot", body: "Stake basket tokens, and each week the best baskets split the pot." },
+  { name: "Managed baskets", eg: "creator or agent", body: "A creator or an AI agent moves the weights inside hard limits, and earns on performance." },
+  { name: "Price feed", eg: "one read call", body: "Any app can read a basket's value on-chain, so lenders and dashboards can use the tokens." },
+];
+
+function Primitives() {
+  return (
+    <section id="primitives" className="wrap section">
+      <Reveal>
+        <div className="eyebrow">Primitives</div>
+        <h2 className="display h3" style={{ marginTop: 16, maxWidth: 760 }}>
+          Two tokens underneath. <span className="serif">Everything else on top.</span>
+        </h2>
+        <p className="lead" style={{ maxWidth: 620 }}>
+          A stock token and its iToken are the base. Baskets are built from them, and every primitive below is a rule or a template on those same tokens.
+        </p>
+      </Reveal>
+      <div className="prim-now">
+        {NOW.map((p, i) => (
+          <Reveal key={p.name} delay={i * 90} className="prim-card glass">
+            <div className="prim-tag">In the app</div>
+            <h3 className="prim-name display">{p.name}</h3>
+            <div className="prim-eg mono">{p.eg}</div>
+            <p className="muted">{p.body}</p>
+          </Reveal>
+        ))}
+      </div>
+      <div className="eyebrow" style={{ margin: "56px 0 8px" }}>
+        Next, on the same tokens
+      </div>
+      <div className="prim-next">
+        {NEXT.map((p) => (
+          <div key={p.name} className="prim-row">
+            <span className="prim-row-name">{p.name}</span>
+            <span className="prim-eg mono">{p.eg}</span>
+            <span className="muted">{p.body}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ FAQ
 const FAQ: [string, string][] = [
   ["What is a basket?", "A token that holds real tokenized stocks in fixed amounts. One share is a slice of everything inside."],
   ["Can I get the stocks out?", "Yes. Redeem a basket any time and receive the stock tokens it holds, with no fee."],
+  ["What is an iToken?", "A token that moves the opposite way to its stock: −1× the stock, held as a short in its own Hyperliquid account. The wallets that keep it in its band can trade but never withdraw."],
+  ["What does seeding together mean?", "A basket's creator puts in part of the seed and anyone can add the rest. Everyone gets in at one price, and if the seed isn't full in 7 days, everyone gets their money back."],
   ["Does the token track what's inside?", "Each basket page charts the token's price against the value of its stocks, with a tracking score."],
   ["Where do prices come from?", "Chainlink feeds for each stock token on Robinhood Chain and Base, dividends included. On Elysium, Hyperliquid's own spot markets."],
-  ["How does the League work?", "Stake shares and pay 0.02% a day. Each week the top half of baskets split the pot, most to first place."],
 ];
 
 export function Faq() {
@@ -675,18 +641,14 @@ export function Faq() {
       <h2 className="display h2">
         Questions, <span className="serif">answered.</span>
       </h2>
-      <div style={{ marginTop: 64 }}>
+      <div className="faq">
         {FAQ.map(([q, a], i) => (
           <div key={q} style={{ borderBottom: "1px solid var(--line)" }}>
-            <button onClick={() => setOpen(open === i ? null : i)} style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", padding: "28px 0", fontSize: 22, fontWeight: 500, textAlign: "left" }} aria-expanded={open === i}>
+            <button className="faq-q" onClick={() => setOpen(open === i ? null : i)} aria-expanded={open === i}>
               {q}
               {open === i ? <Minus size={20} /> : <Plus size={20} />}
             </button>
-            {open === i && (
-              <p className="muted" style={{ margin: "-8px 0 28px", fontSize: 17, maxWidth: 720 }}>
-                {a}
-              </p>
-            )}
+            {open === i && <p className="muted faq-a">{a}</p>}
           </div>
         ))}
       </div>
@@ -694,25 +656,15 @@ export function Faq() {
   );
 }
 
+/** The landing page sells the idea: no live numbers, no markets and no ways into the app beyond the hero's two buttons. */
 export function Home() {
   return (
     <>
       <Hero />
       <Deck />
-      <Featured />
+      <HowItWorks />
       <Statement />
-      <section className="wrap section">
-        <Reveal>
-          <div className="eyebrow center">Create</div>
-          <h2 className="display h2" style={{ marginTop: 16 }}>
-            Build your <span className="serif">own.</span>
-          </h2>
-          <p className="lead center">Pick stocks. Set weights. Seed it with $10.</p>
-        </Reveal>
-        <Builder />
-      </section>
-      <LeagueTeaser />
-      <Numbers />
+      <Primitives />
       <Faq />
     </>
   );

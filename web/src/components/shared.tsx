@@ -65,7 +65,7 @@ export function Logo() {
   return (
     <a href="#/" style={{ display: "inline-flex", alignItems: "center", gap: 10, color: "var(--text)" }} aria-label="Calathus home">
       <Mark size={28} />
-      <span style={{ fontFamily: "var(--f-display)", fontSize: 27, letterSpacing: "-0.025em", lineHeight: 1 }}>Calathus</span>
+      <span className="logo-word" style={{ fontFamily: "var(--f-display)", fontSize: 27, letterSpacing: "-0.025em", lineHeight: 1 }}>Calathus</span>
     </a>
   );
 }
@@ -139,6 +139,35 @@ export function Nav({ route }: { route: string[] }) {
               <WalletButton />
             </>
           )}
+        </div>
+      </div>
+    </header>
+  );
+}
+
+/** The landing page's bar: the name in the middle, a way to read on at the left and Launch app at the right.
+    The app's own links, the network, the wallet and the light/dark switch live inside the app. */
+export function LandingNav() {
+  useTheme(); // no switch here, but a choice made in the app still applies
+  const toHow = (e: React.MouseEvent) => {
+    // the app routes on the hash, so scroll instead of changing it
+    e.preventDefault();
+    document.getElementById("how")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  return (
+    <header className="nav nav-landing">
+      <div className="nav-in">
+        <nav className="nav-side" aria-label="Site">
+          <a href="#how" onClick={toHow} className="hide-sm">
+            How it works
+          </a>
+          <a href="#/learn">Docs</a>
+        </nav>
+        <Logo />
+        <div className="nav-side nav-side-r">
+          <a href="#/markets" className="btn btn-white btn-sm">
+            Launch app
+          </a>
         </div>
       </div>
     </header>

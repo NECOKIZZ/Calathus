@@ -156,7 +156,8 @@ function glow(c: string, l: string) {
 const arrow = (v: number) => `${v >= 0 ? "▲" : "▼"} ${Math.abs(v).toFixed(2)}%`;
 
 /** A stock token as a card: its ticker, name, logo, price and 24h change; optionally its weight in a basket. */
-export function StockCert({ t, size = "md", weight, style, onClick }: { t: string; size?: Size; weight?: number; style?: CSSProperties; onClick?: () => void }) {
+/** `plain`: no "start a basket" button, for cards on the landing page, which only show the product. */
+export function StockCert({ t, size = "md", weight, style, onClick, plain }: { t: string; size?: Size; weight?: number; style?: CSSProperties; onClick?: () => void; plain?: boolean }) {
   const s = STOCKS[t];
   if (!s) return null;
   const d = SC[size];
@@ -198,7 +199,7 @@ export function StockCert({ t, size = "md", weight, style, onClick }: { t: strin
               <div className="scard-p">{usd(s.price)}</div>
               <div className={`scard-c ${up ? "u" : "d"}`}>{arrow(s.change24h)}</div>
             </div>
-            {size === "lg" && (
+            {size === "lg" && !plain && (
               <button
                 className="scard-plus"
                 aria-label={`Start a basket with ${s.name}`}
