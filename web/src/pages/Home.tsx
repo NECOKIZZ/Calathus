@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
 import { Plus, Minus, X, ArrowRight } from "lucide-react";
-import { PREVIEW, STOCKS, usd } from "../data";
+import { BASKETS, PREVIEW, STOCKS, usd } from "../data";
 import { CURRENT } from "../chains";
 import { ZAP, createBasket, unzappable, variantsOf, zapCreate, type Leg, type Step } from "../onchain";
 import { CREATOR_MIN_SHARE, canSeedTogether, liveInverseTokens, openBasketSeed, sharedSeedTarget, type LiveInverse } from "../seeding";
@@ -9,8 +9,9 @@ import { parseUnits, type Address } from "viem";
 import { reloadBaskets } from "../baskets";
 import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "../wallet";
 import { Steps } from "../components/Steps";
-import { StockCert } from "../components/Cert";
-import { Reveal, SectionHead, go } from "../components/shared";
+import { BasketCert, InverseCert, StockCert } from "../components/Cert";
+import { BasketTable } from "../components/BasketTable";
+import { Line, Reveal, SectionHead, StockLogo, go } from "../components/shared";
 import { ABOUT } from "../stockInfo";
 
 // ------------------------------------------------------------------ hero: a hand of stock cards on the basket
@@ -573,14 +574,83 @@ function HowItWorks() {
   );
 }
 
-// ------------------------------------------------------------------ primitives: what the two core tokens make possible
-type Prim = { name: string; eg: string; body: string };
+// ------------------------------------------------------------------ inside the app: two screens, as pictures
+// Real data in the app's own components, framed as windows. They are pictures of the app, not ways into it:
+// nothing in them can be pressed.
+function Shot({ title, className = "", children }: { title: string; className?: string; children: React.ReactNode }) {
+  return (
+    <div className={`shot ${className}`}>
+      <div className="shot-bar">
+        <span className="shot-dots" aria-hidden>
+          <i />
+          <i />
+          <i />
+        </span>
+        <span className="shot-title mono">{title}</span>
+      </div>
+      <div className="shot-body">{children}</div>
+    </div>
+  );
+}
 
-const NOW: Prim[] = [
-  { name: "Baskets", eg: "NVDA · TSM · MU · AMD", body: "A token that holds 3 to 10 stocks. Let the weights drift with the market, or have them traded back to target." },
-  { name: "iTokens", eg: "iNVDA = −1× NVDA", body: "Goes up when its stock goes down. Each one holds its short in its own Hyperliquid account, and can sit inside a basket." },
-  { name: "Seed together", eg: "one price · 7 days", body: "Start a basket with part of its seed and let anyone add the rest. If it doesn't fill in 7 days, everyone is paid back." },
+function AppPreview() {
+  const b = BASKETS[0];
+  if (!b) return null;
+  return (
+    <section className="wrap section">
+      <Reveal>
+        <div className="eyebrow">Inside the app</div>
+        <h2 className="display h3" style={{ marginTop: 16 }}>
+          Every basket, <span className="serif">in the open.</span>
+        </h2>
+        <p className="lead" style={{ maxWidth: 560 }}>
+          Each basket shows what it holds, at what weight, and how the token has done against the stocks inside.
+        </p>
+      </Reveal>
+      <div className="shots" aria-hidden>
+        <Reveal className="shot-wrap-a">
+          <Shot title="Markets" className="shot-a">
+            <BasketTable rows={BASKETS.slice(0, 5)} compact />
+          </Shot>
+        </Reveal>
+        <Reveal delay={140} className="shot-wrap-b">
+          <Shot title={`${b.name} · ${b.symbol}`} className="shot-b">
+            <div className="shot-basket">
+              <BasketCert b={b} size="md" />
+              <div className="shot-inside">
+                <div className="eyebrow">Inside</div>
+                {b.parts.map((p) => (
+                  <div key={p.t} className="shot-part">
+                    <StockLogo t={p.t.replace(/^i(?=[A-Z])/, "")} size={22} />
+                    <span className="mono">{p.t}</span>
+                    <span className="shot-w">
+                      <span style={{ width: `${p.w * 2}%` }} />
+                    </span>
+                    <span className="num muted">{p.w}%</span>
+                  </div>
+                ))}
+                <div className="eyebrow" style={{ marginTop: 18 }}>
+                  Last 30 days
+                </div>
+                <div className="shot-line">
+                  <Line data={b.history} w={240} h={56} />
+                </div>
+              </div>
+            </div>
+          </Shot>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ primitives: the two tokens, on one card
+const FACES = [
+  { name: "Baskets", eg: "NVDA · TSM · MU · AMD", body: "A token that holds 3 to 10 stocks. Let the weights drift with the market, or have them traded back to target. Redeem it any time for what's inside." },
+  { name: "iTokens", eg: "iNVDA = −1× NVDA", body: "The other side of a stock: it goes up when the stock goes down. Each one holds its short in its own Hyperliquid account, and it can sit inside a basket like any stock." },
 ];
+
+type Prim = { name: string; eg: string; body: string };
 
 const NEXT: Prim[] = [
   { name: "Yield baskets", eg: "NVDA + iNVDA", body: "Stocks held with their own iTokens, so the prices cancel and what's left is funding and dividends." },
@@ -590,30 +660,63 @@ const NEXT: Prim[] = [
   { name: "Price feed", eg: "one read call", body: "Any app can read a basket's value on-chain, so lenders and dashboards can use the tokens." },
 ];
 
+/** The basket on the front, an iToken on the back: tap the card, the switch or either description to turn it. */
+function TokenFlip({ flipped, set }: { flipped: boolean; set: (b: boolean) => void }) {
+  const b = BASKETS.find((x) => x.parts.some((p) => p.t === "NVDA")) ?? BASKETS[0];
+  return (
+    <div className={`flip prim-flip${flipped ? " is-flipped" : ""}`}>
+      <div
+        className="flip-in prim-flip-in"
+        role="button"
+        tabIndex={0}
+        onClick={() => set(!flipped)}
+        onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), set(!flipped))}
+        aria-label={flipped ? "Turn over to the basket" : "Turn over to the iToken"}
+      >
+        <div className="flip-face prim-face" aria-hidden={flipped}>
+          {b && <BasketCert b={b} size="lg" />}
+        </div>
+        <div className="flip-face flip-back prim-face" aria-hidden={!flipped}>
+          <InverseCert t="NVDA" size="lg" />
+        </div>
+      </div>
+      <button className="flip-btn" onClick={() => set(!flipped)} aria-pressed={flipped}>
+        <span className={flipped ? undefined : "on"}>Basket</span>
+        <svg width="14" height="10" viewBox="0 0 14 10" aria-hidden>
+          <path d="M1 3h11l-2.5-2.5M13 7H2l2.5 2.5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <span className={flipped ? "on" : undefined}>iToken</span>
+      </button>
+    </div>
+  );
+}
+
 function Primitives() {
+  const [flipped, setFlipped] = useState(false);
   return (
     <section id="primitives" className="wrap section">
-      <Reveal>
-        <div className="eyebrow">Primitives</div>
-        <h2 className="display h3" style={{ marginTop: 16, maxWidth: 760 }}>
-          Two tokens underneath. <span className="serif">Everything else on top.</span>
-        </h2>
-        <p className="lead" style={{ maxWidth: 620 }}>
-          A stock token and its iToken are the base. Baskets are built from them, and every primitive below is a rule or a template on those same tokens.
-        </p>
-      </Reveal>
-      <div className="prim-now">
-        {NOW.map((p, i) => (
-          <Reveal key={p.name} delay={i * 90} className="prim-card glass">
-            <div className="prim-tag">In the app</div>
-            <h3 className="prim-name display">{p.name}</h3>
-            <div className="prim-eg mono">{p.eg}</div>
-            <p className="muted">{p.body}</p>
-          </Reveal>
-        ))}
+      <div className="prim-grid">
+        <Reveal>
+          <div className="eyebrow">Primitives</div>
+          <h2 className="display h3" style={{ marginTop: 16, maxWidth: 560 }}>
+            Two tokens underneath. <span className="serif">Everything else on top.</span>
+          </h2>
+          <div className="prim-faces">
+            {FACES.map((f, i) => (
+              <button key={f.name} className={`prim-face-text${(i === 1) === flipped ? " on" : ""}`} onClick={() => setFlipped(i === 1)} aria-pressed={(i === 1) === flipped}>
+                <span className="prim-name display">{f.name}</span>
+                <span className="prim-eg mono">{f.eg}</span>
+                <span className="muted prim-body">{f.body}</span>
+              </button>
+            ))}
+          </div>
+        </Reveal>
+        <Reveal delay={120} className="prim-card-col">
+          <TokenFlip flipped={flipped} set={setFlipped} />
+        </Reveal>
       </div>
-      <div className="eyebrow" style={{ margin: "56px 0 8px" }}>
-        Next, on the same tokens
+      <div className="eyebrow" style={{ margin: "88px 0 8px" }}>
+        Next, on the same two tokens
       </div>
       <div className="prim-next">
         {NEXT.map((p) => (
@@ -667,6 +770,7 @@ export function Home() {
       <Hero />
       <Deck />
       <HowItWorks />
+      <AppPreview />
       <Statement />
       <Primitives />
       <Faq />

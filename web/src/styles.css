@@ -1285,29 +1285,37 @@ img {
   }
 }
 
+/* Below 1100px: the basket as a faded band under the copy, the photo at a reduced size and centred
+   on the weave, its edges dissolving into the page on every side (no circle). */
 .basket-stage {
   position: relative;
-  width: min(520px, 100%);
-  aspect-ratio: 1 / 0.82;
-  margin: 44px auto 0;
+  align-self: center;
+  width: 100vw;
+  height: var(--h);
+  margin-top: 36px;
+  --h: 380px;
   --s: 1;
 }
 .basket-stage-weave {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  -webkit-mask-image: radial-gradient(closest-side, #000 60%, transparent 100%);
-  mask-image: radial-gradient(closest-side, #000 60%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 26%, #000 64%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 26%, #000 64%, transparent 100%);
 }
-/* the photo at 2.2x the stage's width, placed so the weave's centre (70% across, 49% down) sits in the middle */
+/* the photo 1.45x the band's height; the weave's centre (70% across, 49% down) sits in the band's middle */
 .basket-stage-weave > div {
+  --ih: calc(var(--h) * 1.45);
   position: absolute;
-  width: 220%;
-  left: -104%;
-  top: -21.2%;
-  aspect-ratio: 2880 / 1560;
+  height: var(--ih);
+  width: calc(var(--ih) * 1.846);
+  left: calc(50% - var(--ih) * 1.846 * 0.7);
+  top: calc(var(--h) / 2 - var(--ih) * 0.49);
   background-image: var(--basket);
   background-size: cover;
+  opacity: 0.9;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 34%, #000 86%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 34%, #000 86%, transparent 100%);
 }
 .basket-stage-card {
   position: absolute;
@@ -1320,6 +1328,7 @@ img {
 }
 @media (min-width: 600px) {
   .basket-stage {
+    --h: 460px;
     --s: 1.18;
   }
 }
@@ -1845,38 +1854,161 @@ img {
 }
 
 /* ------------------------------------------------------------ landing: primitives */
-.prim-now {
+.prim-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 20px;
-  margin-top: 48px;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 64px;
+  align-items: center;
 }
-.prim-card {
-  padding: 28px;
+.prim-faces {
+  display: grid;
+  gap: 12px;
+  margin-top: 40px;
 }
-.prim-tag {
-  font-family: var(--f-mono);
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--accent);
+.prim-face-text {
+  display: grid;
+  gap: 6px;
+  padding: 20px 0 20px 22px;
+  text-align: left;
+  border-left: 2px solid var(--line);
+  opacity: 0.45;
+  transition: opacity 0.3s, border-color 0.3s;
+}
+.prim-face-text.on {
+  opacity: 1;
+  border-left-color: var(--accent);
+}
+.prim-face-text:hover {
+  opacity: 0.8;
+}
+.prim-face-text.on:hover {
+  opacity: 1;
 }
 .prim-name {
   font-size: 34px;
-  margin: 28px 0 10px;
+}
+.prim-body {
+  font-size: 15.5px;
+  line-height: 1.55;
+  max-width: 480px;
 }
 .prim-eg {
   font-size: 12.5px;
   color: var(--text-2);
 }
-.prim-card .prim-eg {
-  margin-bottom: 16px;
+.prim-card-col {
+  display: flex;
+  justify-content: center;
 }
-.prim-card p {
-  margin: 0;
-  font-size: 15.5px;
-  line-height: 1.55;
+.prim-flip {
+  gap: 20px;
+}
+.prim-flip-in {
+  width: 240px;
+  height: 316px;
+  display: block;
+  padding: 0;
+  cursor: pointer;
+}
+.prim-face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.prim-flip:hover .prim-flip-in {
+  transform: translateY(-6px);
+}
+.prim-flip.is-flipped:hover .prim-flip-in {
+  transform: translateY(-6px) rotateY(180deg);
+}
+
+/* ------------------------------------------------------------ landing: inside the app */
+.shots {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  align-items: start;
+  margin-top: 56px;
+}
+.shot-wrap-b {
+  margin: 96px 0 0 -72px;
+  position: relative;
+  z-index: 2;
+}
+.shot {
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+}
+.shot-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 36px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-1);
+}
+.shot-dots {
+  display: inline-flex;
+  gap: 6px;
+}
+.shot-dots i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--line-2);
+}
+.shot-title {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+}
+.shot-body {
+  padding: 18px 22px 22px;
+  pointer-events: none;
+  user-select: none;
+}
+/* the table's last column is the Mint button: not shown in a picture of the app */
+.shot-a .table th:last-child,
+.shot-a .table td:last-child {
+  display: none;
+}
+.shot-basket {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.shot-inside {
+  flex: 1;
+  min-width: 200px;
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+}
+.shot-part {
+  display: grid;
+  grid-template-columns: 22px 56px 1fr 36px;
+  align-items: center;
+  gap: 10px;
+}
+.shot-w {
+  height: 4px;
+  background: var(--line);
+  border-radius: 2px;
+}
+.shot-w > span {
+  display: block;
+  max-width: 100%;
+  height: 4px;
+  background: var(--accent);
+  border-radius: 2px;
+}
+.shot-line svg {
+  width: 100%;
+  height: auto;
 }
 .prim-next {
   border-top: 1px solid var(--line);
@@ -1917,6 +2049,19 @@ img {
 }
 
 @media (max-width: 1100px) {
+  .shots {
+    grid-template-columns: 1fr;
+  }
+  .shot-wrap-b {
+    margin: 24px 0 0;
+    max-width: 560px;
+    justify-self: end;
+    width: 100%;
+  }
+  .prim-grid {
+    grid-template-columns: 1fr;
+    gap: 48px;
+  }
   .steps-grid {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -1930,9 +2075,9 @@ img {
 }
 
 @media (max-width: 720px) {
+  /* .wrap's phone padding comes later in the sheet than .hero's, so the hero sets all four sides here */
   .hero {
-    padding-left: 20px;
-    padding-right: 20px;
+    padding: 88px 20px 8px;
   }
   .nav-landing .logo-word {
     font-size: 23px !important;
