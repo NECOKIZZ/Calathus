@@ -1,7 +1,8 @@
 // Talking to the contracts: reading the baskets a factory has made, and the three things a person
 // does: create a basket (with a seed of the stocks), mint shares (paying in the stocks), redeem shares
 // (receiving the stocks). All in kind; buying with dollars needs the zap, which isn't built yet.
-import { createPublicClient, defineChain, http, parseAbi, parseEventLogs, maxUint256, type Address, type TransactionReceipt } from "viem";
+import { createPublicClient, defineChain, maxUint256, parseAbi, parseEventLogs, type Address, type TransactionReceipt } from "viem";
+import { MULTICALL3, multicallBatch, rpcTransport } from "./rpc";
 import { CURRENT, DEPLOYMENT, LOCAL_FORK, TARGET } from "./chains";
 import { walletClient } from "./wallet";
 import { unpricedLegs, waitingMinShares } from "./zapLogic";
@@ -16,9 +17,9 @@ export const chain = defineChain({
   nativeCurrency: CURRENT.gas,
   rpcUrls: { default: { http: [TARGET.rpc] } },
   // Multicall3 sits at the same address on Robinhood Chain and Base (and so on their forks)
-  ...(CURRENT.key === "elysium" ? {} : { contracts: { multicall3: { address: "0xcA11bde05977b3631167028862bE2a173976CA11" as const } } }),
+  ...(CURRENT.key === "elysium" ? {} : { contracts: { multicall3: { address: MULTICALL3 } } }),
 });
-export const client = createPublicClient({ chain, transport: http(TARGET.rpc) });
+export const client = createPublicClient({ chain, transport: rpcTransport(TARGET.rpc), ...(CURRENT.key === "elysium" ? {} : multicallBatch) });
 
 export const factoryAbi = parseAbi([
   "function basketCount() view returns (uint256)",
@@ -218,6 +219,9 @@ export function approveStep(token: Address, symbol: string, spender: Address, am
     go: async () => {
       const have = await client.readContract({ address: token, abi: erc20Abi, functionName: "allowance", args: [owner, spender] });
       if (have >= amount) return null;
+      // One standing approval per spender, as Uniswap's app asks for on its first trade of a token
+      // (one approval for a maximum amount, then no approval step again). The wallet shows the
+      // amount and lets the user lower it.
       return walletClient().writeContract({ chain, address: token, abi: erc20Abi, functionName: "approve", args: [spender, maxUint256] });
     },
   };

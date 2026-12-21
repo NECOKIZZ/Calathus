@@ -1767,13 +1767,28 @@ img {
 .seed-act {
   display: flex;
   gap: 8px;
-  align-items: center;
+  align-items: stretch;
   margin-top: 14px;
 }
+/* an input's default width is about 20 characters, so without min-width: 0 it pushes the button
+   out of a narrow card; the button keeps its own width and the field takes the rest */
 .seed-act .field {
-  flex: 1;
-  height: 34px;
+  flex: 1 1 0;
+  min-width: 0;
+  width: 0;
+  height: 38px;
+  padding: 0 12px;
   font-size: 14px;
+}
+.seed-act .btn {
+  flex: none;
+  height: 38px;
+  white-space: nowrap;
+}
+.seed-hint {
+  font-size: 12px;
+  line-height: 1.5;
+  margin-top: 8px;
 }
 .seeded-alert {
   display: flex;

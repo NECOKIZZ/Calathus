@@ -8,8 +8,21 @@ import { usd } from "../data";
 import { Steps } from "../components/Steps";
 import { SeedBar, SeededAlert } from "../components/SeedBar";
 import type { Step } from "../onchain";
-import { commitToSeed, completeSeed, markSeen, newlySeeded, readBasketSeeds, readInverseSeeds, refundSeed, type Seed } from "../seeding";
-import { creatorFeeLabel, creatorLockedLabel, weightsLabel } from "../seedingLogic";
+import {
+  commitToSeed,
+  completeSeed,
+  markSeen,
+  newlySeeded,
+  readBasketSeeds,
+  readInverseSeeds,
+  refundSeed,
+  type Seed,
+} from "../seeding";
+import {
+  creatorFeeLabel,
+  creatorLockedLabel,
+  weightsLabel,
+} from "../seedingLogic";
 import { friendly, onRightChain, openWallet, useWallet } from "../wallet";
 
 /**
@@ -26,7 +39,10 @@ export function Seeding({ embedded = false }: { embedded?: boolean }) {
 
   const load = useCallback(async () => {
     try {
-      const [inv, bas] = await Promise.all([readInverseSeeds(me), readBasketSeeds(me)]);
+      const [inv, bas] = await Promise.all([
+        readInverseSeeds(me),
+        readBasketSeeds(me),
+      ]);
       const all = [...inv, ...bas];
       setSeeds(all);
       setAlerts(newlySeeded(all));
@@ -45,14 +61,27 @@ export function Seeding({ embedded = false }: { embedded?: boolean }) {
   const baskets = seeds?.filter((s) => s.kind === "basket") ?? [];
 
   return (
-    <div className={embedded ? undefined : "wrap"} style={{ paddingTop: embedded ? 24 : 40 }}>
+    <div
+      className={embedded ? undefined : "wrap"}
+      style={{ paddingTop: embedded ? 24 : 40 }}
+    >
       {!embedded && (
         <h1 className="display" style={{ fontSize: 56 }}>
           <span className="serif">Seeding</span>
         </h1>
       )}
-      <p className={embedded ? "muted" : "lead"} style={embedded ? { fontSize: 15, margin: 0, maxWidth: 760, lineHeight: 1.55 } : undefined}>
-        New iTokens and baskets fill their seed before they trade. Everyone who seeds gets in at the same price. If a seed isn't full after 7 days, everyone is refunded in full. A basket can only hold an iToken once that iToken's seed is full.
+      <p
+        className={embedded ? "muted" : "lead"}
+        style={
+          embedded
+            ? { fontSize: 15, margin: 0, maxWidth: 760, lineHeight: 1.55 }
+            : undefined
+        }
+      >
+        New iTokens and baskets fill their seed before they trade. Everyone who
+        seeds gets in at the same price. If a seed isn't full after 7 days,
+        everyone is refunded in full. A basket can only hold an iToken once that
+        iToken's seed is full.
       </p>
 
       {alerts.map((s) => (
@@ -65,17 +94,29 @@ export function Seeding({ embedded = false }: { embedded?: boolean }) {
           }}
         />
       ))}
-      {err && <p className="muted" style={{ color: "var(--down)" }}>{err}</p>}
+      {err && (
+        <p className="muted" style={{ color: "var(--down)" }}>
+          {err}
+        </p>
+      )}
 
       <section style={{ paddingTop: 40 }}>
-        <div className="eyebrow"><span className="nocase">iTokens</span> · $200 seed each</div>
+        <div className="eyebrow">
+          <span className="nocase">iTokens</span> · $200 seed each
+        </div>
         {seeds !== null && inverse.length === 0 ? (
           <p className="muted" style={{ marginTop: 12 }}>
             No iToken is seeding on {CURRENT.name} right now.
           </p>
         ) : (
           <div className="seed-grid">
-            {seeds === null ? <p className="muted">Loading…</p> : inverse.map((s) => <SeedCard key={s.id} seed={s} me={me} onDone={load} />)}
+            {seeds === null ? (
+              <p className="muted">Loading…</p>
+            ) : (
+              inverse.map((s) => (
+                <SeedCard key={s.id} seed={s} me={me} onDone={load} />
+              ))
+            )}
           </div>
         )}
       </section>
@@ -89,11 +130,16 @@ export function Seeding({ embedded = false }: { embedded?: boolean }) {
             </p>
           ) : (
             <p className="muted" style={{ marginTop: 12 }}>
-              No basket is seeding right now. <a href="#/create">Create one</a> and seed it alone or with others.
+              No basket is seeding right now. <a href="#/create">Create one</a>{" "}
+              and seed it alone or with others.
             </p>
           )
         ) : (
-          <div className="seed-grid">{baskets.map((s) => <SeedCard key={s.id} seed={s} me={me} onDone={load} />)}</div>
+          <div className="seed-grid">
+            {baskets.map((s) => (
+              <SeedCard key={s.id} seed={s} me={me} onDone={load} />
+            ))}
+          </div>
         )}
       </section>
     </div>
@@ -111,16 +157,38 @@ export function SeedMark({ seed, size = 40 }: { seed: Seed; size?: number }) {
       </span>
     );
   }
-  const parts = (seed.legs ?? []).map((l) => ({ t: l.symbol.replace(/c$/, ""), w: l.weightBps / 100 }));
-  return <BasketToken symbol={seed.symbol} parts={parts.length ? parts : [{ t: seed.symbol, w: 1 }]} size={size} />;
+  const parts = (seed.legs ?? []).map((l) => ({
+    t: l.symbol.replace(/c$/, ""),
+    w: l.weightBps / 100,
+  }));
+  return (
+    <BasketToken
+      symbol={seed.symbol}
+      parts={parts.length ? parts : [{ t: seed.symbol, w: 1 }]}
+      size={size}
+    />
+  );
 }
 
 /** Where a seed lives: an iToken's seed on its page (the iToken side of its stock), a basket's on its own. */
-export const seedHref = (seed: Seed) => (seed.kind === "itoken" ? `#/stock/${seed.symbol}` : `#/seed/${seed.id}`);
+export const seedHref = (seed: Seed) =>
+  seed.kind === "itoken" ? `#/stock/${seed.symbol}` : `#/seed/${seed.id}`;
 
-function SeedCard({ seed, me, onDone }: { seed: Seed; me?: `0x${string}`; onDone: () => void }) {
-  const fee = seed.kind === "basket" ? creatorFeeLabel(seed.creatorFeeBps) : undefined;
-  const locked = seed.kind === "basket" ? creatorLockedLabel(seed.creatorLockedUsd) : undefined;
+function SeedCard({
+  seed,
+  me,
+  onDone,
+}: {
+  seed: Seed;
+  me?: `0x${string}`;
+  onDone: () => void;
+}) {
+  const fee =
+    seed.kind === "basket" ? creatorFeeLabel(seed.creatorFeeBps) : undefined;
+  const locked =
+    seed.kind === "basket"
+      ? creatorLockedLabel(seed.creatorLockedUsd)
+      : undefined;
   const weights = seed.kind === "basket" ? weightsLabel(seed.legs) : undefined;
   const disclosure = [weights, locked, fee].filter(Boolean);
   return (
@@ -128,16 +196,23 @@ function SeedCard({ seed, me, onDone }: { seed: Seed; me?: `0x${string}`; onDone
       <a className="seed-card-head seed-link" href={seedHref(seed)}>
         <SeedMark seed={seed} />
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ fontWeight: 600 }}>{seed.kind === "itoken" ? seed.symbol : seed.name}</div>
+          <div style={{ fontWeight: 600 }}>
+            {seed.kind === "itoken" ? seed.symbol : seed.name}
+          </div>
           <div className="dim" style={{ fontSize: 12 }}>
-            {seed.kind === "itoken" ? seed.name : `${seed.symbol}${seed.tokens ? ` · ${seed.tokens} holdings` : ""}`}
+            {seed.kind === "itoken"
+              ? seed.name
+              : `${seed.symbol}${seed.tokens ? ` · ${seed.tokens} holdings` : ""}`}
           </div>
         </div>
         <ArrowUpRight size={16} className="dim" />
       </a>
       <SeedBar seed={seed} />
       {disclosure.length > 0 && (
-        <p className="dim" style={{ fontSize: 12, marginTop: 10, lineHeight: 1.5 }}>
+        <p
+          className="dim"
+          style={{ fontSize: 12, marginTop: 10, lineHeight: 1.5 }}
+        >
           {disclosure.map((line, i) => (
             <span key={line}>
               {i > 0 ? <br /> : null}
@@ -152,7 +227,15 @@ function SeedCard({ seed, me, onDone }: { seed: Seed; me?: `0x${string}`; onDone
 }
 
 /** Seed, finish or refund: the buttons under a seed's bar, on its card and on its page. */
-export function SeedActions({ seed, me, onDone }: { seed: Seed; me?: `0x${string}`; onDone: () => void }) {
+export function SeedActions({
+  seed,
+  me,
+  onDone,
+}: {
+  seed: Seed;
+  me?: `0x${string}`;
+  onDone: () => void;
+}) {
   const w = useWallet();
   const [amount, setAmount] = useState("");
   const [steps, setSteps] = useState<Step[]>([]);
@@ -184,50 +267,78 @@ export function SeedActions({ seed, me, onDone }: { seed: Seed; me?: `0x${string
     <>
       {seed.example ? (
         <p className="dim" style={{ fontSize: 12, marginTop: 12 }}>
-          Example on the {CURRENT.name} preview. Seeding opens when the contracts go live.
+          Example on the {CURRENT.name} preview. Seeding opens when the
+          contracts go live.
         </p>
       ) : !live ? (
         <p className="dim" style={{ fontSize: 12, marginTop: 12 }}>
           Seeding is not open on {CURRENT.name} yet.
         </p>
       ) : seed.status === "seeding" ? (
-        <div className="seed-act">
-          <input
-            className="field num"
-            inputMode="decimal"
-            placeholder={`$1 to ${usd(left, 0)} in ${DEPLOYMENT?.dollar?.symbol ?? CURRENT.dollar}`}
-            value={amount}
-            onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ""))}
-            aria-label={`Seed ${seed.symbol} in dollars`}
-          />
-          {needWallet ? (
-            <button className="btn btn-white btn-sm" onClick={openWallet}>
-              Connect
-            </button>
-          ) : (
-            <button className="btn btn-lime btn-sm" disabled={busy || wrongChain || value < 1} onClick={() => act(() => commitToSeed(seed, value, me!, setSteps))}>
-              Seed
-            </button>
+        <>
+          <div className="seed-act">
+            <input
+              className="field num"
+              inputMode="decimal"
+              placeholder={`Amount in ${DEPLOYMENT?.dollar?.symbol ?? CURRENT.dollar}`}
+              value={amount}
+              onChange={(e) =>
+                setAmount(e.target.value.replace(/[^0-9.]/g, ""))
+              }
+              aria-label={`Seed ${seed.symbol} in dollars`}
+            />
+            {needWallet ? (
+              <button className="btn btn-white btn-sm" onClick={openWallet}>
+                Connect
+              </button>
+            ) : (
+              <button
+                className="btn btn-lime btn-sm"
+                disabled={busy || wrongChain || value < 1}
+                onClick={() =>
+                  act(() => commitToSeed(seed, value, me!, setSteps))
+                }
+              >
+                Seed
+              </button>
+            )}
+          </div>
+          {seed.kind === "itoken" && (
+            <p className="dim seed-hint">
+              {usd(left, 0)} left to fill, from $1. Going over is fine: every
+              dollar in the seed gets shares at $1, less the 1% seed fee.
+            </p>
           )}
-        </div>
+        </>
       ) : seed.status === "ready" ? (
         <div className="seed-act">
           <span className="muted" style={{ fontSize: 13, flex: 1 }}>
             The target is met. Anyone can finish it.
           </span>
-          <button className="btn btn-lime btn-sm" disabled={busy || needWallet || wrongChain} onClick={() => act(() => completeSeed(seed, setSteps, me))}>
+          <button
+            className="btn btn-lime btn-sm"
+            disabled={busy || needWallet || wrongChain}
+            onClick={() => act(() => completeSeed(seed, setSteps, me))}
+          >
             {seed.kind === "itoken" ? "Open for trading" : "Create basket"}
           </button>
         </div>
       ) : seed.status === "refunding" && seed.mineUsd > 0 ? (
         <div className="seed-act">
-          <button className="btn btn-line btn-sm" disabled={busy || wrongChain} onClick={() => act(() => refundSeed(seed, setSteps))}>
+          <button
+            className="btn btn-line btn-sm"
+            disabled={busy || wrongChain}
+            onClick={() => act(() => refundSeed(seed, setSteps))}
+          >
             Refund {usd(seed.mineUsd, 2)}
           </button>
         </div>
       ) : seed.status === "seeded" && seed.kind === "basket" && seed.basket ? (
         <div className="seed-act">
-          <a className="btn btn-line btn-sm" href={`#/basket/${seed.basket.toLowerCase()}`}>
+          <a
+            className="btn btn-line btn-sm"
+            href={`#/basket/${seed.basket.toLowerCase()}`}
+          >
             Open the basket
           </a>
         </div>
@@ -258,23 +369,34 @@ export function SeedPage({ id }: { id: string }) {
     return () => clearInterval(t);
   }, [load]);
 
-  if (seed === undefined) return <div className="wrap tok"><p className="muted">Loading…</p></div>;
+  if (seed === undefined)
+    return (
+      <div className="wrap tok">
+        <p className="muted">Loading…</p>
+      </div>
+    );
   if (seed === null)
     return (
       <div className="wrap tok">
         <h1 className="display tok-title">No such seed</h1>
         <p className="muted">
-          It may have filled or been refunded. See what's seeding in <a href="#/markets/seeding">Markets</a>.
+          It may have filled or been refunded. See what's seeding in{" "}
+          <a href="#/markets/seeding">Markets</a>.
         </p>
       </div>
     );
-  const legs = (seed.legs ?? []).map((l) => ({ t: l.symbol.replace(/c$/, ""), w: l.weightBps / 100 }));
+  const legs = (seed.legs ?? []).map((l) => ({
+    t: l.symbol.replace(/c$/, ""),
+    w: l.weightBps / 100,
+  }));
   const fee = creatorFeeLabel(seed.creatorFeeBps);
   const locked = creatorLockedLabel(seed.creatorLockedUsd);
   return (
     <div className="wrap tok">
       <div className="tok-crumb mono dim">
-        <a href="#/markets/seeding">MARKETS</a> <span>/</span> <a href="#/markets/seeding">SEEDING</a> <span>/</span> <span className="muted">{seed.symbol}</span>
+        <a href="#/markets/seeding">MARKETS</a> <span>/</span>{" "}
+        <a href="#/markets/seeding">SEEDING</a> <span>/</span>{" "}
+        <span className="muted">{seed.symbol}</span>
       </div>
       <div className="tok-grid">
         <div className="tok-main">
@@ -282,23 +404,47 @@ export function SeedPage({ id }: { id: string }) {
             <SeedMark seed={seed} size={72} />
             <div style={{ minWidth: 0 }}>
               <h1 className="display tok-title">
-                {seed.name} <span className="dim" style={{ fontFamily: "var(--f-text)", fontSize: 20, letterSpacing: 0 }}>{seed.symbol}</span>
+                {seed.name}{" "}
+                <span
+                  className="dim"
+                  style={{
+                    fontFamily: "var(--f-text)",
+                    fontSize: 20,
+                    letterSpacing: 0,
+                  }}
+                >
+                  {seed.symbol}
+                </span>
               </h1>
-              <div className="tok-sub">Seeding together · {legs.length} holdings · {CURRENT.name}</div>
+              <div className="tok-sub">
+                Seeding together · {legs.length} holdings · {CURRENT.name}
+              </div>
             </div>
           </header>
           <div className="tok-meta">
-            <span className="dim">{seed.example ? "Example seed: no contract on the preview" : `Seed round ${seed.id}`}</span>
-            {seed.creator && <span className="dim mono">by {seed.creator.slice(0, 6)}…{seed.creator.slice(-4)}</span>}
+            <span className="dim">
+              {seed.example
+                ? "Example seed: no contract on the preview"
+                : `Seed round ${seed.id}`}
+            </span>
+            {seed.creator && (
+              <span className="dim mono">
+                by {seed.creator.slice(0, 6)}…{seed.creator.slice(-4)}
+              </span>
+            )}
           </div>
           {legs.length > 0 && <WeightBar parts={legs} />}
           <p className="muted tok-explain">
-            This basket opens once its seed is full. Everyone who seeds gets in at the same price, and if it isn't full in 7 days, everyone is refunded in full.
+            This basket opens once its seed is full. Everyone who seeds gets in
+            at the same price, and if it isn't full in 7 days, everyone is
+            refunded in full.
           </p>
           <div className="facts">
             {[fee, locked].filter(Boolean).map((line) => (
               <div key={line} className="fact">
-                <div className="fact-s" style={{ marginTop: 0 }}>{line}</div>
+                <div className="fact-s" style={{ marginTop: 0 }}>
+                  {line}
+                </div>
               </div>
             ))}
           </div>

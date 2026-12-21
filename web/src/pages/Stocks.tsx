@@ -592,7 +592,8 @@ function TwoLines({ a, b }: { a: number[]; b: number[] }) {
 
 function ITokenTrade({ v }: { v: ITokenView }) {
   const w = useWallet();
-  if (v.live && HYPER) return <ITokenPanel t={v.live} me={w.address} onDone={() => refreshITokens()} />;
+  // Buy and sell only once the seed has filled; until then the panel is the seed itself.
+  if (v.live && HYPER && v.live.status !== "seeding") return <ITokenPanel t={v.live} me={w.address} onDone={() => refreshITokens()} />;
   return (
     <div className="tok-cta">
       {v.status === "seeding" && v.seed ? (

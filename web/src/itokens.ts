@@ -8,7 +8,8 @@
 // Hyperliquid (a few seconds, about 1 buy in 300 in the 19 Dec simulation), the dollars wait in the
 // token's buy queue and are filled at the NAV once the money lands. Selling uses redeemUpTo: it pays
 // what cash on hand covers now and queues the rest, paid as the agents bring cash back.
-import { createPublicClient, defineChain, http, maxUint256, parseAbi, type Address } from "viem";
+import { createPublicClient, defineChain, maxUint256, parseAbi, type Address } from "viem";
+import { MULTICALL3, multicallBatch, rpcTransport } from "./rpc";
 import { buyResult, sellResult } from "./itokenLogic";
 import { LOCAL, LOCAL_FORK } from "./chains";
 import { erc20Abi, run, type OnStep } from "./onchain";
@@ -41,9 +42,9 @@ export const HYPER: { dep: HyperEvmDeployment; id: number; name: string; rpc: st
 
 export const HYPER_GAS = { name: "HYPE", symbol: "HYPE", decimals: 18 as const };
 export const hyperChain = HYPER
-  ? defineChain({ id: HYPER.id, name: HYPER.name, nativeCurrency: HYPER_GAS, rpcUrls: { default: { http: [HYPER.rpc] } } })
+  ? defineChain({ id: HYPER.id, name: HYPER.name, nativeCurrency: HYPER_GAS, rpcUrls: { default: { http: [HYPER.rpc] } }, ...(LOCAL_FORK ? {} : { contracts: { multicall3: { address: MULTICALL3 } } }) })
   : null;
-const hyper = hyperChain && HYPER ? createPublicClient({ chain: hyperChain, transport: http(HYPER.rpc) }) : null;
+const hyper = hyperChain && HYPER ? createPublicClient({ chain: hyperChain, transport: rpcTransport(HYPER.rpc), ...(LOCAL_FORK ? {} : multicallBatch) }) : null;
 
 export const inverseAbi = parseAbi([
   "function balanceOf(address) view returns (uint256)",
@@ -196,6 +197,7 @@ export async function buyIToken(t: IToken, usd: bigint, owner: Address, slippage
         go: async () => {
           const have = await h.readContract({ address: usdc, abi: erc20Abi, functionName: "allowance", args: [owner, t.token] });
           if (have >= usd) return null;
+          // one standing approval, as in approveStep (onchain.ts)
           return walletClient().writeContract({ chain, address: usdc, abi: erc20Abi, functionName: "approve", args: [t.token, maxUint256] });
         },
       },
