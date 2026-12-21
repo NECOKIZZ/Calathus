@@ -108,7 +108,7 @@ function BasketStage() {
         <div />
       </div>
       {["NVDA", "GOOGL", "MSFT"].filter((t) => STOCKS[t]).map((t, i) => (
-        <div key={t} className="basket-stage-card" style={{ transform: `translate(calc(-50% + ${(i - 1) * 62}px), -50%) rotate(${(i - 1) * 9}deg)`, zIndex: i === 1 ? 3 : 2 }}>
+        <div key={t} className="basket-stage-card" style={{ transform: `translate(calc(-50% + ${(i - 1) * 64}px * var(--s)), -50%) rotate(${(i - 1) * 9}deg)`, zIndex: i === 1 ? 3 : 2 }}>
           <StockCert t={t} size="md" plain />
         </div>
       ))}
