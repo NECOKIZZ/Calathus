@@ -286,7 +286,7 @@ export function InverseCert({ t, size = "md", weight, style, onClick, plus }: { 
           <div className={`scard-bar ${size === "lg" ? "" : "scard-bar-md"}`}>
             <div>
               <div className="scard-p">{priced ? usd(v.price, v.price < 10 ? 4 : 2) : "—"}</div>
-              <div className={`scard-c ${up ? "u" : "d"}`}>{priced ? (v.priceSettling ? "Settling" : arrow(v.change24h)) : "Not live yet"}</div>
+              <div className={`scard-c ${up ? "u" : "d"}`}>{priced ? (v.priceSettling ? "Settling" : arrow(v.change24h)) : v.status === "loading" ? "Loading" : "Not live yet"}</div>
             </div>
             {(size === "lg" || plus) && (
               <button
