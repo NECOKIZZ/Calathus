@@ -2,7 +2,7 @@
 // a filler delivers the stocks in kind within moments, checked at the price adapter; until then you can
 // cancel and get back exactly what you paid. HYPE is the default way to pay, USDC the other.
 import { parseAbi, parseEventLogs, type Address } from "viem";
-import { CURRENT, DEPLOYMENT } from "./chains";
+import { CURRENT, DEPLOYMENT, HL_INFO } from "./chains";
 import { DEFAULT_CREATOR_FEE_BPS, approveStep, chain, client, erc20Abi, run, type Leg, type OnStep } from "./onchain";
 import { walletClient } from "./wallet";
 
@@ -49,7 +49,7 @@ export async function hypeUsd(): Promise<number | null> {
     if (ok) usd = Number(v) / 1e18;
   }
   if (usd === null) {
-    const mids = await fetch("https://api.hyperliquid.xyz/info", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "allMids" }) })
+    const mids = await fetch(HL_INFO, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "allMids" }) })
       .then((r) => r.json())
       .catch(() => null);
     const m = mids && Number(mids.HYPE);

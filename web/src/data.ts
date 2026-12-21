@@ -99,7 +99,24 @@ function elysium(): Row[] {
     });
 }
 
-const rows = CURRENT.key === "robinhood" ? robinhood() : CURRENT.key === "base" ? base() : elysium();
+/** HyperEVM testnet: the stand-in test stocks the testnet deploy recorded, at the price it last read. */
+function testnet(): Row[] {
+  return Object.entries(DEPLOYMENT?.markets ?? {}).map(([ticker, m], i) => ({
+    ticker,
+    name: `${NAMES[ticker] ?? ticker} (testnet)`,
+    kind: FUNDS.has(ticker) ? "etf" : "stock",
+    price: m.price ?? 0,
+    token: m.token,
+    symbol: m.symbol ?? `t${ticker}`,
+    decimals: m.decimals ?? 18,
+    issuer: "Testnet",
+    liquidityUsd: m.routes?.[0]?.liquidityUsd ?? 0,
+    liquidityRank: i,
+  }));
+}
+
+const rows =
+  CURRENT.key === "robinhood" ? robinhood() : CURRENT.key === "base" ? base() : CURRENT.key === "hyperevmTestnet" ? testnet() : elysium();
 
 export const STOCKS: Record<string, Stock> = Object.fromEntries(
   rows
@@ -111,7 +128,9 @@ export const STOCKS: Record<string, Stock> = Object.fromEntries(
 );
 export const stockByToken = (addr: string) => Object.values(STOCKS).find((s) => s.token.toLowerCase() === addr.toLowerCase());
 
-export const PRICES_AT = (CURRENT.key === "robinhood" ? rh.generatedAt : CURRENT.key === "base" ? bs.generatedAt : hl.generatedAt) as string;
+export const PRICES_AT = (
+  CURRENT.key === "robinhood" ? rh.generatedAt : CURRENT.key === "base" ? bs.generatedAt : CURRENT.key === "hyperevmTestnet" ? (DEPLOYMENT?.pricesAt ?? hl.generatedAt) : hl.generatedAt
+) as string;
 
 export interface Basket {
   id: string;
