@@ -13,7 +13,7 @@
 // Paying in HYPE or USDC (FillDesk) and Balanced baskets (BasketRebalancer): set WHYPE=0x… (wrapped
 // HYPE on Elysium) and USDC=0x… and the script also prices HYPE (its HyperCore spot pair, found from
 // Hyperliquid's API), deploys the fill desk as the factory's zapper with FILLER (default: KEEPER) as
-// its filler, and deploys the rebalancer with KEEPER as its keeper. Balanced baskets stay off: the
+// its filler, and deploys the rebalancer with the same FILLER as its keeper (both trade from its stock). Balanced baskets stay off: the
 // owner turns them on with factory.setRebalancer(<rebalancer>) once the rebalance keeper runs.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { createPublicClient, createWalletClient, http, defineChain, getAddress } from "viem";
@@ -142,7 +142,8 @@ if (process.env.WHYPE && process.env.USDC) {
   }
   if (!d.rebalancer) {
     d.rebalancer = await deploy("BasketRebalancer", Rebalancer, [account.address, d.factory, 50]);
-    await send("rebalancer setKeeper", { address: d.rebalancer, abi: Rebalancer.abi, functionName: "setKeeper", args: [keeper, true] });
+    // the same wallet as the filler: both trade from its stock
+    await send("rebalancer setKeeper", { address: d.rebalancer, abi: Rebalancer.abi, functionName: "setKeeper", args: [filler, true] });
   }
   Object.assign(d, { whype, usdc, filler });
   writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");

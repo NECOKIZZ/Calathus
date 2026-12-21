@@ -1,6 +1,9 @@
 // Fills Elysium's HYPE and USDC orders on the FillDesk with stocks from the keeper's wallet.
 //
-//   KEEPER_KEY=0x… node scripts/fill-keeper.mjs [chain=elysium] [--once] [--rehearse]
+//   KEEPER_KEY=0x… node scripts/fill-keeper.mjs [chain=elysium] [--once] [--rehearse] [--status]
+//
+// --status: one look, nothing sent. Prints what the keeper holds, every open order, and how much of
+// each stock it would need to fill them all (the shopping list for topping it up). See docs/KEEPERS.md.
 //
 // Every INTERVAL seconds (default 15) it walks the desk's orders from where it left off. For each open
 // buy it delivers the basket's in-kind amounts for the shares the buyer's money is worth (less the
@@ -19,9 +22,11 @@ import { sharesForBuy, seedFor, usdOf } from "./lib/keeper-math.mjs";
 
 const chainKey = process.argv[2] && !process.argv[2].startsWith("--") ? process.argv[2] : "elysium";
 const REHEARSE = process.argv.includes("--rehearse");
-const ONCE = process.argv.includes("--once");
+const STATUS = process.argv.includes("--status");
+const ONCE = STATUS || process.argv.includes("--once");
 const INTERVAL = Number(process.env.INTERVAL ?? 15);
-const d = JSON.parse(readFileSync(new URL(`deployments/${chainKey}${REHEARSE ? ".rehearsal" : ""}.json`, ROOT), "utf8"));
+// DEPLOYMENT=path/to/file.json reads another deployment file (the keeper rehearsal uses its own)
+const d = JSON.parse(readFileSync(process.env.DEPLOYMENT ? process.env.DEPLOYMENT : new URL(`deployments/${chainKey}${REHEARSE ? ".rehearsal" : ""}.json`, ROOT), "utf8"));
 if (!d.fillDesk) throw new Error(`no fill desk in deployments/${chainKey}`);
 const Factory = artifact("BasketFactory.sol", "BasketFactory");
 const Vault = artifact("BasketVault.sol", "BasketVault");
@@ -48,17 +53,37 @@ async function approve(t) {
   approved.add(t);
 }
 
+// what every open order needs, summed per stock, for --status and the topping-up log
+let need = new Map();
+const nameOf = new Map(Object.entries(d.markets ?? {}).map(([k, m]) => [m.token.toLowerCase(), k]));
+const label = (t) => nameOf.get(t.toLowerCase()) ?? t;
+
 /** Whether the keeper holds every amount; logs what it's short of. */
 async function holds(id, tokens, amounts) {
   let ok = true;
   for (let i = 0; i < tokens.length; i++) {
+    const k = tokens[i].toLowerCase();
+    need.set(k, (need.get(k) ?? 0n) + amounts[i]);
     const have = await balanceOf(tokens[i]);
     if (have < amounts[i]) {
-      console.log(`  order ${id}: needs ${amounts[i] - have} more of ${tokens[i]}`);
+      console.log(`  order ${id}: needs ${amounts[i] - have} more raw units of ${label(tokens[i])}`);
       ok = false;
     }
   }
-  return ok;
+  return ok && !STATUS;
+}
+
+async function report() {
+  console.log("\ninventory (raw units): holds / open orders need");
+  const tokens = new Set([...Object.values(d.markets ?? {}).filter((m) => m.kind !== "PAY").map((m) => m.token.toLowerCase()), ...need.keys()]);
+  for (const t of tokens) {
+    const have = await balanceOf(t);
+    const want = need.get(t) ?? 0n;
+    console.log(`  ${label(t).padEnd(8)} ${String(have).padStart(26)} / ${String(want).padStart(26)}${want > have ? `  short ${want - have}` : ""}`);
+  }
+  const hype = await pub.getBalance({ address: account.address });
+  console.log(`  gas      ${Number(hype) / 1e18} HYPE`);
+  for (const [k, t] of [["WHYPE", d.whype], ["USDC", d.usdc]]) if (t) console.log(`  ${k.padEnd(8)} ${await balanceOf(t)} (paid to the keeper by fills)`);
 }
 
 async function tryFill(id, functionName, args, label) {
@@ -73,6 +98,7 @@ async function tryFill(id, functionName, args, label) {
 }
 
 async function tick() {
+  need = new Map();
   const adapter = { address: await read(F, "priceAdapter"), abi: Adapter.abi };
   const discountBps = Number(await read(D, "fillDiscountBps"));
   const count = await read(D, "orderCount");
@@ -127,6 +153,7 @@ async function tick() {
     }
   }
   console.log(`${new Date().toISOString()} ${open} open orders, ${filled} filled`);
+  if (STATUS) await report();
 }
 
 if (ONCE) await tick();

@@ -1,6 +1,9 @@
 // Keeps Balanced baskets at their weights through BasketRebalancer.
 //
-//   KEEPER_KEY=0x… node scripts/rebalance-keeper.mjs <chain> [--once] [--rehearse]
+//   KEEPER_KEY=0x… node scripts/rebalance-keeper.mjs <chain> [--once] [--rehearse] [--status]
+//
+// --status: one look, nothing sent: each Balanced basket's drift and the trade it would make, and what
+// the keeper is short of to make them. Works before Balanced is turned on. See docs/KEEPERS.md.
 //
 // Every INTERVAL seconds (default 300) it reads every Balanced basket on the chain, prices each holding
 // with the factory's price adapter, and where a holding is more than 2 weight points from target, plans
@@ -22,13 +25,15 @@ import { planRebalance } from "./lib/keeper-math.mjs";
 
 const chainKey = process.argv[2];
 const REHEARSE = process.argv.includes("--rehearse");
-const ONCE = process.argv.includes("--once");
+const STATUS = process.argv.includes("--status");
+const ONCE = STATUS || process.argv.includes("--once");
 const INTERVAL = Number(process.env.INTERVAL ?? 300);
 if (!chainKey || chainKey.startsWith("--")) {
   console.error("usage: node scripts/rebalance-keeper.mjs <chain> [--once] [--rehearse]");
   process.exit(1);
 }
-const d = JSON.parse(readFileSync(new URL(`deployments/${chainKey}${REHEARSE ? ".rehearsal" : ""}.json`, ROOT), "utf8"));
+// DEPLOYMENT=path/to/file.json reads another deployment file (the keeper rehearsal uses its own)
+const d = JSON.parse(readFileSync(process.env.DEPLOYMENT ? process.env.DEPLOYMENT : new URL(`deployments/${chainKey}${REHEARSE ? ".rehearsal" : ""}.json`, ROOT), "utf8"));
 if (!d.rebalancer) throw new Error(`no rebalancer in deployments/${chainKey}`);
 const Factory = artifact("BasketFactory.sol", "BasketFactory");
 const Vault = artifact("BasketVault.sol", "BasketVault");
@@ -39,6 +44,8 @@ const F = { address: d.factory, abi: Factory.abi };
 const R = { address: d.rebalancer, abi: Rebalancer.abi };
 const read = (c, functionName, args = []) => pub.readContract({ ...c, functionName, args });
 const approved = new Set();
+const nameOf = new Map(Object.entries(d.markets ?? {}).map(([k, m]) => [m.token.toLowerCase(), k]));
+const label = (t) => nameOf.get(t.toLowerCase()) ?? t;
 const decimals = new Map();
 
 async function decimalsOf(t) {
@@ -48,7 +55,9 @@ async function decimalsOf(t) {
 
 async function tick() {
   const live = await read(F, "rebalancer");
-  if (/^0x0+$/.test(live)) return console.log("Balanced baskets are switched off at the factory (no rebalancer set)");
+  const on = !/^0x0+$/.test(live);
+  if (!on && !STATUS) return console.log("Balanced baskets are switched off at the factory (no rebalancer set)");
+  if (!on) console.log("Balanced baskets are switched off at the factory (no rebalancer set); showing what would trade");
   const adapter = { address: await read(F, "priceAdapter"), abi: Adapter.abi };
   const discountBps = Number(await read(R, "discountBps"));
   const n = await read(F, "basketCount");
@@ -72,13 +81,19 @@ async function tick() {
       continue;
     }
     const p = planRebalance(holdings, { discountBps });
+    if (STATUS) {
+      const total = holdings.reduce((a, h) => a + (h.held * h.px) / 10n ** BigInt(h.decimals), 0n);
+      const drift = holdings.map((h, k) => `${label(tokens[k])} ${(Number(((h.held * h.px) / 10n ** BigInt(h.decimals)) * 10000n / (total || 1n)) / 100).toFixed(1)}%/${Number(weights[k]) / 100}%`);
+      console.log(`  ${basket}: now/target ${drift.join(", ")}${p ? ` → sell ${p.sellAmount} of ${label(tokens[p.sell])}, buy ${p.buyAmount} of ${label(tokens[p.buy])}` : " → in band"}`);
+    }
     if (!p) continue;
     const buyToken = tokens[p.buy];
     const have = await read({ address: buyToken, abi: erc20Abi }, "balanceOf", [account.address]);
     if (have < p.buyAmount) {
-      console.log(`  ${basket}: needs ${p.buyAmount - have} more of ${buyToken} to trade, skipped`);
+      console.log(`  ${basket}: needs ${p.buyAmount - have} more raw units of ${label(buyToken)} to trade, skipped`);
       continue;
     }
+    if (STATUS) continue;
     if (!approved.has(buyToken)) {
       const allowance = await read({ address: buyToken, abi: erc20Abi }, "allowance", [account.address, d.rebalancer]);
       if (allowance < p.buyAmount) await send(`approve ${buyToken}`, { address: buyToken, abi: erc20Abi, functionName: "approve", args: [d.rebalancer, maxUint256] });
@@ -91,7 +106,7 @@ async function tick() {
       console.log(`  ${basket}: refused (${e.shortMessage ?? e.message}), skipped`);
       continue;
     }
-    await send(`rebalance ${basket}: sell ${p.sellAmount} of ${tokens[p.sell]}, buy ${p.buyAmount} of ${buyToken}`, { ...R, functionName: "rebalance", args });
+    await send(`rebalance ${basket}: sell ${p.sellAmount} of ${label(tokens[p.sell])}, buy ${p.buyAmount} of ${label(buyToken)}`, { ...R, functionName: "rebalance", args });
     traded++;
   }
   console.log(`${new Date().toISOString()} ${balanced} Balanced baskets, ${traded} trades`);

@@ -1,0 +1,67 @@
+# Keepers on Elysium
+
+Three small programs keep Calathus running on Elysium. None of them can take anyone's money: each is held to the contracts' checks, and each can be switched off by the owner in one transaction.
+
+| Keeper | Script | Wallet | What it does | Needs |
+|---|---|---|---|---|
+| **Price** | `scripts/elysium-keeper.mjs` | `KEEPER` | Every minute, posts Hyperliquid prices (stocks and HYPE) to the pushed reader, until Kinetiq's precompile is live | a little HYPE for gas |
+| **Fill** | `scripts/fill-keeper.mjs` | `FILLER` | Every 15 s, fills open HYPE and USDC orders on the fill desk with stocks from its wallet | HYPE for gas, **stock inventory** |
+| **Rebalance** | `scripts/rebalance-keeper.mjs` | `FILLER` (same wallet) | Every 5 min, trades Balanced baskets back toward their weights | HYPE for gas, **stock inventory** |
+
+The fill and rebalance keepers share one wallet, because both trade from the same stock. The price keeper uses its own key, so a leak of one key can't move the other's funds.
+
+## What each keeper can and can't do
+
+- **Fill keeper.** Its fills must be worth what the buyer paid, less fees and at most the desk's discount (0.5% at deploy, never above 1%), at the price feed. It can't fill below that, can't touch money without delivering, and can't fill an order its owner cancelled. If it stops, orders wait, and buyers can cancel any time.
+- **Rebalance keeper.** Its trades must have both holdings more than 2 points off target, push neither past its target, and bring in at least the value they take out, less the rebalancer's discount (0.5%, never above 1%). If it stops, Balanced baskets drift until it's back. They still mint and redeem as usual.
+- **Price keeper.** Prices it posts are checked for freshness (5 minutes), spread (1%) and that they sit at the book. If it stops, new orders, fills, new baskets and rebalances stop until it's back. Minting and redeeming never read a price, so nothing gets stuck.
+
+## Before going live
+
+1. PR 21 merged and deployed. `WHYPE=0x… USDC=0x… FILLER=0x… KEEPER=0x… OWNER=0x… npm run elysium:deploy` adds HYPE pricing, the fill desk (as the factory's zapper) and the rebalancer. Re-running is safe: it only adds what's missing.
+2. **Rehearse locally**, with test tokens and no real money: `npx hardhat node` in one terminal, `npm run keepers:rehearse` in another. It opens a HYPE buy and a USDC seed, fills both, doubles a stock's price in a Balanced basket and checks the rebalance keeper trades it back. Last run: **PASS** (21 Dec).
+3. **Fund the FILLER wallet** on Elysium: HYPE for gas, and the stock inventory below.
+4. **Look before switching on:** `npm run fill:status` and `npm run rebalance:status` read everything and send nothing. They print what the wallet holds, what open orders need, and what each Balanced basket would trade.
+
+## Stock inventory: how much, and how to top it up
+
+The keepers deliver stocks they already hold. Buying more is a manual job for now, because HyperCore → Elysium isn't one transaction (CHAINS.md, Elysium).
+
+- **How much:** enough of each listed stock to cover a day's expected buys. A reasonable start is $500 to $1,000 of each listed stock, weighted toward the stocks in the house baskets (NVDA, SPY, QQQ, TSLA). `fill:status` prints a shortfall line per stock when open orders need more than the wallet has.
+- **What comes back:** each fill pays the wallet the buyer's HYPE (as WHYPE) or USDC, less fees. Each rebalance hands it the overweight stock.
+- **Topping up**, from the FILLER wallet's own HyperCore account:
+  1. Unwrap WHYPE if needed, and bridge HYPE or USDC back to HyperCore (Elysium → HyperEVM takes the ~24-hour challenge period, so keep a float on HyperCore rather than waiting on it).
+  2. Buy the short stocks on Hyperliquid spot (the listed pairs in `markets/elysium.json`).
+  3. Send them from HyperCore spot to HyperEVM, then bridge HyperEVM → Elysium through the canonical bridge (deposits don't wait out the challenge period; the Elysium token address is deterministic).
+  4. Run `npm run fill:status` again.
+- **The risk is the operator's:** prices can move between buying stock and a fill. The discount (0.5%) is the keeper's margin for that and for trading costs.
+
+## Turning things on
+
+- **HYPE and USDC orders** are live as soon as the desk is deployed with a filler, and the fill keeper should be running from that moment. Keep it running whenever the app is up, or orders sit until buyers cancel.
+- **Balanced baskets** stay off until the owner turns them on:
+  1. The rebalance keeper is running and `rebalance:status` looks right.
+  2. Owner: `factory.setRebalancer(<rebalancer from deployments/elysium.json>)`.
+
+  From then on the app's create page offers Balanced, and the keeper keeps those baskets at their weights.
+
+## Running them
+
+Each keeper is one Node process with no state to lose. Restarting it is always safe.
+
+```
+KEEPER_KEY=0x… npm run elysium:keeper
+KEEPER_KEY=0x… npm run fill:keeper           # the FILLER wallet's key
+KEEPER_KEY=0x… npm run rebalance:keeper -- elysium
+```
+
+`INTERVAL=<seconds>` changes how often each one looks. `ELYSIUM_RPC_URL` points them at another RPC. `ops/` has systemd units that restart them on failure and keep keys in an env file readable by root only.
+
+## Switching off
+
+| To stop | Owner calls | Effect |
+|---|---|---|
+| All fills | `desk.setFiller(<filler>, false)` | Orders wait; buyers cancel for a full refund |
+| New HYPE orders | `desk.setPayToken(<WHYPE>, 0)` | USDC orders still work |
+| Balanced trading and new Balanced baskets | `factory.setRebalancer(0x0)` | Existing Balanced baskets keep minting and redeeming |
+| One rebalance keeper | `rebalancer.setKeeper(<keeper>, false)` | |
