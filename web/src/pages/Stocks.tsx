@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, Copy, Plus, SlidersHorizontal } from "lucide-react";
 import { CURRENT } from "../chains";
+import { LIVE } from "../baskets";
 import { BASKETS, STOCKS, basketsWith, stockHistory, usd, PRICES_AT, type Stock } from "../data";
 import { FlipCert } from "../components/Cert";
 import { BasketTable } from "../components/BasketTable";
@@ -148,7 +149,7 @@ function StockList({ list }: { list: Stock[] }) {
         </thead>
         <tbody>
           {list.map((s, i) => {
-            const v = iTokenOf(s.ticker)!;
+            const v = iTokenOf(s.ticker);
             const n = basketsWith(s.ticker).length;
             return (
               <tr key={s.ticker} onClick={() => go(`/stock/${s.ticker}`)}>
@@ -172,12 +173,19 @@ function StockList({ list }: { list: Stock[] }) {
                   <Change v={s.change24h} />
                 </td>
                 <td className="r">
-                  <a href={`#/stock/${v.symbol}`} className="i-chip" onClick={(e) => e.stopPropagation()} title={`${v.symbol}: ${I_STATUS[v.status]}`}>
-                    <span className="i-sym">{v.symbol}</span>
-                    {v.price > 0 ? <Change v={v.change24h} /> : <span className="dim">{I_STATUS[v.status]}</span>}
-                  </a>
+                  {v ? (
+                    <a href={`#/stock/${v.symbol}`} className="i-chip" onClick={(e) => e.stopPropagation()} title={`${v.symbol}: ${I_STATUS[v.status]}`}>
+                      <StockLogo t={s.ticker} size={18} inverse />
+                      <span className="i-sym">{v.symbol}</span>
+                      {v.price > 0 ? <Change v={v.change24h} /> : <span className="dim">{I_STATUS[v.status]}</span>}
+                    </a>
+                  ) : (
+                    <span className="dim" title={`Hyperliquid has no short market for ${s.ticker} yet`}>
+                      No short market
+                    </span>
+                  )}
                 </td>
-                <td className="r num hide-sm">{v.price > 0 ? iPrice(v.price) : "—"}</td>
+                <td className="r num hide-sm">{v && v.price > 0 ? iPrice(v.price) : "—"}</td>
                 <td className="r num hide-md">{n || "—"}</td>
                 <td className="r hide-md">
                   <a href={`#/create/${s.ticker}`} className="btn-text" style={{ height: "auto", fontSize: 14 }} onClick={(e) => e.stopPropagation()}>
@@ -246,9 +254,14 @@ export function StockPage({ t }: { t: string }) {
   const inverse = /^i[A-Z0-9]+$/.test(t) && !!STOCKS[t.slice(1)];
   const ticker = inverse ? t.slice(1) : STOCKS[t] ? t : Object.keys(STOCKS)[0];
   const s = STOCKS[ticker];
-  const v = iTokenOf(ticker)!;
-  const flip = (b: boolean) => go(`/stock/${b ? v.symbol : ticker}`);
-  const n = basketsWith(inverse ? v.symbol : ticker).length;
+  const iv = iTokenOf(ticker);
+  if (inverse && !iv) {
+    go(`/stock/${ticker}`);
+    return null;
+  }
+  const v = iv!; // only read where it exists
+  const flip = (b: boolean) => go(`/stock/${b && iv ? iv.symbol : ticker}`);
+  const n = basketsWith(inverse ? `i${ticker}` : ticker).length;
 
   return (
     <div className="wrap tok">
@@ -292,6 +305,7 @@ export function StockPage({ t }: { t: string }) {
             <span className="dim">
               In {n} basket{n === 1 ? "" : "s"}
             </span>
+            {iv && (
             <div className="tok-switch" role="group" aria-label="The stock or its iToken">
               <button className={inverse ? undefined : "on"} onClick={() => flip(false)} aria-pressed={!inverse}>
                 {ticker}
@@ -300,6 +314,7 @@ export function StockPage({ t }: { t: string }) {
                 {v.symbol}
               </button>
             </div>
+            )}
           </div>
 
           <div className="tok-card-sm">
@@ -321,16 +336,39 @@ export function StockPage({ t }: { t: string }) {
                 <Plus size={16} /> Start a basket with {ticker}
               </a>
               <p className="dim" style={{ fontSize: 13, margin: "12px 0 0", lineHeight: 1.5 }}>
-                Turn the card over for {v.symbol}, which goes up when {ticker} goes down.
+                {iv
+                  ? `Turn the card over for ${iv.symbol}, which goes up when ${ticker} goes down.`
+                  : `${ticker} has no iToken yet: Hyperliquid has no short market for it.`}
               </p>
             </div>
           )}
         </aside>
       </div>
 
-      <InBaskets t={inverse ? v.symbol : ticker} />
+      <InBaskets t={inverse ? `i${ticker}` : ticker} />
     </div>
   );
+}
+
+/** How much of a stock every basket holds together: from the chain for live baskets, else from the
+ *  example baskets' League stakes at their weights. */
+function heldAcross(s: Stock) {
+  let usdHeld = 0;
+  let example = false;
+  for (const b of basketsWith(s.ticker)) {
+    const w = b.parts.find((p) => p.t === s.ticker)!.w / 100;
+    const live = b.address ? LIVE.get(b.address.toLowerCase()) : undefined;
+    if (live) {
+      const i = live.tokens.findIndex((a) => a.toLowerCase() === s.token?.toLowerCase());
+      if (i >= 0) {
+        usdHeld += (Number(live.holdings[i]) / 10 ** (s.decimals ?? 18)) * s.price;
+        continue;
+      }
+    }
+    example = true;
+    usdHeld += (b.supply ? b.supply * b.price : b.staked) * w;
+  }
+  return { usd: usdHeld, units: s.price ? usdHeld / s.price : 0, example };
 }
 
 function StockBody({ s }: { s: Stock }) {
@@ -338,6 +376,7 @@ function StockBody({ s }: { s: Stock }) {
   const month = (hist[hist.length - 1] / hist[0] - 1) * 100;
   const div = DIVIDENDS[CURRENT.key];
   const n = basketsWith(s.ticker).length;
+  const held = heldAcross(s);
   return (
     <>
       <div className="tok-price">
@@ -346,8 +385,13 @@ function StockBody({ s }: { s: Stock }) {
       </div>
       <div className="facts">
         <Fact k="30 days" v={<Change v={month} digits={1} />} sub={s.history ? `${CURRENT.priceSource} daily closes` : "Example"} />
-        <Fact k={CURRENT.key === "elysium" ? "Book depth, 2%" : "Pool liquidity"} v={s.liquidityUsd ? usd(s.liquidityUsd, 0) : "—"} sub={`#${s.liquidityRank} on ${CURRENT.short}`} />
+        <Fact k="Held in baskets" v={held.usd ? usd(held.usd, 0) : "—"} sub={held.usd ? `${held.units.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${s.ticker}${held.example ? ", example" : ""}` : "None yet"} />
         <Fact k="In baskets" v={n} sub={n ? "See them below" : "Be the first"} />
+        <Fact
+          k={CURRENT.key === "elysium" ? "Hyperliquid liquidity" : "Pool liquidity"}
+          v={s.liquidityUsd ? usd(s.liquidityUsd, 0) : "—"}
+          sub={CURRENT.key === "elysium" ? "Orders within 2% of the price, the thinner side" : `#${s.liquidityRank} on ${CURRENT.short}`}
+        />
         {div && <Fact k="Dividends" v="Reinvested" sub={div} />}
       </div>
       <div className="tok-chart">
@@ -390,6 +434,7 @@ function ITokenBody({ v }: { v: ITokenView }) {
         <Fact k="Status" v={I_STATUS[v.status]} sub={v.seed && v.status === "seeding" ? `${usd(v.seed.committedUsd, 0)} of ${usd(v.seed.targetUsd, 0)} seeded` : v.status === "not-launched" ? "Not deployed yet" : "Buy at its NAV, sell any time"} />
         <Fact k="Today" v={<Change v={v.change24h} />} sub={`while ${t} is ${sign(v.stock.change24h, 2)}`} />
       </div>
+      <ShortPosition v={v} />
       {v.history.length > 1 && (
         <div className="tok-chart">
           <div className="tok-chart-head">
@@ -404,6 +449,82 @@ function ITokenBody({ v }: { v: ITokenView }) {
         </div>
       )}
     </>
+  );
+}
+
+interface Short {
+  size: number; //       units of the stock shorted (positive)
+  notional: number; //   dollars
+  entry: number;
+  mark: number;
+  pnl: number;
+  funding: number; //    funding paid (−) or received (+) since the position opened
+  leverage: number;
+  liqPx: number | null;
+}
+
+/** The iToken's short on Hyperliquid, read from Hyperliquid's public API: the token's own HyperCore
+ *  account holds it. On a preview, an example the size of a full $200 seed, 10% kept as cash. */
+function useShort(v: ITokenView): { s: Short | null; example: boolean; loading: boolean } {
+  const [s, setS] = useState<Short | null>(null);
+  const [loading, setLoading] = useState(!!v.token);
+  useEffect(() => {
+    setS(null);
+    if (!v.token) return setLoading(false);
+    let on = true;
+    setLoading(true);
+    fetch("https://api.hyperliquid.xyz/info", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "clearinghouseState", user: v.token, dex: "xyz" }) })
+      .then((r) => r.json())
+      .then((st) => {
+        if (!on) return;
+        const p = st?.assetPositions?.find((a: { position: { coin: string } }) => a.position.coin.replace(/^xyz:/, "") === v.stock.ticker)?.position;
+        if (!p) return setS(null);
+        const size = Math.abs(Number(p.szi));
+        const notional = Number(p.positionValue);
+        setS({ size, notional, entry: Number(p.entryPx), mark: size ? notional / size : 0, pnl: Number(p.unrealizedPnl), funding: -Number(p.cumFunding?.sinceOpen ?? 0), leverage: Number(p.leverage?.value ?? 1), liqPx: p.liquidationPx ? Number(p.liquidationPx) : null });
+      })
+      .catch(() => on && setS(null))
+      .finally(() => on && setLoading(false));
+    return () => {
+      on = false;
+    };
+  }, [v.token, v.stock.ticker]);
+  if (v.example) {
+    const px = v.stock.price;
+    const notional = 180; // a $200 seed, less the 10% cash buffer
+    const entry = px * (1 + v.stock.change24h / 100);
+    return { s: { size: notional / px, notional, entry, mark: px, pnl: (entry - px) * (notional / px), funding: 0.04, leverage: 1, liqPx: px * 2.05 }, example: true, loading: false };
+  }
+  return { s, example: false, loading };
+}
+
+/** What's behind the token: its short on Hyperliquid, so anyone can see the hedge. */
+function ShortPosition({ v }: { v: ITokenView }) {
+  const { s, example, loading } = useShort(v);
+  const t = v.stock.ticker;
+  const signed = (x: number) => `${x >= 0 ? "+" : "−"}${usd(Math.abs(x), 2)}`;
+  return (
+    <section className="short-pos">
+      <div className="tok-chart-head">
+        <span className="mono dim">{example ? "EXAMPLE · " : ""}THE SHORT BEHIND IT · HYPERLIQUID</span>
+        {s && <span className="mono dim">xyz:{t}</span>}
+      </div>
+      {s ? (
+        <div className="facts">
+          <Fact k="Short" v={`${s.size.toLocaleString(undefined, { maximumFractionDigits: 4 })} ${t}`} sub={`${usd(s.notional, 2)} at ${usd(s.mark, 2)}`} />
+          <Fact k="Opened at" v={usd(s.entry, 2)} sub={`Unrealised ${signed(s.pnl)}`} />
+          <Fact k="Leverage" v={`${s.leverage.toFixed(2)}×`} sub={s.liqPx ? `Liquidation at ${usd(s.liqPx, 2)}` : "No liquidation price"} />
+          <Fact k="Funding" v={signed(s.funding)} sub="Received (+) or paid (−) since it opened" />
+        </div>
+      ) : (
+        <p className="dim" style={{ fontSize: 13, margin: "12px 0 0" }}>
+          {loading ? "Reading Hyperliquid…" : v.token ? `No open short on xyz:${t} right now. It opens once the seed is in and money reaches Hyperliquid.` : `${v.symbol} opens its short on Hyperliquid's xyz:${t} market once it's seeded.`}
+        </p>
+      )}
+      <p className="dim" style={{ fontSize: 12, margin: "10px 0 0", lineHeight: 1.5 }}>
+        The token keeps about 10% of its money as cash on HyperEVM for sales, and shorts {t} with the rest, at about 1× and reset every day.
+      </p>
+    </section>
   );
 }
 
@@ -440,11 +561,28 @@ function ITokenTrade({ v }: { v: ITokenView }) {
           </p>
         </div>
       ) : (
-        <p className="dim" style={{ fontSize: 13, margin: 0, lineHeight: 1.5 }}>
-          {v.example
-            ? `${v.symbol} isn't live on the ${CURRENT.name} preview. The numbers here are an example built from ${v.stock.ticker}'s last 30 days.`
-            : `${v.symbol} hasn't launched yet. You'll be able to buy it here once it has.`}
-        </p>
+        <div className="plate plate-lit" style={{ padding: 22 }}>
+          <div className="eyebrow" style={{ marginBottom: 10 }}>
+            <span className="nocase">{v.symbol}</span> isn't seeded yet
+          </div>
+          <p className="muted" style={{ fontSize: 13.5, margin: "0 0 16px", lineHeight: 1.5 }}>
+            It opens once $200 is seeded. Everyone who seeds gets in at the same price, and if it isn't full in 7 days, everyone is refunded.
+          </p>
+          {v.token ? (
+            <a className="btn btn-lime" href="#/markets/seeding" style={{ width: "100%" }}>
+              Start seeding {v.symbol}
+            </a>
+          ) : (
+            <button className="btn btn-lime" disabled style={{ width: "100%" }}>
+              {v.example ? `Seeding opens when ${CURRENT.short} goes live` : `Start seeding ${v.symbol}`}
+            </button>
+          )}
+          {v.example && (
+            <p className="dim" style={{ fontSize: 12, margin: "12px 0 0", lineHeight: 1.5 }}>
+              The numbers here are an example built from {v.stock.ticker}'s last 30 days.
+            </p>
+          )}
+        </div>
       )}
     </div>
   );

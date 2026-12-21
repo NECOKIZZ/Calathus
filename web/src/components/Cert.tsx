@@ -4,7 +4,7 @@
 import type { CSSProperties } from "react";
 import { useState } from "react";
 import { BASKETS, STOCKS, logoOf, usd, type Basket } from "../data";
-import { iTokenOf, isIToken, useITokens } from "../itokenView";
+import { hasIToken, iTokenOf, isIToken, useITokens } from "../itokenView";
 import { Mark, go } from "./shared";
 import { BRAND_COLOR } from "../brandColors";
 import { CARD_COLOR } from "../cardColors";
@@ -333,6 +333,17 @@ export function FlipCert({ t, size = "md", flipped, onFlip, plus, open = true }:
   const f = flipped ?? own;
   const d = SC[size];
   const set = (b: boolean) => (onFlip ? onFlip(b) : setOwn(b));
+  // no short market on Hyperliquid: no iToken to turn over to
+  if (!hasIToken(t)) {
+    return (
+      <div className="flip" style={{ width: d.w }}>
+        <StockCert t={t} size={size} plus={plus} onClick={open ? () => go(`/stock/${t}`) : undefined} />
+        <span className="flip-btn flip-none" title={`Hyperliquid has no short market for ${t} yet, so it has no iToken`}>
+          No iToken yet
+        </span>
+      </div>
+    );
+  }
   return (
     <div className={`flip${f ? " is-flipped" : ""}`} style={{ width: d.w }}>
       <div className="flip-in" style={{ width: d.w, height: d.h }}>

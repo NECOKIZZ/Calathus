@@ -162,7 +162,7 @@ function InKindOrZap({ b, first, onDesk }: { b: Basket; first?: Side; onDesk?: (
             ? "Check your wallet…"
             : side === "Buy"
               ? `Buy with ${usd(n)}`
-              : `${side} ${fmtShares(n)} ${b.symbol}`;
+              : `${onDesk && side === "Mint" ? "Buy" : side} ${fmtShares(n)} ${b.symbol}`;
   const quick = side === "Buy" ? [25, 100, 500] : [1, 5, 10];
   const row = (k: string, v: string, strong = false) => (
     <div key={k} style={{ display: "flex", justifyContent: "space-between" }}>
@@ -177,8 +177,10 @@ function InKindOrZap({ b, first, onDesk }: { b: Basket; first?: Side; onDesk?: (
     <div className="plate plate-lit" style={{ padding: 24, alignSelf: "start", position: "sticky", top: 80 }}>
       <div className="tabs" style={{ gap: 32 }}>
         {(kind ? (["Mint", "Redeem"] as const) : (["Buy", "Sell"] as const)).map((s) => (
-          <button key={s} className={side === s ? "on" : undefined} onClick={() => pick(s)}>
-            {s}
+          // on the fill desk's chain, Mint shows as Buy: "Buy" opens the HYPE or USDC buy, and buying
+          // with the stocks themselves is a link under it
+          <button key={s} className={side === s ? "on" : undefined} onClick={() => (onDesk && s === "Mint" && side !== "Mint" ? onDesk() : pick(s))}>
+            {onDesk && s === "Mint" ? "Buy" : s}
           </button>
         ))}
       </div>
@@ -270,7 +272,7 @@ function InKindOrZap({ b, first, onDesk }: { b: Basket; first?: Side; onDesk?: (
       <p className="dim" style={{ fontSize: 12, margin: "16px 0 0", lineHeight: 1.5 }}>
         {kind ? (
           <>
-            In kind: you pay and receive the stocks themselves.{" "}
+            {onDesk && side === "Mint" ? "Buying with the stocks themselves, from your wallet." : "In kind: you pay and receive the stocks themselves."}{" "}
             {zappable && (
               <button className="btn-text" style={{ fontSize: 12, height: "auto" }} onClick={() => (setKind(false), pick("Buy"))}>
                 Use {dollar} instead

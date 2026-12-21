@@ -92,14 +92,16 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
           <h1 className="display tok-title">
             {b.name} <span className="dim" style={{ fontFamily: "var(--f-text)", fontSize: 20, letterSpacing: 0 }}>{b.symbol}</span>
           </h1>
-          <div className="tok-sub">
-            {[b.creator && `by ${b.creator}`, `${b.parts.length} holdings`, MODE_LABEL[b.mode], CHAIN.name].filter(Boolean).join(" · ")}
-          </div>
+          <div className="tok-sub">{[b.creator && `by ${b.creator}`, MODE_LABEL[b.mode]].filter(Boolean).join(" · ")}</div>
+        </div>
+        <div className="tok-head-side">
+          <span className="eyebrow" style={{ fontSize: 10 }}>
+            Contract
+          </span>
+          {b.address ? <CopyAddress a={b.address} /> : <span className="dim mono" style={{ fontSize: 13 }}>Deployed at launch</span>}
         </div>
       </header>
       <div className="tok-meta">
-        {b.address ? <CopyAddress a={b.address} /> : <span className="dim">Example basket: no contract on the preview</span>}
-        {!live && <span className="dim">{b.holders} holders</span>}
         <span className="dim" title={MODE_NOTE[b.mode]}>
           {MODE_LABEL[b.mode]}: {MODE_NOTE[b.mode].split(".")[0].toLowerCase()}
         </span>

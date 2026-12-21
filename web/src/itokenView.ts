@@ -11,6 +11,17 @@ import { DEPLOYMENT } from "./chains";
 import { PREVIEW, STOCKS, seeded, stockHistory, type Stock } from "./data";
 import { HYPER, readITokens, type IToken, type ITokenStatus } from "./itokens";
 import { readInverseSeeds, type Seed } from "./seeding";
+import shortPerps from "../../markets/short-perps.json";
+
+// An iToken shorts the stock's perp on Hyperliquid, so only a stock with one can have an iToken
+// (markets/short-perps.json, from `node scripts/short-markets.mjs`). SPY and QQQ have none today.
+const SHORTABLE = new Set<string>(shortPerps.perps);
+/** Whether `t` (NVDA) can have an iToken: Hyperliquid has a short market for it, or one is deployed. */
+export function hasIToken(t: string) {
+  if (SHORTABLE.has(t)) return true;
+  if (Object.values(DEPLOYMENT?.inverse ?? {}).some((v) => v.stock === t)) return true;
+  return state.live.some((x) => x.stock === t);
+}
 
 /** Where an iToken stands, in the words the pages use. */
 export type IStatus = ITokenStatus | "not-launched";
@@ -40,7 +51,7 @@ export interface ITokenView {
   seed: Seed | null; //       its $200 seed, while it fills
 }
 
-export const isIToken = (t: string) => /^i[A-Z0-9]+$/.test(t) && !!STOCKS[t.slice(1)];
+export const isIToken = (t: string) => /^i[A-Z0-9]+$/.test(t) && !!STOCKS[t.slice(1)] && hasIToken(t.slice(1));
 export const iSymbol = (t: string) => `i${t}`;
 
 /** Exactly −1× the stock each day, starting at `start`. */
@@ -109,7 +120,7 @@ export function useITokens() {
 /** A stock's iToken as the pages show it. */
 export function iTokenOf(t: string): ITokenView | null {
   const stock = STOCKS[t];
-  if (!stock) return null;
+  if (!stock || !hasIToken(t)) return null;
   const symbol = iSymbol(t);
   const live = state.live.find((x) => x.stock === t || x.symbol === symbol) ?? null;
   const seed = state.seeds.find((s) => s.symbol === symbol) ?? null;

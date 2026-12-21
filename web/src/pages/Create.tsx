@@ -13,6 +13,7 @@ import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "..
 import { Steps } from "../components/Steps";
 import { InverseCert, StockCert } from "../components/Cert";
 import { BasketToken } from "../components/BasketToken";
+import { hasIToken, isIToken } from "../itokenView";
 import { StockLogo, go } from "../components/shared";
 import { DESK, PAYS, USES_DESK, cancelOrder, deskSeed, elysiumSeedTarget, hypeUsd, payUsd, SEED_FEE, type Pay } from "../desk";
 
@@ -222,18 +223,38 @@ export function Builder({ first }: { first?: string }) {
 
   // the basket as it will look: its token and its holdings
   const preview: Pick<Basket, "symbol" | "parts"> = { symbol: symbol || "NEW", parts: chosen.map((t) => ({ t, w: weights[t] ?? 0 })) };
-  const iList = here.map((t) => `i${t}`);
+  // only stocks Hyperliquid can short have an iToken
+  const iList = here.filter(hasIToken).map((t) => `i${t}`);
+  const nStocks = chosen.filter((t) => !isIToken(t)).length;
+  const nI = chosen.length - nStocks;
 
   return (
     <div className="builder">
       <div className="builder-picks">
         <div className="tabs" role="tablist" aria-label="Pick from">
-          {(["Stocks", "iTokens"] as const).map((x) => (
-            <button key={x} role="tab" aria-selected={tab === x} className={tab === x ? "on" : undefined} onClick={() => setTab(x)}>
-              {x}
-            </button>
-          ))}
+          {(["Stocks", "iTokens"] as const).map((x) => {
+            const c = x === "Stocks" ? nStocks : nI;
+            return (
+              <button key={x} role="tab" aria-selected={tab === x} className={tab === x ? "on" : undefined} onClick={() => setTab(x)}>
+                {x}
+                {c > 0 && <span className="tab-count">{c}</span>}
+              </button>
+            );
+          })}
         </div>
+        {/* everything picked, from both tabs, in one row: stocks and iTokens mix in one basket */}
+        {chosen.length > 0 && (
+          <div className="pick-tray" aria-label="Your picks">
+            {chosen.map((t) => (
+              <button key={t} className="pick-chip" onClick={() => toggle(t)} title={`Remove ${t}`}>
+                <StockLogo t={t} size={18} inverse={isIToken(t)} />
+                <span className="nocase">{t}</span>
+                <span className="dim">{weights[t] ?? 0}%</span>
+                <X size={12} />
+              </button>
+            ))}
+          </div>
+        )}
         <p className="dim" style={{ fontSize: 13, margin: "14px 0 18px", lineHeight: 1.5 }}>
           {tab === "Stocks"
             ? `Pick 3 to ${MAX_PICKS} holdings on ${CURRENT.name}. Tap a card to add or remove it.`

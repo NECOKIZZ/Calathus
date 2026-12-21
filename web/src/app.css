@@ -1034,3 +1034,31 @@
 .pay-pick { display: inline-flex; border: 1px solid var(--line-2); border-radius: 999px; padding: 3px; gap: 2px; background: var(--bg-2); }
 .pay-pick button { height: 28px; padding: 0 14px; border-radius: 999px; font: 500 12.5px/1 var(--sans, inherit); color: var(--text-2); }
 .pay-pick button.on { background: var(--text); color: var(--bg); }
+
+/* ---------------------------------------------------------------- round 4 */
+/* an iToken's logo: the stock's, in a contrasting ring */
+.logo-inv { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text); }
+.scard-inv .scard-badge { box-shadow: 0 0 0 2px #0b0c0e; }
+.i-chip .logo-inv { margin-right: 6px; vertical-align: middle; }
+.flip-none { cursor: default; color: var(--text-3); font-size: 11.5px; }
+.tok-head-side { margin-left: auto; display: grid; gap: 6px; justify-items: end; text-align: right; align-self: center; }
+@media (max-width: 720px) {
+  .tok-head { flex-wrap: wrap; }
+  .tok-head-side { margin-left: 0; justify-items: start; text-align: left; width: 100%; }
+}
+.short-pos { margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--line); }
+.short-pos .facts { margin-top: 14px; }
+.tab-count { margin-left: 6px; font: 500 11px/1 var(--f-mono); padding: 2px 6px; border-radius: 999px; background: var(--bg-2); color: var(--text-2); vertical-align: 1px; }
+.pick-tray { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 0; }
+.pick-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 6px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--bg-2); font-size: 12.5px; color: var(--text); }
+.pick-chip:hover { border-color: var(--text-3); }
+/* live activity */
+.act-head { display: flex; align-items: center; gap: 14px; margin: 4px 0 18px; flex-wrap: wrap; }
+.act-live { display: inline-flex; align-items: center; gap: 8px; font: 500 12px/1 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; }
+.act-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent, #9be15d); box-shadow: 0 0 0 0 rgba(155,225,93,.6); animation: act-pulse 1.6s infinite; }
+@keyframes act-pulse { 0% { box-shadow: 0 0 0 0 rgba(155,225,93,.55); } 70% { box-shadow: 0 0 0 8px rgba(155,225,93,0); } 100% { box-shadow: 0 0 0 0 rgba(155,225,93,0); } }
+.act-row { cursor: pointer; animation: act-in .5s ease-out; }
+@keyframes act-in { from { background: color-mix(in srgb, var(--accent, #9be15d) 14%, transparent); } to { background: transparent; } }
+.act-kind { display: inline-block; font: 500 12px/1 var(--f-text); padding: 5px 9px; border-radius: 999px; background: var(--bg-2); color: var(--text-2); }
+.act-kind.k-buy, .act-kind.k-seed { color: var(--up); background: color-mix(in srgb, var(--up) 12%, transparent); }
+.act-kind.k-redeem, .act-kind.k-cancel { color: var(--down); background: color-mix(in srgb, var(--down) 12%, transparent); }

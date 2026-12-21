@@ -10,6 +10,7 @@ import { FlipCert } from "../components/Cert";
 import { BasketMark, Change, Stat, go } from "../components/shared";
 import { CURRENT } from "../chains";
 import { StocksTab } from "./Stocks";
+import { ActivityTab } from "./Activity";
 import { USES_DESK } from "../desk";
 import { Seeding } from "./Seeding";
 
@@ -29,6 +30,7 @@ export const MARKET_TABS = [
   { key: "baskets", label: "Baskets" },
   { key: "stocks", label: "Stocks" },
   { key: "seeding", label: "Seeding" },
+  { key: "activity", label: "Activity" },
   { key: "new", label: "New" },
 ] as const;
 type TabKey = (typeof MARKET_TABS)[number]["key"];
@@ -147,6 +149,7 @@ export function Markets({ tab: tabIn }: { tab?: string }) {
         )}
         {tab === "stocks" && <StocksTab />}
         {tab === "seeding" && <Seeding embedded />}
+        {tab === "activity" && <ActivityTab />}
         {tab === "new" && (
           <div>
             <p className="muted" style={{ margin: "24px 0 8px", fontSize: 15 }}>

@@ -17,8 +17,10 @@ import { STOCKS } from "./data";
 import "./app.css";
 
 /** A thin line under the nav on a chain whose contracts aren't deployed yet: real prices, demo baskets. */
+/** Only on a local fork, for testing: the preview itself says so where it matters (buttons that open
+ *  when the chain goes live, "Example" on example numbers). */
 function PreviewBar({ landing }: { landing: boolean }) {
-  if (landing || (DEPLOYMENT && !LOCAL_FORK)) return null;
+  if (landing || !LOCAL_FORK || !DEPLOYMENT) return null;
   return (
     <div className="preview-bar">
       <div className="wrap">
@@ -66,7 +68,9 @@ export default function App() {
   // Stocks, iTokens and Seeding used to be pages of their own; they're tabs on Markets now, and every
   // stock's page turns over to its iToken. The old addresses still open the right place.
   const page =
-    route[0] === "markets" ? (
+    route[0] === "activity" ? (
+      <Markets tab="activity" />
+    ) : route[0] === "markets" ? (
       <Markets tab={route[1]} />
     ) : route[0] === "basket" && route[1] ? (
       <BasketPage id={route[1]} />

@@ -81,7 +81,7 @@ export const LINKS = [
   { href: "#/learn", label: "Docs", key: "learn" },
 ];
 /** Pages that sit under Markets light up its tab. */
-export const MARKET_ROUTES = ["markets", "basket", "stock", "stocks", "itokens", "seeding", "seed", "create"];
+export const MARKET_ROUTES = ["markets", "basket", "stock", "stocks", "itokens", "seeding", "seed", "create", "activity"];
 
 /** Light or dark: follows the device until the visitor picks one (remembered on this browser). */
 function useTheme(): ["light" | "dark", () => void] {
@@ -245,10 +245,14 @@ export function Footer() {
 }
 
 // ------------------------------------------------------------------ data cells
-export function StockLogo({ t, size = 28 }: { t: string; size?: number }) {
-  const src = logoOf(t);
+/** A stock's logo. `inverse` marks its iToken: the same logo in a dark ring, so iNVDA never reads as NVDA. */
+export function StockLogo({ t, size = 28, inverse }: { t: string; size?: number; inverse?: boolean }) {
+  const src = logoOf(t.replace(/^i(?=[A-Z])/, ""));
   return (
-    <span style={{ width: size, height: size, borderRadius: "50%", overflow: "hidden", background: "#fff", flex: "none", boxShadow: "0 0 0 2px var(--bg)", display: "inline-block" }}>
+    <span
+      className={inverse ? "logo-inv" : undefined}
+      style={{ width: size, height: size, borderRadius: "50%", overflow: "hidden", background: "#fff", flex: "none", boxShadow: inverse ? undefined : "0 0 0 2px var(--bg)", display: "inline-block" }}
+    >
       {src && <img src={src} alt={t} width={size} height={size} />}
     </span>
   );
