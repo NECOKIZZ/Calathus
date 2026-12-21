@@ -198,7 +198,7 @@ export function Tape() {
 // ------------------------------------------------------------------ footer
 const COLS: { title: string; links: [string, string][] }[] = [
   { title: "Product", links: [["Markets", "#/markets"], ["Stocks and iTokens", "#/markets/stocks"], ["League", "#/league"], ["Create a basket", "#/create"]] },
-  { title: "Chains", links: [["Elysium", "?chain=elysium#/markets"], ["Robinhood Chain", "?chain=robinhood#/markets"], ["Base", "?chain=base#/markets"]] },
+  { title: "Chains", links: [["Elysium", "#/markets"]] },
   { title: "Developers", links: [["Docs", "#/learn"], ["Contracts", "#/"], ["GitHub", "#/"]] },
   { title: "Company", links: [["About", "#/"], ["Careers", "#/"], ["Contact", "#/"]] },
   { title: "Legal", links: [["Terms", "#/"], ["Privacy", "#/"], ["Risk disclosure", "#/"]] },
