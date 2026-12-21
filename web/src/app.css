@@ -392,9 +392,6 @@
 .tok-logo.inv {
   background: #f3efe4;
 }
-.tok-logo.inv > span {
-  box-shadow: 0 0 0 2px #123e2b !important;
-}
 .tok-title {
   font-size: clamp(36px, 5.5vw, 56px);
   overflow-wrap: anywhere;

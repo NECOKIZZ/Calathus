@@ -273,7 +273,7 @@ export function StockPage({ t }: { t: string }) {
         <div className="tok-main">
           <header className="tok-head">
             <span className={`tok-logo${inverse ? " inv" : ""}`}>
-              <StockLogo t={ticker} size={48} />
+              <StockLogo t={ticker} size={48} inverse={inverse} />
             </span>
             <div style={{ minWidth: 0 }}>
               <h1 className="display tok-title">{inverse ? v.symbol : s.name}</h1>
