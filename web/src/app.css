@@ -1059,3 +1059,87 @@
 .act-kind { display: inline-block; font: 500 12px/1 var(--f-text); padding: 5px 9px; border-radius: 999px; background: var(--bg-2); color: var(--text-2); }
 .act-kind.k-buy, .act-kind.k-seed { color: var(--up); background: color-mix(in srgb, var(--up) 12%, transparent); }
 .act-kind.k-redeem, .act-kind.k-cancel { color: var(--down); background: color-mix(in srgb, var(--down) 12%, transparent); }
+
+/* Chart / band switcher and the Transactions / Baskets tabs on an iToken's page */
+.tok-views {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-1);
+}
+.tok-views button {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.tok-views button.on {
+  color: var(--text);
+  background-color: var(--bg-2);
+  background-image: var(--sheen);
+  border-color: var(--line-2);
+}
+.tok-views-lg button {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 15px;
+}
+
+/* Leverage band: the runner's range around 1×, with the hedge's position in it */
+.lev-band {
+  padding: 18px 0 4px;
+}
+.lev-track {
+  position: relative;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+}
+.lev-range {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.lev-target {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 0;
+  border-left: 1.5px dashed var(--text-3);
+}
+.lev-now {
+  position: absolute;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--bg-1);
+  transition: left 0.6s ease;
+}
+.lev-now.out {
+  background: #d4452b;
+}
+.lev-scale {
+  position: relative;
+  height: 18px;
+  margin-top: 8px;
+  font-size: 11px;
+}
+.lev-scale span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.tx-tbl td {
+  font-size: 13.5px;
+}

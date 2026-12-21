@@ -11,6 +11,7 @@ import { DEPLOYMENT, IS_TESTNET } from "./chains";
 import { PREVIEW, STOCKS, seeded, stockHistory, type Stock } from "./data";
 import { HYPER, readITokens, type IToken, type ITokenStatus } from "./itokens";
 import { readInverseSeeds, type Seed } from "./seeding";
+import { readCache, writeCache } from "./cache";
 import shortPerps from "../../markets/short-perps.json";
 
 // An iToken shorts the stock's perp on Hyperliquid, so only a stock with one can have an iToken
@@ -42,6 +43,7 @@ export interface ITokenView {
   token: Address | null; //   its HyperEVM (or this chain's) contract, once deployed
   status: IStatus;
   price: number; //           dollars per share: the live NAV, or the example's
+  priceSettling: boolean; //  the price is the last reading while money settles, not a tradable one
   change24h: number; //       −1× the stock's day, which is what the token is built to do
   history: number[]; //       30 days of share prices
   ideal: number[]; //         exactly −1× the stock each day, from the same start
@@ -79,7 +81,10 @@ function exampleOf(t: string) {
 
 // ------------------------------------------------------------------ the store
 type State = { live: IToken[]; seeds: Seed[]; loaded: boolean; version: number };
-let state: State = { live: [], seeds: [], loaded: false, version: 0 };
+// Start from the last reading this browser saw, so cards and pages draw at once; the chain read
+// below replaces it within a second or two.
+const cached = readCache<{ live: IToken[]; seeds: Seed[] }>("itokens");
+let state: State = { live: cached?.live ?? [], seeds: cached?.seeds ?? [], loaded: false, version: 0 };
 const subs = new Set<() => void>();
 let timer: ReturnType<typeof setInterval> | null = null;
 let me: Address | null = null;
@@ -87,6 +92,8 @@ let me: Address | null = null;
 async function load() {
   const [live, seeds] = await Promise.all([readITokens(me).catch(() => state.live), readInverseSeeds(me ?? undefined).catch(() => state.seeds)]);
   state = { live, seeds, loaded: true, version: state.version + 1 };
+  // the wallet's own holdings stay out of the cache
+  writeCache("itokens", { live: live.map((x) => ({ ...x, held: null, fresh: null })), seeds });
   subs.forEach((f) => f());
 }
 
@@ -131,14 +138,18 @@ export function iTokenOf(t: string): ITokenView | null {
 
   if (example) {
     const status: IStatus = seed ? (seed.status === "seeded" ? "open" : "seeding") : "not-launched";
-    return { symbol, stock, token: null, status, price: ex.history[ex.history.length - 1], change24h, ...ex, example: true, live: null, seed };
+    return { symbol, stock, token: null, status, price: ex.history[ex.history.length - 1], priceSettling: false, change24h, ...ex, example: true, live: null, seed };
   }
 
   const fromDeployment = Object.entries(DEPLOYMENT?.inverse ?? {}).find(([sym, v]) => sym === symbol || v.stock === t);
   const token = live?.token ?? (fromDeployment?.[1].token as Address | undefined) ?? null;
   const status: IStatus = live ? live.status : seed ? (seed.status === "seeded" ? "open" : "seeding") : "not-launched";
-  const price = live?.navUsd ?? null;
+  // A live token keeps showing its price while money settles (a few seconds after each move): the
+  // card and page read "settling" rather than "not live yet". Trades still wait for a trusted price.
+  const price = live?.navUsd ?? live?.lastNavUsd ?? null;
+  const priceSettling = !!live && live.navUsd === null && price !== null;
   // No price history is kept on chain yet: the line is −1× the stock's closes, ending at today's NAV.
   const ideal = price ? inverseOf(stockHistory(t), 1).map((v, _, a) => (v / a[a.length - 1]) * price) : [];
-  return { symbol, stock, token, status, price: price ?? 0, change24h, history: ideal, ideal, gapAvg: null, gapMax: null, example: false, live, seed };
+  // The token's own line starts at its first stored price; until then it's today's price alone.
+  return { symbol, stock, token, status, price: price ?? 0, priceSettling, change24h, history: price ? [price] : [], ideal, gapAvg: null, gapMax: null, example: false, live, seed };
 }
