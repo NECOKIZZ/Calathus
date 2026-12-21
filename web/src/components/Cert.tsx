@@ -2,7 +2,9 @@
 // themes, a hairline white border, a deep shadow, the mark in a small dark square top-right, the name
 // at the top, real logos and the number at the bottom. Stocks use the same card with their own logo.
 import type { CSSProperties } from "react";
+import { useState } from "react";
 import { BASKETS, STOCKS, logoOf, usd, type Basket } from "../data";
+import { hasIToken, iTokenOf, isIToken, useITokens } from "../itokenView";
 import { Mark, go } from "./shared";
 import { BRAND_COLOR } from "../brandColors";
 import { CARD_COLOR } from "../cardColors";
@@ -155,14 +157,16 @@ function glow(c: string, l: string) {
 
 const arrow = (v: number) => `${v >= 0 ? "▲" : "▼"} ${Math.abs(v).toFixed(2)}%`;
 
-/** A stock token as a card: its ticker, name, logo, price and 24h change; optionally its weight in a basket. */
-export function StockCert({ t, size = "md", weight, style, onClick }: { t: string; size?: Size; weight?: number; style?: CSSProperties; onClick?: () => void }) {
+/** A stock token as a card: its ticker, name, logo, price and 24h change; optionally its weight in a basket.
+ *  The + starts a basket with this stock (`plus` shows it on the medium card too). `plain`: no + at all,
+ *  for cards on the landing page, which only show the product. */
+export function StockCert({ t, size = "md", weight, style, onClick, plain, plus }: { t: string; size?: Size; weight?: number; style?: CSSProperties; onClick?: () => void; plain?: boolean; plus?: boolean }) {
   const s = STOCKS[t];
   if (!s) return null;
   const d = SC[size];
   const col = CARD_COLOR[t] ?? { c: "#4FAE12", l: "#EBF7E2" };
   const src = logoOf(t);
-  const px = tickerPx(t.length, size);
+  const px = Math.min(tickerPx(t.length, size), fitTicker(t, size));
   const up = s.change24h >= 0;
   return (
     <div
@@ -198,7 +202,7 @@ export function StockCert({ t, size = "md", weight, style, onClick }: { t: strin
               <div className="scard-p">{usd(s.price)}</div>
               <div className={`scard-c ${up ? "u" : "d"}`}>{arrow(s.change24h)}</div>
             </div>
-            {size === "lg" && (
+            {(size === "lg" || plus) && !plain && (
               <button
                 className="scard-plus"
                 aria-label={`Start a basket with ${s.name}`}
@@ -216,6 +220,147 @@ export function StockCert({ t, size = "md", weight, style, onClick }: { t: strin
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+const NAMES_SHORT = (n: string) => n.replace(/\s*\(.*\)$/, "");
+
+// Archivo Black's advance widths, in em, for fitting a ticker to the card. Wide letters, narrow ones
+// and the small i differ a lot, so iGOOGL needs a smaller size than GOOGL to stay inside the frame.
+const GLYPH: Record<string, number> = { i: 0.36, I: 0.4, J: 0.62, M: 0.98, W: 1.1, Q: 0.86, O: 0.86, G: 0.84, D: 0.82, C: 0.78, "1": 0.6 };
+const emWidth = (s: string) => [...s].reduce((w, ch) => w + (GLYPH[ch] ?? 0.76) - 0.04, 0);
+
+/** The largest ticker size (up to the stock card's) that fits inside the card's frame. */
+function fitTicker(sym: string, size: Size) {
+  const room = SC[size].w - SC[size].pad * 2 - (size === "sm" ? 2 : 6);
+  return Math.min(tickerPx(sym.length - (sym.startsWith("i") ? 1 : 0), size), Math.floor(room / emWidth(sym)));
+}
+
+/** An iToken as a card: the stock card with its colours turned over. Where the stock card runs from
+ *  black at the top through its colour to light, the iToken runs from paper through the same colour to
+ *  dark, with ink type, a −1× tag and a paper price bar. Logo, watermark and layout stay where they are
+ *  on the stock's card. `t` is the stock's ticker (NVDA for iNVDA). */
+export function InverseCert({ t, size = "md", weight, style, onClick, plus }: { t: string; size?: Size; weight?: number; style?: CSSProperties; onClick?: () => void; plus?: boolean }) {
+  useITokens();
+  const s = STOCKS[t];
+  const v = iTokenOf(t);
+  if (!s || !v) return null;
+  const d = SC[size];
+  const col = CARD_COLOR[t] ?? { c: "#4FAE12", l: "#EBF7E2" };
+  const src = logoOf(t);
+  const sym = v.symbol;
+  const px = fitTicker(sym, size);
+  const up = v.change24h >= 0;
+  const priced = v.price > 0;
+  return (
+    <div
+      className={`scard scard-inv scard-${size}`}
+      onClick={onClick}
+      style={{ width: d.w, height: d.h, borderRadius: d.r, cursor: onClick ? "pointer" : undefined, ["--c" as string]: col.c, ["--frame-r" as string]: `${Math.max(4, d.r - 7)}px`, ...style }}
+      aria-label={`${sym}, inverse ${s.name}`}
+    >
+      <div className="scard-glow" style={{ background: glowInv(col.c) }} />
+      {src && size !== "sm" && <img className="scard-wm" src={src} alt="" aria-hidden style={{ width: d.wm[0], height: d.wm[0], right: d.wm[1], top: d.wm[2] }} />}
+      <div className="scard-in" style={{ padding: d.pad }}>
+        <div className="scard-top">
+          <span className="scard-kind" style={{ fontSize: size === "lg" ? 9.5 : 8 }}>
+            <Mark size={size === "lg" ? 18 : size === "md" ? 14 : 12} accent="#123e2b" />
+            <span className="scard-x">−1×</span>
+            {weight !== undefined && size !== "sm" && <span className="scard-w">{weight}%</span>}
+          </span>
+          <span className="scard-badge" style={{ width: d.badge, height: d.badge }}>
+            {src && <img src={src} alt={t} />}
+          </span>
+        </div>
+        <div className="scard-tk" style={{ fontSize: px, marginTop: size === "lg" ? 24 : size === "md" ? 16 : 12 }}>
+          {sym}
+        </div>
+        <div className="scard-tk scard-tk-o" style={{ fontSize: px }} aria-hidden>
+          {sym}
+        </div>
+        {size === "lg" && <div className="scard-name">Inverse {NAMES_SHORT(s.name)}</div>}
+        {size === "sm" ? (
+          weight !== undefined && <div className="scard-bar scard-bar-sm">{weight}%</div>
+        ) : (
+          <div className={`scard-bar ${size === "lg" ? "" : "scard-bar-md"}`}>
+            <div>
+              <div className="scard-p">{priced ? usd(v.price, v.price < 10 ? 4 : 2) : "—"}</div>
+              <div className={`scard-c ${up ? "u" : "d"}`}>{priced ? arrow(v.change24h) : "Not live yet"}</div>
+            </div>
+            {(size === "lg" || plus) && (
+              <button
+                className="scard-plus"
+                aria-label={`Buy ${sym}`}
+                title={`Buy ${sym}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  go(`/stock/${sym}`);
+                }}
+              >
+                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
+                  <path d="M6 1v10M1 6h10" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The stock card's glow with black and light swapped: paper at the top, the colour, then dark. */
+function glowInv(c: string) {
+  const dark = mix(c, "#0b0c0e", 0.62);
+  return [
+    `radial-gradient(38% 20% at 28% 66%, ${c} 0%, transparent 100%)`,
+    `radial-gradient(30% 26% at 70% 58%, ${c} 0%, transparent 100%)`,
+    `radial-gradient(34% 16% at 64% 88%, ${dark} 0%, transparent 100%)`,
+    `linear-gradient(180deg, #f3efe4 0%, #f3efe4 36%, ${mix(c, "#f3efe4", 0.55)} 50%, ${c} 66%, ${c} 74%, ${dark} 100%)`,
+  ].join(",");
+}
+
+/** Any token a basket can hold, as its card: a stock, or an iToken (iNVDA). */
+export function TokenCert(p: { t: string; size?: Size; weight?: number; style?: CSSProperties; onClick?: () => void; plus?: boolean }) {
+  return isIToken(p.t) ? <InverseCert {...p} t={p.t.slice(1)} /> : <StockCert {...p} />;
+}
+
+/** A stock's card with its iToken on the back. The flip button (or `flipped` from outside) turns it over;
+ *  a click on either face opens that token's page. */
+export function FlipCert({ t, size = "md", flipped, onFlip, plus, open = true }: { t: string; size?: Size; flipped?: boolean; onFlip?: (b: boolean) => void; plus?: boolean; open?: boolean }) {
+  const [own, setOwn] = useState(false);
+  const f = flipped ?? own;
+  const d = SC[size];
+  const set = (b: boolean) => (onFlip ? onFlip(b) : setOwn(b));
+  // no short market on Hyperliquid: no iToken to turn over to
+  if (!hasIToken(t)) {
+    return (
+      <div className="flip" style={{ width: d.w }}>
+        <StockCert t={t} size={size} plus={plus} onClick={open ? () => go(`/stock/${t}`) : undefined} />
+        <span className="flip-btn flip-none" title={`Hyperliquid has no short market for ${t} yet, so it has no iToken`}>
+          No iToken yet
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div className={`flip${f ? " is-flipped" : ""}`} style={{ width: d.w }}>
+      <div className="flip-in" style={{ width: d.w, height: d.h }}>
+        <div className="flip-face" aria-hidden={f}>
+          <StockCert t={t} size={size} plus={plus} onClick={open ? () => go(`/stock/${t}`) : () => set(true)} />
+        </div>
+        <div className="flip-face flip-back" aria-hidden={!f}>
+          <InverseCert t={t} size={size} plus={plus} onClick={open ? () => go(`/stock/i${t}`) : () => set(false)} />
+        </div>
+      </div>
+      <button className="flip-btn" onClick={() => set(!f)} aria-pressed={f} title={f ? `Show ${t}` : `Show i${t}, its inverse`}>
+        <span className={f ? undefined : "on"}>{t}</span>
+        <svg width="14" height="10" viewBox="0 0 14 10" aria-hidden>
+          <path d="M1 3h11l-2.5-2.5M13 7H2l2.5 2.5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <span className={f ? "on" : undefined}>i{t}</span>
+      </button>
     </div>
   );
 }

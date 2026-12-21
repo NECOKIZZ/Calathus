@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { BASKETS, CHAIN, PREVIEW, STOCKS, tracking, usd, weekReturn } from "../data";
+import { BASKETS, CHAIN, MODE_LABEL, MODE_NOTE, PREVIEW, STOCKS, tracking, usd } from "../data";
 import { TradePanel } from "../components/TradePanel";
 import { useBasketStatus } from "../baskets";
-import { StockCert } from "../components/Cert";
+import { TokenCert } from "../components/Cert";
 import { BasketMark, Change, Line, Reveal, Stat, go } from "../components/shared";
 import { CURRENT } from "../chains";
+import { CopyAddress } from "./Stocks";
+import { WeightBar } from "../components/WeightBar";
 
 
 /** Two series on one scale: the token's market price and its NAV (what's inside). */
@@ -76,6 +78,8 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
   const price = live ? b.price : tr.market[tr.market.length - 1];
   const navNow = tr.nav[tr.nav.length - 1];
   const month = (b.history[b.history.length - 1] / b.history[0] - 1) * 100;
+  // shares out: the vault's own supply once live; on the preview, the League stake at today's price
+  const supplyNow = live ? b.supply ?? 0 : price > 0 ? b.staked / price : 0;
 
   return (
     <div className="wrap" style={{ paddingTop: 32 }}>
@@ -83,18 +87,28 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
         <a href="#/markets">MARKETS</a> <ChevronRight size={13} /> <span className="muted">{b.name.toUpperCase()}</span>
       </div>
 
-      {/* header: the token, its price, the numbers on hairlines */}
-      <div style={{ display: "flex", alignItems: "center", gap: 20, marginTop: 40 }}>
+      {/* header, like a token page: the basket as one token, its name, its contract at the side */}
+      <header className="tok-head" style={{ marginTop: 32 }}>
         <BasketMark basket={b} size={72} />
-        <div>
-          <h1 className="display" style={{ fontSize: 64 }}>
-            {b.name} <span className="dim" style={{ fontFamily: "var(--f-text)", fontSize: 22, letterSpacing: 0 }}>{b.symbol}</span>
+        <div style={{ minWidth: 0 }}>
+          <h1 className="display tok-title">
+            {b.name} <span className="dim" style={{ fontFamily: "var(--f-text)", fontSize: 20, letterSpacing: 0 }}>{b.symbol}</span>
           </h1>
-          <div className="muted" style={{ fontSize: 15, marginTop: 8 }}>
-            {[b.creator && `by ${b.creator}`, CHAIN.name].filter(Boolean).join(" · ")}
-          </div>
+          <div className="tok-sub">{[b.creator && `by ${b.creator}`, MODE_LABEL[b.mode]].filter(Boolean).join(" · ")}</div>
         </div>
+        <div className="tok-head-side">
+          <span className="eyebrow" style={{ fontSize: 10 }}>
+            Contract
+          </span>
+          {b.address ? <CopyAddress a={b.address} /> : <span className="dim mono" style={{ fontSize: 13 }}>Deployed at launch</span>}
+        </div>
+      </header>
+      <div className="tok-meta">
+        <span className="dim" title={MODE_NOTE[b.mode]}>
+          {MODE_LABEL[b.mode]}: {MODE_NOTE[b.mode].split(".")[0].toLowerCase()}
+        </span>
       </div>
+      <WeightBar parts={b.parts} />
       <div style={{ display: "flex", alignItems: "baseline", gap: 16, marginTop: 36, flexWrap: "wrap" }}>
         <span className="figure" style={{ fontSize: 64 }}>
           {usd(price)}
@@ -106,21 +120,15 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
         </span>
       </div>
       <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 32, marginTop: 40 }}>
-        {live ? (
-          <>
-            <Stat label="Shares" value={(b.supply ?? 0).toLocaleString("en-US", { maximumFractionDigits: 2 })} />
-            <Stat label="Held inside" value={usd(b.price * (b.supply ?? 0))} />
-            <Stat label="Stocks" value={b.parts.length} />
-            <Stat label="Mode" value={b.mode} />
-          </>
-        ) : (
-          <>
-            <Stat label="30 days" value={<Change v={month} digits={1} />} />
-            <Stat label="This week" value={<Change v={weekReturn(b)} digits={1} />} />
-            <Stat label="In League" value={usd(b.staked, 0)} />
-            <Stat label="Holders" value={b.holders} />
-          </>
-        )}
+        <Stat
+          label="Circulating supply"
+          value={supplyNow.toLocaleString("en-US", { maximumFractionDigits: supplyNow >= 100 ? 0 : 2 })}
+          size={32}
+          sub={live ? "Minted minus redeemed" : "Minted minus redeemed, example"}
+        />
+        <Stat label="Held inside" value={usd((live ? b.price : navNow) * supplyNow, 0)} size={32} sub={`${b.parts.length} stocks at the price feed`} />
+        <Stat label="30 days" value={<Change v={month} digits={1} />} size={32} sub={live ? undefined : "Example"} />
+        <Stat label="In League" value={usd(b.staked, 0)} size={32} sub="Staked behind it this week" />
       </div>
 
       {/* the creator's case */}
@@ -184,7 +192,7 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
       <section style={{ marginTop: 96 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "end" }}>
           <div>
-            <div className="eyebrow">Inside · {b.mode}</div>
+            <div className="eyebrow">Inside · {MODE_LABEL[b.mode]}</div>
             <h2 className="display h3" style={{ marginTop: 16 }}>
               {b.parts.length} stocks, <span className="serif">held for you.</span>
             </h2>
@@ -196,7 +204,7 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
         <div style={{ display: "flex", gap: 20, marginTop: 36, flexWrap: "wrap" }}>
           {b.parts.map((p, i) => (
             <Reveal key={p.t} delay={i * 80}>
-              <StockCert t={p.t} size="md" weight={p.w} onClick={() => go(`/stock/${p.t}`)} />
+              <TokenCert t={p.t} size="md" weight={p.w} onClick={() => go(`/stock/${p.t}`)} />
               <div style={{ marginTop: 16, height: 2, background: "var(--line-2)" }}>
                 <div style={{ height: 2, width: `${p.w * 2}%`, maxWidth: "100%", background: "var(--text)" }} />
               </div>
@@ -212,7 +220,7 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
       <section style={{ marginTop: 96 }}>
         <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 32 }}>
           {[
-            ["01", "Rider", "Holds the same stocks forever. Never trades."],
+            ["01", MODE_LABEL[b.mode], MODE_NOTE[b.mode]],
             ["02", "Redeem", "Burn the token, receive the stocks. No fee."],
             ["03", "Priced live", `${CURRENT.priceSource} prices for ${b.parts.map((p) => p.t).join(", ")}.`],
           ].map(([n, k, t]) => (
@@ -259,9 +267,9 @@ function LiveFacts({ b }: { b: (typeof BASKETS)[number] }) {
           const s = STOCKS[p.t];
           return (
             <div key={p.t} className="hold-row" style={{ display: "grid", gap: 16, padding: "16px 0", borderBottom: "1px solid var(--line)", fontSize: 15 }}>
-              <span>
+              <a href={`#/stock/${p.t}`}>
                 <b style={{ fontWeight: 600 }}>{p.t}</b> <span className="dim mono" style={{ fontSize: 12 }}>{s?.symbol}</span>
-              </span>
+              </a>
               <span className="num muted" style={{ textAlign: "right" }}>
                 {p.w}%
               </span>

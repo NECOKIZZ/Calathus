@@ -1,9 +1,18 @@
-import { useState } from "react";
+// Markets: the app's front door. It opens on making a basket, then everything there is to buy in tabs
+// (like Montra's market list): Baskets, Stocks (each with its iToken), Seeding and New. The figures
+// sit under the list. Each tab has its own address (#/markets/stocks) so a link can open it.
+import { useState, type ReactNode } from "react";
+import { ArrowUpRight, Plus } from "lucide-react";
 import { BASKETS, STOCKS, PRICES_AT, usd } from "../data";
 import { round } from "../league";
 import { BasketTable } from "../components/BasketTable";
-import { BasketMark, Change, Stat, StockLogo, go } from "../components/shared";
+import { FlipCert } from "../components/Cert";
+import { BasketMark, Change, Stat, go } from "../components/shared";
 import { CURRENT } from "../chains";
+import { StocksTab } from "./Stocks";
+import { ActivityTab } from "./Activity";
+import { USES_DESK } from "../desk";
+import { Seeding } from "./Seeding";
 
 const TAGS: Record<string, string[]> = {
   "ai-kings": ["Tech", "Chips"],
@@ -12,11 +21,22 @@ const TAGS: Record<string, string[]> = {
   "chip-stack": ["Chips"],
   frontier: ["Bold"],
   steady: ["Core"],
+  memory: ["Chips"],
+  "big-seven": ["Tech", "Core"],
 };
 const FILTERS = ["Any", "Tech", "Chips", "Core", "Bold"];
 
+export const MARKET_TABS = [
+  { key: "baskets", label: "Baskets" },
+  { key: "stocks", label: "Stocks" },
+  { key: "seeding", label: "Seeding" },
+  { key: "activity", label: "Activity" },
+  { key: "new", label: "New" },
+] as const;
+type TabKey = (typeof MARKET_TABS)[number]["key"];
+
 /** A side list with a title row on a hairline (Montra's "Moving now"). */
-function Rail({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
+function Rail({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", paddingBottom: 14 }}>
@@ -28,127 +48,138 @@ function Rail({ title, note, children }: { title: string; note?: string; childre
   );
 }
 
-export function Markets() {
-  const [tab, setTab] = useState<"Baskets" | "Stocks">("Baskets");
+/** The first thing in the app: make your own basket. Three stock cards, the middle one showing its iToken. */
+function CreateHero() {
+  const picks = ["NVDA", "TSLA", "MSFT", "AMZN", "GOOGL", "META", "AAPL", "SPY"].filter((t) => STOCKS[t]).slice(0, 3);
+  return (
+    <section className="create-hero plate plate-lit">
+      <div className="create-copy">
+        <div className="eyebrow">Your own basket · {CURRENT.name}</div>
+        <h1 className="display create-title">
+          Build a basket <span className="serif">of stocks.</span>
+        </h1>
+        <p className="muted create-lead">Pick 3 to 10 stocks, set the weights and seed it{USES_DESK ? " with HYPE or USDC" : " with $10"}. It's a token from its first block, and it always redeems for the stocks inside.</p>
+        <div className="create-actions">
+          <a className="btn btn-lime" href="#/create">
+            <Plus size={16} /> Create a basket
+          </a>
+          <a className="btn-text link-u" href="#/learn">
+            How baskets work
+          </a>
+        </div>
+      </div>
+      <div className="create-fan" aria-hidden>
+        {picks.map((t, i) => (
+          <div key={t} className={`create-fan-card c${i}`}>
+            <FlipCert t={t} size="md" flipped={i === 1} />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function Markets({ tab: tabIn }: { tab?: string }) {
+  const tab: TabKey = (MARKET_TABS.find((x) => x.key === tabIn)?.key ?? "baskets") as TabKey;
   const [f, setF] = useState("Any");
   const r = round();
   const movers = [...BASKETS].sort((a, b) => Math.abs(b.change24h) - Math.abs(a.change24h)).slice(0, 5);
   const rows = BASKETS.filter((b) => f === "Any" || TAGS[b.id]?.includes(f));
-  const stocks = Object.values(STOCKS).sort((a, b) => a.ticker.localeCompare(b.ticker));
+  // the factory lists baskets oldest first; the demo list is in the order they were "made"
+  const newest = [...BASKETS].reverse().slice(0, 6);
   // held in baskets: from the chain when live (NAV × shares); a demo estimate in preview
   const tvl = BASKETS.reduce((s, b) => s + (b.address ? b.price * (b.supply ?? 0) : b.staked * 3.2), 0);
+  const live = Object.values(STOCKS).some((x) => x.live);
 
   return (
-    <div className="wrap" style={{ paddingTop: 56 }}>
-      <h1 className="display" style={{ fontSize: 56 }}>
-        Markets
-      </h1>
+    <div className="wrap mk">
+      <CreateHero />
 
-      <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 32, marginTop: 40 }}>
+      <div className="mk-head">
+        <h2 className="display mk-title">Markets</h2>
+        <a className="btn btn-white btn-sm" href="#/create">
+          <Plus size={15} /> Create a basket
+        </a>
+      </div>
+
+      <div className="tabs mk-tabs" role="tablist" aria-label="Markets">
+        {MARKET_TABS.map((t) => (
+          <button key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? "on" : undefined} onClick={() => go(t.key === "baskets" ? "/markets" : `/markets/${t.key}`)}>
+            {t.label}
+            {t.key === "baskets" && <span className="tab-n">{BASKETS.length}</span>}
+            {t.key === "stocks" && <span className="tab-n">{Object.keys(STOCKS).length}</span>}
+          </button>
+        ))}
+      </div>
+
+      <div className="mk-body">
+        {tab === "baskets" && (
+          <div className="mk-split">
+            <div style={{ minWidth: 0 }}>
+              <div className="mk-tools">
+                <div className="filters">
+                  {FILTERS.map((x) => (
+                    <button key={x} className={f === x ? "on" : undefined} onClick={() => setF(x)}>
+                      {x}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {rows.length ? <BasketTable rows={rows} compact /> : <EmptyBaskets />}
+            </div>
+            <aside className="mk-rail">
+              <Rail title="Moving now" note="24h">
+                {movers.map((b, i) => (
+                  <div key={b.id} onClick={() => go(`/basket/${b.id}`)} className="mover">
+                    <span className="dim" style={{ fontSize: 14 }}>{i + 1}</span>
+                    <BasketMark basket={b} size={32} />
+                    <span style={{ lineHeight: 1.3, minWidth: 0 }}>
+                      <span style={{ display: "block", fontWeight: 500, fontSize: 15 }}>{b.name}</span>
+                      <span className="dim" style={{ fontSize: 13 }}>{b.address ? `${b.parts.length} stocks` : `${b.holders} holders`}</span>
+                    </span>
+                    <span style={{ textAlign: "right", lineHeight: 1.3 }}>
+                      <span className="num" style={{ display: "block", fontSize: 15 }}>{usd(b.price)}</span>
+                      <Change v={b.change24h} />
+                    </span>
+                  </div>
+                ))}
+              </Rail>
+            </aside>
+          </div>
+        )}
+        {tab === "stocks" && <StocksTab />}
+        {tab === "seeding" && <Seeding embedded />}
+        {tab === "activity" && <ActivityTab />}
+        {tab === "new" && (
+          <div>
+            <p className="muted" style={{ margin: "24px 0 8px", fontSize: 15 }}>
+              The latest baskets, newest first.
+            </p>
+            {newest.length ? <BasketTable rows={newest} compact /> : <EmptyBaskets />}
+          </div>
+        )}
+      </div>
+
+      <div className="mk-stats">
         <Stat label="Held in baskets" value={usd(tvl, 0)} sub={`${BASKETS.length} basket${BASKETS.length === 1 ? "" : "s"}`} />
         <Stat label="League pot" value={usd(r.pot)} sub={`Ends in ${r.endsIn}`} />
         <Stat label="Stocks" value={Object.keys(STOCKS).length} sub={`with ${CURRENT.priceSource} prices`} />
-        <Stat label="Prices" value={Object.values(STOCKS).some((x) => x.live) ? "Live" : `${new Date(PRICES_AT).toUTCString().slice(17, 22)}`} sub={Object.values(STOCKS).some((x) => x.live) ? `${CURRENT.priceSource} feeds · ${CURRENT.name}` : `UTC snapshot · ${CURRENT.name}`} />
+        <Stat label="Prices" value={live ? "Live" : `${new Date(PRICES_AT).toUTCString().slice(17, 22)}`} sub={live ? `${CURRENT.priceSource} feeds · ${CURRENT.name}` : `UTC snapshot · ${CURRENT.name}`} />
       </div>
+      <a href="#/league" className="link-row" style={{ marginTop: 24 }}>
+        See the League table <ArrowUpRight size={16} />
+      </a>
+    </div>
+  );
+}
 
-      <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "1fr 288px", gap: 48, marginTop: 88 }}>
-        <div>
-          <div className="tabs">
-            {(["Baskets", "Stocks"] as const).map((t) => (
-              <button key={t} className={tab === t ? "on" : undefined} onClick={() => setTab(t)}>
-                {t}
-              </button>
-            ))}
-          </div>
-
-          {tab === "Baskets" ? (
-            <>
-              <div className="filters" style={{ margin: "20px 0 20px" }}>
-                {FILTERS.map((x) => (
-                  <button key={x} className={f === x ? "on" : undefined} onClick={() => setF(x)}>
-                    {x}
-                  </button>
-                ))}
-              </div>
-              <BasketTable rows={rows} compact />
-            </>
-          ) : (
-            <div style={{ overflowX: "auto", margin: "20px -12px 0" }}>
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th style={{ width: 32 }}>#</th>
-                    <th>Stock</th>
-                    <th className="r">Price</th>
-                    <th className="r">24h</th>
-                    <th className="r hide-sm">In baskets</th>
-                    <th className="r" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {stocks.map((s, i) => {
-                    const n = BASKETS.filter((b) => b.parts.some((p) => p.t === s.ticker)).length;
-                    return (
-                      <tr key={s.ticker} onClick={() => go(`/stock/${s.ticker}`)}>
-                        <td className="rank">{i + 1}</td>
-                        <td>
-                          <span style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                            <StockLogo t={s.ticker} size={32} />
-                            <span>
-                              <span style={{ fontWeight: 500 }}>{s.name}</span> <span className="dim">{s.ticker}</span>
-                            </span>
-                          </span>
-                        </td>
-                        <td className="r num">{usd(s.price)}</td>
-                        <td className="r">
-                          <Change v={s.change24h} />
-                        </td>
-                        <td className="r num hide-sm">{n || "—"}</td>
-                        <td className="r">
-                          <a href="#/create" className="btn-text" style={{ height: "auto", fontSize: 14 }} onClick={(e) => e.stopPropagation()}>
-                            Add to basket
-                          </a>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-
-        <aside className="hide-md" style={{ display: "grid", gap: 56, alignContent: "start" }}>
-          <Rail title="Moving now" note="24h">
-            {movers.map((b, i) => (
-              <div key={b.id} onClick={() => go(`/basket/${b.id}`)} style={{ display: "grid", gridTemplateColumns: "20px 32px 1fr auto", alignItems: "center", gap: 12, padding: "12px 0", cursor: "pointer" }}>
-                <span className="dim" style={{ fontSize: 14 }}>{i + 1}</span>
-                <BasketMark basket={b} size={32} />
-                <span style={{ lineHeight: 1.3 }}>
-                  <span style={{ display: "block", fontWeight: 500, fontSize: 15 }}>{b.name}</span>
-                  <span className="dim" style={{ fontSize: 13 }}>{b.address ? `${b.parts.length} stocks` : `${b.holders} holders`}</span>
-                </span>
-                <span style={{ textAlign: "right", lineHeight: 1.3 }}>
-                  <span className="num" style={{ display: "block", fontSize: 15 }}>{usd(b.price)}</span>
-                  <Change v={b.change24h} />
-                </span>
-              </div>
-            ))}
-          </Rail>
-          <Rail title="League" note={`Ends in ${r.endsIn}`}>
-            <div className="ruled">
-              <div className="muted" style={{ fontSize: 14 }}>Pot so far</div>
-              <div className="figure" style={{ fontSize: 40, marginTop: 10 }}>{usd(r.pot)}</div>
-              <div style={{ height: 2, background: "var(--line-2)", marginTop: 18 }}>
-                <div style={{ height: 2, width: `${r.elapsed * 100}%`, background: "var(--text)" }} />
-              </div>
-              <a href="#/league" className="btn-text" style={{ height: "auto", marginTop: 18, fontSize: 14 }}>
-                See the table
-              </a>
-            </div>
-          </Rail>
-        </aside>
-      </div>
+function EmptyBaskets() {
+  return (
+    <div className="empty">
+      <p className="muted" style={{ margin: 0 }}>No baskets on {CURRENT.name} yet.</p>
+      <a className="btn btn-lime btn-sm" href="#/create">
+        <Plus size={15} /> Be the first
+      </a>
     </div>
   );
 }

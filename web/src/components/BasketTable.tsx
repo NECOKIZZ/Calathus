@@ -1,4 +1,4 @@
-import { BASKETS, usd, type Basket } from "../data";
+import { BASKETS, MODE_LABEL, usd, type Basket } from "../data";
 import { BasketMark, Change, Line, Logos, go } from "./shared";
 
 const month = (b: Basket) => (b.history[b.history.length - 1] / b.history[0] - 1) * 100;
@@ -17,7 +17,7 @@ export function BasketTable({ rows = BASKETS, compact = false }: { rows?: Basket
             <th className="r hide-sm">30d</th>
             <th className="hide-md">Inside</th>
             {!compact && <th className="r hide-md">In League</th>}
-            <th className="r" />
+            <th className="r hide-sm" />
           </tr>
         </thead>
         <tbody>
@@ -32,7 +32,7 @@ export function BasketTable({ rows = BASKETS, compact = false }: { rows?: Basket
                       <span style={{ fontWeight: 500 }}>{b.name}</span> <span className="dim">{b.symbol}</span>
                     </span>
                     <span className="dim" style={{ display: "block", fontSize: 13 }}>
-                      {b.creator ? `by ${b.creator} · ` : ""}{b.parts.length} stocks · {b.mode.toLowerCase()}
+                      {b.creator ? `by ${b.creator} · ` : ""}{b.parts.length} holdings · {MODE_LABEL[b.mode].toLowerCase()}
                     </span>
                   </span>
                 </span>
@@ -48,12 +48,12 @@ export function BasketTable({ rows = BASKETS, compact = false }: { rows?: Basket
                 <Change v={month(b)} digits={1} />
               </td>
               <td className="hide-md">
-                <Logos basket={b} size={22} />
+                <Logos basket={b} size={22} link />
               </td>
               {!compact && <td className="r num hide-md">{usd(b.staked, 0)}</td>}
-              <td className="r">
+              <td className="r hide-sm">
                 <a href={`#/basket/${b.id}`} className="btn-text" style={{ height: "auto", fontSize: 14 }} onClick={(e) => e.stopPropagation()}>
-                  Mint
+                  Buy
                 </a>
               </td>
             </tr>

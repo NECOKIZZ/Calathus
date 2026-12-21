@@ -18,6 +18,8 @@ interface HyperEvmDeployment {
   chainId: number;
   usdc: Address;
   inverse: Record<string, { token: Address; stock: string }>;
+  /** HypeMinter: buy an iToken with HYPE in one transaction (scripts/deploy-hype-minter.mjs). */
+  hypeMinter?: Address;
 }
 
 const files = import.meta.glob("../../deployments/hyperevm*.json", { eager: true, import: "default" }) as Record<string, HyperEvmDeployment>;
@@ -45,6 +47,7 @@ const hyper = hyperChain && HYPER ? createPublicClient({ chain: hyperChain, tran
 
 export const inverseAbi = parseAbi([
   "function balanceOf(address) view returns (uint256)",
+  "function totalSupply() view returns (uint256)",
   "function seeded() view returns (bool)",
   "function mintsPaused() view returns (bool)",
   "function breakerTripped() view returns (bool)",
@@ -93,6 +96,17 @@ export interface IToken {
 
 const NOT_QUEUED = maxUint256; // mintOrQueue's queueId when the buy went through at once
 
+/** Shares in circulation: everything minted (seed and buys) minus everything redeemed. 18 decimals. */
+export async function iTokenSupply(token: Address): Promise<number | null> {
+  if (!hyper) return null;
+  try {
+    const n = await hyper.readContract({ address: token, abi: inverseAbi, functionName: "totalSupply" });
+    return Number(n) / 1e18;
+  } catch {
+    return null;
+  }
+}
+
 export async function readITokens(me?: Address | null): Promise<IToken[]> {
   if (!HYPER || !hyper) return [];
   const h = hyper;
@@ -125,11 +139,53 @@ export async function hyperUsdcBalance(me: Address): Promise<bigint | null> {
 const withSlippage = (x: bigint, slippage: number) => (x * BigInt(Math.round((1 - slippage) * 10_000))) / 10_000n;
 const EST_COST = 0.0005; // the 0.05% trade cost kept in the token on a buy
 
+const hypeMinterAbi = parseAbi([
+  "function buyWithHype(address itoken, uint256 minUsdc, uint256 minShares, address receiver) payable returns (uint256 usdcOut, uint256 shares)",
+  "error TooLittleUsdc(uint256 got, uint256 min)",
+  "error NotListed(address itoken)",
+]);
+
+/** Whether iTokens can be bought with HYPE here (a HypeMinter is deployed). */
+export const HYPE_BUYS = !!HYPER?.dep.hypeMinter;
+
+/** Your HYPE on HyperEVM. */
+export async function hyperHypeBalance(me: Address): Promise<bigint | null> {
+  if (!hyper) return null;
+  return hyper.getBalance({ address: me }).catch(() => null);
+}
+
+/** Buy shares with HYPE (18 decimals): sold for USDC in one pool, then minted at NAV, in one
+ *  transaction. The minimums come from a simulation, less the slippage. While the token is settling
+ *  a transfer its mint is closed and a HYPE buy fails (USDC buys wait in its queue instead). */
+export async function buyITokenWithHype(t: IToken, hype: bigint, owner: Address, slippage: number, onStep: OnStep): Promise<{ shares: bigint }> {
+  if (!HYPER?.dep.hypeMinter || !hyper || !hyperChain) throw new Error("Buying iTokens with HYPE isn't open yet.");
+  const chain = hyperChain;
+  const h = hyper;
+  const minter = HYPER.dep.hypeMinter;
+  let shares = 0n;
+  await run(
+    [
+      {
+        label: `Buy ${t.symbol} with HYPE`,
+        go: async () => {
+          const sim = await h.simulateContract({ account: owner, address: minter, abi: hypeMinterAbi, functionName: "buyWithHype", args: [t.token, 0n, 0n, owner], value: hype });
+          const [usdcOut, s] = sim.result;
+          shares = s;
+          return walletClient().writeContract({ chain, account: owner, address: minter, abi: hypeMinterAbi, functionName: "buyWithHype", args: [t.token, withSlippage(usdcOut, slippage), withSlippage(s, slippage), owner], value: hype });
+        },
+      },
+    ],
+    onStep,
+    h,
+  );
+  return { shares };
+}
+
 /** Buy shares with USDC (6 decimals). `settling` is true when the buy waits in the token's buy
  *  queue (read from the receipt); its minimum then comes from the last trusted price, since it
  *  fills a few seconds later. */
 export async function buyIToken(t: IToken, usd: bigint, owner: Address, slippage: number, onStep: OnStep): Promise<{ shares: bigint; settling: boolean; queueId: bigint | null }> {
-  if (!HYPER || !hyper || !hyperChain) throw new Error("i tokens aren't deployed yet.");
+  if (!HYPER || !hyper || !hyperChain) throw new Error("iTokens aren't deployed yet.");
   const chain = hyperChain;
   const h = hyper;
   const usdc = HYPER.dep.usdc;
@@ -170,7 +226,7 @@ export async function buyIToken(t: IToken, usd: bigint, owner: Address, slippage
 
 /** Sell shares for USDC. Pays what cash on hand covers now; any rest waits in the sale queue. */
 export async function sellIToken(t: IToken, shares: bigint, owner: Address, slippage: number, onStep: OnStep): Promise<{ paidUsd: bigint; queuedShares: bigint }> {
-  if (!hyper || !hyperChain) throw new Error("i tokens aren't deployed yet.");
+  if (!hyper || !hyperChain) throw new Error("iTokens aren't deployed yet.");
   const chain = hyperChain;
   const h = hyper;
   const receipts = await run(
@@ -224,7 +280,7 @@ export async function waitingMints(t: IToken, owner: Address): Promise<WaitingMi
 
 /** Take back a buy still waiting an hour after it was sent (the payer only). */
 export async function reclaimMint(t: IToken, id: bigint, owner: Address, onStep: OnStep) {
-  if (!hyper || !hyperChain) throw new Error("i tokens aren't deployed yet.");
+  if (!hyper || !hyperChain) throw new Error("iTokens aren't deployed yet.");
   const chain = hyperChain;
   const h = hyper;
   await run(

@@ -7,23 +7,33 @@ import { LIVE, legOf, reloadBaskets } from "../baskets";
 import { ROUTER_FEE, ZAP, client, dollarBalance, hasInverseLeg, mintShares, quoteZap, reclaimWaitingBuy, redeemShares, unzappable, vaultAbi, waitingBuys, zapIn, zapOut, type Step, type WaitingBuy } from "../onchain";
 import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "../wallet";
 import { Steps } from "./Steps";
+import { DeskPanel } from "./DeskPanel";
+import { USES_DESK } from "../desk";
 
 const SLIPPAGE = 0.01; // the zap reverts if it would give more than 1% less than the simulated amount
 const POOL_COST = 0.006; // a rough allowance for pool fees and impact, for the estimate before a live quote
 
-type Side = "Buy" | "Sell" | "Mint" | "Redeem";
+export type Side = "Buy" | "Sell" | "Mint" | "Redeem";
 
 /** Trade a basket. With a zap on the chain (Robinhood: USDG), Buy and Sell swap through the stocks'
  *  own dollar pools and mint or redeem in kind underneath. Mint and Redeem pay and return the stocks
  *  themselves, with no fee. */
 export function TradePanel({ b }: { b: Basket }) {
+  // Elysium: buy with HYPE or USDC on the fill desk; the stocks themselves for mint and redeem
+  const [desk, setDesk] = useState(USES_DESK);
+  const [first, setFirst] = useState<Side | undefined>(undefined);
+  if (desk) return <DeskPanel b={b} onInKind={(s) => (setFirst(s), setDesk(false))} />;
+  return <InKindOrZap b={b} first={first} onDesk={USES_DESK ? () => setDesk(true) : undefined} />;
+}
+
+function InKindOrZap({ b, first, onDesk }: { b: Basket; first?: Side; onDesk?: () => void }) {
   const live = b.address ? LIVE.get(b.address.toLowerCase()) : undefined;
   const missing = live ? unzappable(live.tokens).map((t) => legOf(t)?.ticker ?? t.slice(0, 6)) : [];
   // the chain's dollar route: live where a router is deployed; shown (disabled) on Robinhood's preview
   const dollars = !!ZAP || (PREVIEW && CURRENT.key !== "elysium");
   const zappable = dollars && missing.length === 0;
   const [kind, setKind] = useState(!zappable);
-  const [side, setSide] = useState<Side>(zappable ? "Buy" : "Mint");
+  const [side, setSide] = useState<Side>(first ?? (zappable ? "Buy" : "Mint"));
   const [amt, setAmt] = useState("");
   const [steps, setSteps] = useState<Step[]>([]);
   const [err, setErr] = useState<string | null>(null);
@@ -119,7 +129,7 @@ export function TradePanel({ b }: { b: Basket }) {
         const r = await zapIn(live, a, w.address, SLIPPAGE, setSteps);
         if (r.waiting)
           setNote(
-            `One of ${b.symbol}'s i tokens is settling a transfer or paused, so your ${dollar} is waiting. The buy goes through by itself once it reopens, usually within minutes, at the price then. If it hasn't after an hour, you can take your ${dollar} back below.`,
+            `One of ${b.symbol}'s iTokens is settling a transfer or paused, so your ${dollar} is waiting. The buy goes through by itself once it reopens, usually within minutes, at the price then. If it hasn't after an hour, you can take your ${dollar} back below.`,
           );
       } else {
         const sh = parseUnits(amt, 18);
@@ -152,7 +162,7 @@ export function TradePanel({ b }: { b: Basket }) {
             ? "Check your wallet…"
             : side === "Buy"
               ? `Buy with ${usd(n)}`
-              : `${side} ${fmtShares(n)} ${b.symbol}`;
+              : `${onDesk && side === "Mint" ? "Buy" : side} ${fmtShares(n)} ${b.symbol}`;
   const quick = side === "Buy" ? [25, 100, 500] : [1, 5, 10];
   const row = (k: string, v: string, strong = false) => (
     <div key={k} style={{ display: "flex", justifyContent: "space-between" }}>
@@ -167,8 +177,10 @@ export function TradePanel({ b }: { b: Basket }) {
     <div className="plate plate-lit" style={{ padding: 24, alignSelf: "start", position: "sticky", top: 80 }}>
       <div className="tabs" style={{ gap: 32 }}>
         {(kind ? (["Mint", "Redeem"] as const) : (["Buy", "Sell"] as const)).map((s) => (
-          <button key={s} className={side === s ? "on" : undefined} onClick={() => pick(s)}>
-            {s}
+          // on the fill desk's chain, Mint shows as Buy: "Buy" opens the HYPE or USDC buy, and buying
+          // with the stocks themselves is a link under it
+          <button key={s} className={side === s ? "on" : undefined} onClick={() => (onDesk && s === "Mint" && side !== "Mint" ? onDesk() : pick(s))}>
+            {onDesk && s === "Mint" ? "Buy" : s}
           </button>
         ))}
       </div>
@@ -236,7 +248,7 @@ export function TradePanel({ b }: { b: Basket }) {
       {waiting.length > 0 && (
         <div style={{ display: "grid", gap: 8, fontSize: 13, marginTop: 14 }}>
           <div className="eyebrow" style={{ fontSize: 10 }}>
-            Your buys waiting for an i token
+            Your buys waiting for an iToken
           </div>
           {waiting.map((q) => (
             <div key={String(q.id)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
@@ -260,14 +272,20 @@ export function TradePanel({ b }: { b: Basket }) {
       <p className="dim" style={{ fontSize: 12, margin: "16px 0 0", lineHeight: 1.5 }}>
         {kind ? (
           <>
-            In kind: you pay and receive the stocks themselves.{" "}
+            {onDesk && side === "Mint" ? "Buying with the stocks themselves, from your wallet." : "In kind: you pay and receive the stocks themselves."}{" "}
             {zappable && (
               <button className="btn-text" style={{ fontSize: 12, height: "auto" }} onClick={() => (setKind(false), pick("Buy"))}>
                 Use {dollar} instead
               </button>
             )}
             {dollars && missing.length > 0 && <> {missing.join(", ")} has no {dollar} pool yet, so this basket is in kind only.</>}
-            {!dollars && <> Buying with {dollar} isn't on {CURRENT.name} yet.</>}
+            {onDesk ? (
+              <button className="btn-text" style={{ fontSize: 12, height: "auto" }} onClick={onDesk}>
+                Buy with HYPE or USDC instead
+              </button>
+            ) : (
+              !dollars && <> Buying with {dollar} isn't on {CURRENT.name} yet.</>
+            )}
           </>
         ) : (
           <>

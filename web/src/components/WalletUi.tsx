@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Copy, LogOut, X, ArrowUpRight } from "lucide-react";
-import { CHAINS, CHAIN_ORDER, CURRENT, LOCAL_FORK, chooseChain, isLive } from "../chains";
+import { CHAINS, CHAIN_ORDER, CURRENT, LOCAL_FORK, chainLogo, chooseChain, isLive, type ChainKey } from "../chains";
 import { closeWallet, connect, disconnect, onRightChain, openWallet, shortAddr, switchNetwork, useWallet, friendly } from "../wallet";
 import { Mark } from "./shared";
 
@@ -33,13 +33,29 @@ function useDismiss(open: boolean, close: () => void) {
 }
 
 // ------------------------------------------------------------------ network switcher
+/** The chain's logo where the app has one, else its live/preview dot. */
+export function ChainMark({ k, size = 18 }: { k: ChainKey; size?: number }) {
+  const src = chainLogo(k);
+  if (!src) return <span className={isLive(k) ? "net-dot live" : "net-dot"} />;
+  return <img className="net-logo" src={src} alt="" width={size} height={size} />;
+}
+
 export function NetworkSwitcher() {
   const [open, setOpen] = useState(false);
   const ref = useDismiss(open, () => setOpen(false));
+  // one chain on offer: a label, not a menu
+  if (CHAIN_ORDER.length === 1) {
+    return (
+      <span className="net-btn net-one" title={`${CURRENT.name}${isLive(CURRENT.key) ? "" : " · preview"}${LOCAL_FORK ? " · local fork" : ""}`}>
+        <ChainMark k={CURRENT.key} />
+        {CURRENT.short}
+      </span>
+    );
+  }
   return (
     <div className="pop" ref={ref}>
       <button className="net-btn" onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open}>
-        <span className={isLive(CURRENT.key) ? "net-dot live" : "net-dot"} />
+        <ChainMark k={CURRENT.key} />
         {CURRENT.short}
         <ChevronDown size={14} style={{ transition: "transform .25s", transform: open ? "rotate(180deg)" : undefined }} />
       </button>
@@ -52,7 +68,7 @@ export function NetworkSwitcher() {
           const live = isLive(k);
           return (
             <button key={k} role="option" aria-selected={k === CURRENT.key} className={k === CURRENT.key ? "net-row on" : "net-row"} onClick={() => chooseChain(k)}>
-              <span className={live ? "net-dot live" : "net-dot"} />
+              <ChainMark k={k} />
               <span style={{ display: "grid", gap: 3, textAlign: "left" }}>
                 <span style={{ fontWeight: 500 }}>{c.name}</span>
                 <span className="mono dim" style={{ fontSize: 11 }}>

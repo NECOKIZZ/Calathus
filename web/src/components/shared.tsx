@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowUpRight, Sun, Moon } from "lucide-react";
-import { STOCKS, logoOf, usd, type Basket } from "../data";
+import { BASKETS, STOCKS, logoOf, usd, type Basket } from "../data";
+import { BasketToken } from "./BasketToken";
 import { NetworkSwitcher, WalletButton } from "./WalletUi";
 
 // ------------------------------------------------------------------ routing (hash, so a static file works)
@@ -65,22 +66,22 @@ export function Logo() {
   return (
     <a href="#/" style={{ display: "inline-flex", alignItems: "center", gap: 10, color: "var(--text)" }} aria-label="Calathus home">
       <Mark size={28} />
-      <span style={{ fontFamily: "var(--f-display)", fontSize: 27, letterSpacing: "-0.025em", lineHeight: 1 }}>Calathus</span>
+      <span className="logo-word" style={{ fontFamily: "var(--f-display)", fontSize: 27, letterSpacing: "-0.025em", lineHeight: 1 }}>Calathus</span>
     </a>
   );
 }
 
 // ------------------------------------------------------------------ nav + ticker tape
-// Few links, like a standard product site: creating a basket lives on the hero and on every card.
-const LINKS = [
+// Few tabs, the fewer the better: stocks, iTokens and seeding are tabs on Markets, and every stock has
+// its own page. Room is left here for new primitives as they ship.
+export const LINKS = [
   { href: "#/markets", label: "Markets", key: "markets" },
-  { href: "#/stocks", label: "Stocks", key: "stocks" },
-  { href: "#/itokens", label: "i tokens", key: "itokens" },
-  { href: "#/seeding", label: "Seeding", key: "seeding" },
   { href: "#/league", label: "League", key: "league" },
   { href: "#/portfolio", label: "Portfolio", key: "portfolio" },
   { href: "#/learn", label: "Docs", key: "learn" },
 ];
+/** Pages that sit under Markets light up its tab. */
+export const MARKET_ROUTES = ["markets", "basket", "stock", "stocks", "itokens", "seeding", "seed", "create", "activity"];
 
 /** Light or dark: follows the device until the visitor picks one (remembered on this browser). */
 function useTheme(): ["light" | "dark", () => void] {
@@ -119,7 +120,7 @@ export function Nav({ route }: { route: string[] }) {
         <Logo />
         <nav className="nav-links" aria-label="Main">
           {LINKS.map((l) => (
-            <a key={l.key} href={l.href} className={route[0] === l.key || (l.key === "stocks" && route[0] === "stock") || (l.key === "markets" && route[0] === "basket") ? "active" : undefined}>
+            <a key={l.key} href={l.href} className={route[0] === l.key || (l.key === "markets" && MARKET_ROUTES.includes(route[0])) ? "active" : undefined}>
               {l.label}
             </a>
           ))}
@@ -139,6 +140,35 @@ export function Nav({ route }: { route: string[] }) {
               <WalletButton />
             </>
           )}
+        </div>
+      </div>
+    </header>
+  );
+}
+
+/** The landing page's bar: the name in the middle, a way to read on at the left and Launch app at the right.
+    The app's own links, the network, the wallet and the light/dark switch live inside the app. */
+export function LandingNav() {
+  useTheme(); // no switch here, but a choice made in the app still applies
+  const toHow = (e: React.MouseEvent) => {
+    // the app routes on the hash, so scroll instead of changing it
+    e.preventDefault();
+    document.getElementById("how")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  return (
+    <header className="nav nav-landing">
+      <div className="nav-in">
+        <nav className="nav-side" aria-label="Site">
+          <a href="#how" onClick={toHow} className="hide-sm">
+            How it works
+          </a>
+          <a href="#/learn">Docs</a>
+        </nav>
+        <Logo />
+        <div className="nav-side nav-side-r">
+          <a href="#/markets" className="btn btn-white btn-sm">
+            Launch app
+          </a>
         </div>
       </div>
     </header>
@@ -167,8 +197,8 @@ export function Tape() {
 
 // ------------------------------------------------------------------ footer
 const COLS: { title: string; links: [string, string][] }[] = [
-  { title: "Product", links: [["Markets", "#/markets"], ["Stocks", "#/stocks"], ["League", "#/league"], ["Create a basket", "#/create"]] },
-  { title: "Chains", links: [["Elysium", "?chain=elysium#/markets"], ["Robinhood Chain", "?chain=robinhood#/markets"], ["Base", "?chain=base#/markets"]] },
+  { title: "Product", links: [["Markets", "#/markets"], ["Stocks and iTokens", "#/markets/stocks"], ["League", "#/league"], ["Create a basket", "#/create"]] },
+  { title: "Chains", links: [["Elysium", "#/markets"]] },
   { title: "Developers", links: [["Docs", "#/learn"], ["Contracts", "#/"], ["GitHub", "#/"]] },
   { title: "Company", links: [["About", "#/"], ["Careers", "#/"], ["Contact", "#/"]] },
   { title: "Legal", links: [["Terms", "#/"], ["Privacy", "#/"], ["Risk disclosure", "#/"]] },
@@ -215,23 +245,40 @@ export function Footer() {
 }
 
 // ------------------------------------------------------------------ data cells
-export function StockLogo({ t, size = 28 }: { t: string; size?: number }) {
-  const src = logoOf(t);
+/** A stock's logo. `inverse` marks its iToken: the same logo in a dark ring, so iNVDA never reads as NVDA. */
+export function StockLogo({ t, size = 28, inverse }: { t: string; size?: number; inverse?: boolean }) {
+  const src = logoOf(t.replace(/^i(?=[A-Z])/, ""));
   return (
-    <span style={{ width: size, height: size, borderRadius: "50%", overflow: "hidden", background: "#fff", flex: "none", boxShadow: "0 0 0 2px var(--bg)", display: "inline-block" }}>
+    <span
+      className={inverse ? "logo-inv" : undefined}
+      style={{ width: size, height: size, borderRadius: "50%", overflow: "hidden", background: "#fff", flex: "none", boxShadow: inverse ? undefined : "0 0 0 2px var(--bg)", display: "inline-block" }}
+    >
       {src && <img src={src} alt={t} width={size} height={size} />}
     </span>
   );
 }
 
-export function Logos({ basket, size = 26, max = 4 }: { basket: Basket; size?: number; max?: number }) {
+/** The logos of what a basket holds. With `link`, each one opens its stock's page. */
+export function Logos({ basket, size = 26, max = 4, link = false }: { basket: Basket; size?: number; max?: number; link?: boolean }) {
   return (
     <span style={{ display: "inline-flex", alignItems: "center" }}>
-      {basket.parts.slice(0, max).map((p, i) => (
-        <span key={p.t} style={{ marginLeft: i ? -size * 0.3 : 0, position: "relative", zIndex: max - i, display: "inline-flex" }}>
-          <StockLogo t={p.t} size={size} />
-        </span>
-      ))}
+      {basket.parts.slice(0, max).map((p, i) =>
+        link ? (
+          <a
+            key={p.t}
+            href={`#/stock/${p.t}`}
+            title={p.t}
+            onClick={(e) => e.stopPropagation()}
+            style={{ marginLeft: i ? -size * 0.3 : 0, position: "relative", zIndex: max - i, display: "inline-flex" }}
+          >
+            <StockLogo t={p.t.replace(/^i(?=[A-Z])/, "")} size={size} />
+          </a>
+        ) : (
+          <span key={p.t} style={{ marginLeft: i ? -size * 0.3 : 0, position: "relative", zIndex: max - i, display: "inline-flex" }}>
+            <StockLogo t={p.t.replace(/^i(?=[A-Z])/, "")} size={size} />
+          </span>
+        ),
+      )}
       {basket.parts.length > max && (
         <span className="mono dim" style={{ fontSize: 12, marginLeft: 6 }}>
           +{basket.parts.length - max}
@@ -241,17 +288,10 @@ export function Logos({ basket, size = 26, max = 4 }: { basket: Basket; size?: n
   );
 }
 
-/** A basket's mark: the real logos of what's inside, in a 2 × 2 tile. */
+/** A basket's mark: one token, ringed by what it holds (BasketToken). Same colours as its card. */
 export function BasketMark({ basket, size = 36 }: { basket: Basket; size?: number }) {
-  const cell = (size - 2) / 2;
-  return (
-    <span style={{ width: size, height: size, borderRadius: 2, overflow: "hidden", display: "inline-grid", gridTemplateColumns: "1fr 1fr", gap: 2, background: "var(--line)", flex: "none" }}>
-      {basket.parts.slice(0, 4).map((p) => {
-        const src = logoOf(p.t);
-        return src ? <img key={p.t} src={src} alt={p.t} width={cell} height={cell} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span key={p.t} />;
-      })}
-    </span>
-  );
+  const i = BASKETS.indexOf(basket);
+  return <BasketToken symbol={basket.symbol} parts={basket.parts} theme={i >= 0 ? i : undefined} size={size} />;
 }
 
 export function Change({ v, digits = 2 }: { v: number; digits?: number }) {

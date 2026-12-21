@@ -294,6 +294,7 @@ export interface NewBasketInput {
   symbol: string;
   thesis: string;
   legs: Leg[];
+  mode?: number; // 0 Wild (Rider), 1 Balanced (Rebalancer)
 }
 
 function basketArgs(p: NewBasketInput) {
@@ -305,7 +306,7 @@ function basketArgs(p: NewBasketInput) {
     weightsBps: legs.map((l) => l.weightBps),
     seedAmounts: legs.map(() => 0n), // one entry per token; the values are ignored until the fill buys them
     creatorFeeBps: DEFAULT_CREATOR_FEE_BPS,
-    mode: 0,
+    mode: p.mode ?? 0,
     thesis: p.thesis,
   } as const;
 }

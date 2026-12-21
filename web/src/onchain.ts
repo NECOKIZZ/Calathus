@@ -49,6 +49,7 @@ export const factoryAbi = parseAbi([
   "error InverseNotLive(address token)",
   "error HypePriceStale()",
   "function inverseLive(address token) view returns (bool)",
+  "function rebalancer() view returns (address)",
   "function previewCreate((string name, string symbol, address[] tokens, uint16[] weightsBps, uint256[] seedAmounts, uint16 creatorFeeBps, uint8 mode, string thesis) p) view returns (uint256)",
 ]);
 export const vaultAbi = parseAbi([
@@ -74,6 +75,7 @@ export const vaultAbi = parseAbi([
 ]);
 export const erc20Abi = parseAbi([
   "function decimals() view returns (uint8)",
+  "function totalSupply() view returns (uint256)",
   "function balanceOf(address) view returns (uint256)",
   "function allowance(address owner, address spender) view returns (uint256)",
   "function approve(address spender, uint256 amount) returns (bool)",
@@ -166,6 +168,7 @@ export async function pricesOf(tokens: Address[]) {
   );
 }
 
+export const totalSupplyOf = (t: Address) => client.readContract({ address: t, abi: erc20Abi, functionName: "totalSupply" });
 export const decimalsOf = (t: Address) => client.readContract({ address: t, abi: erc20Abi, functionName: "decimals" });
 export const balanceOf = (t: Address, who: Address) => client.readContract({ address: t, abi: erc20Abi, functionName: "balanceOf", args: [who] });
 
@@ -237,14 +240,14 @@ export async function seedAmounts(legs: Leg[], seedUsd: number) {
   return legs.map((l, i) => ((usdWad * BigInt(l.weightBps)) / 10_000n) * 10n ** BigInt(decs[i]) / prices[i].px + 1n);
 }
 
-export async function createBasket(p: { name: string; symbol: string; thesis: string; legs: Leg[]; seedUsd: number; owner: Address }, onStep: OnStep): Promise<Address> {
+export async function createBasket(p: { name: string; symbol: string; thesis: string; legs: Leg[]; seedUsd: number; owner: Address; mode?: number }, onStep: OnStep): Promise<Address> {
   if (!DEPLOYMENT) throw new Error("not deployed");
   const legs = [...p.legs].sort((a, b) => (BigInt(a.token) < BigInt(b.token) ? -1 : 1)); // the factory wants them sorted
   const amounts = await seedAmounts(legs, p.seedUsd);
   const bals = await Promise.all(legs.map((l) => balanceOf(l.token, p.owner)));
   const short = legs.filter((_, i) => bals[i] < amounts[i]).map((l) => l.symbol);
   if (short.length) throw new Error(`Not enough ${short.join(", ")} in your wallet for the seed.`);
-  const args = { name: p.name, symbol: p.symbol, tokens: legs.map((l) => l.token), weightsBps: legs.map((l) => l.weightBps), seedAmounts: amounts, creatorFeeBps: DEFAULT_CREATOR_FEE_BPS, mode: 0, thesis: p.thesis } as const;
+  const args = { name: p.name, symbol: p.symbol, tokens: legs.map((l) => l.token), weightsBps: legs.map((l) => l.weightBps), seedAmounts: amounts, creatorFeeBps: DEFAULT_CREATOR_FEE_BPS, mode: p.mode ?? 0, thesis: p.thesis } as const;
   let basket: Address | null = null;
   await run(
     [
@@ -524,10 +527,10 @@ export async function quoteZap(b: LiveBasket, side: "buy" | "sell", amount: bigi
 }
 
 /** Create a basket with dollars: the router buys the seed at the weights and creates it for you. */
-export async function zapCreate(p: { name: string; symbol: string; thesis: string; legs: Leg[]; usdIn: bigint; owner: Address }, slippage: number, onStep: OnStep): Promise<Address> {
+export async function zapCreate(p: { name: string; symbol: string; thesis: string; legs: Leg[]; usdIn: bigint; owner: Address; mode?: number }, slippage: number, onStep: OnStep): Promise<Address> {
   if (!ZAP) throw new Error("No zap on this chain.");
   const legs = [...p.legs].sort((a, b) => (BigInt(a.token) < BigInt(b.token) ? -1 : 1));
-  const args = { name: p.name, symbol: p.symbol, tokens: legs.map((l) => l.token), weightsBps: legs.map((l) => l.weightBps), seedAmounts: legs.map(() => 0n), creatorFeeBps: DEFAULT_CREATOR_FEE_BPS, mode: 0, thesis: p.thesis } as const;
+  const args = { name: p.name, symbol: p.symbol, tokens: legs.map((l) => l.token), weightsBps: legs.map((l) => l.weightBps), seedAmounts: legs.map(() => 0n), creatorFeeBps: DEFAULT_CREATOR_FEE_BPS, mode: p.mode ?? 0, thesis: p.thesis } as const;
   let basket: Address | null = null;
   await run(
     [
@@ -686,4 +689,13 @@ export async function leagueClaim(id: bigint, onStep: OnStep) {
 }
 export async function leagueUnstake(id: bigint, onStep: OnStep) {
   await run([{ label: "Unstake", go: () => walletClient().writeContract({ chain, address: LEAGUE!, abi: leagueAbi, functionName: "unstake", args: [id] }) }], onStep);
+}
+
+/** Whether this chain's factory takes Balanced baskets (BasketVault.Mode.REBALANCER). Its owner turns
+ *  this on; until then the factory refuses them, so the builder only offers Wild. */
+export async function rebalancerLive(): Promise<boolean> {
+  if (!DEPLOYMENT) return false;
+  // Balanced baskets are on once the factory names its rebalancer (BasketRebalancer)
+  const r = await client.readContract({ address: DEPLOYMENT.factory, abi: factoryAbi, functionName: "rebalancer" }).catch(() => null);
+  return !!r && !/^0x0+$/.test(r);
 }

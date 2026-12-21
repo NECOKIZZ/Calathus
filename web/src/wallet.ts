@@ -124,7 +124,7 @@ export async function switchNetwork() {
   });
 }
 
-/** Ask the wallet to move to a given chain (the i token screen uses HyperEVM, whatever the page shows). */
+/** Ask the wallet to move to a given chain (the iToken screen uses HyperEVM, whatever the page shows). */
 export async function switchToChain(c: { id: number; name: string; rpc: string; gas: { name: string; symbol: string; decimals: 18 }; explorer: string }) {
   const w = state.active;
   if (!w) return;
@@ -181,23 +181,23 @@ const REASONS: Record<string, string> = {
   TooLittleOut: "Prices moved more than your 1% limit before the sale landed. Nothing was sold; try again.",
   TokenUnavailable: "One of this basket's stocks is paused right now, so it can't be sold for dollars. Redeem in kind instead.",
   NoPool: "One of this basket's stocks has no dollar pool. Use in kind.",
-  InverseNotLive: "One of these i tokens hasn't finished its $200 seed yet. Only seeded i tokens can go into a basket.",
+  InverseNotLive: "One of these iTokens hasn't finished its $200 seed yet. Only seeded iTokens can go into a basket.",
   HypePriceStale: "Basket creation is paused until today's HYPE price is posted. Try again soon.",
   TooSmall: "Your first commitment must be at least 10% of the seed target.",
   QueueTooSmall: "A buy or sale that has to wait must be at least $10 (or one whole share). Try a bigger amount, or wait a few seconds and try again.",
   MintTooSmall: "The smallest buy is $1.",
-  Paused: "Buying this i token is paused right now. You can still sell.",
+  Paused: "Buying this iToken is paused right now. You can still sell.",
   HeartbeatMissed: "Buying is paused until the token's daily check-in lands. You can still sell.",
   Stale: "Hyperliquid's price for this token is out of date right now. Try again in a minute.",
   TooLittleShares: "The price moved more than your 1% limit. Nothing was spent; try again.",
   TooLittlePayout: "The price moved more than your 1% limit. Nothing was sold; try again.",
-  NotSeeded: "This i token hasn't finished its $200 seed yet.",
+  NotSeeded: "This iToken hasn't finished its $200 seed yet.",
   FreshShares: "Shares bought in the last 15 minutes can't wait in the sale queue. Sell a smaller amount now (0.25% extra on recent shares) or try again 15 minutes after your last buy.",
   NotDue: "You can take a waiting buy back an hour after you sent it.",
   NotOwner: "Only the wallet that placed it can do this.",
   NotPayer: "Only the wallet that paid can take this buy back.",
   AlreadyDone: "This buy already went through or was taken back.",
-  LegsClosed: "One of this basket's i tokens is still closed, so the waiting buy can't go through yet.",
+  LegsClosed: "One of this basket's iTokens is still closed, so the waiting buy can't go through yet.",
 };
 
 export function friendly(e: unknown): string {

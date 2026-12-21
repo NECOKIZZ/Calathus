@@ -314,6 +314,15 @@ const DEMO_BASKETS: Basket[] = [
 export const BASKETS: Basket[] = DEPLOYMENT ? [] : DEMO_BASKETS;
 export const PREVIEW = !DEPLOYMENT;
 
+/** The two kinds of basket in the user's words. Wild (BasketVault.Mode.RIDER): holds the same
+ *  quantities forever and lets the weights drift. Balanced (REBALANCER): kept at its weights. The
+ *  factory refuses Balanced until its owner turns it on (rebalancerLive). */
+export const MODE_LABEL: Record<Basket["mode"], string> = { Rider: "Wild", Rebalancer: "Balanced" };
+export const MODE_NOTE: Record<Basket["mode"], string> = {
+  Rider: "Holds the same stocks forever and lets the weights drift. Never trades.",
+  Rebalancer: "Kept at its weights: the winners are trimmed and the laggards topped up.",
+};
+
 export const basketById = (id: string) => BASKETS.find((b) => b.id === id);
 export const weekReturn = (b: Basket) => (b.week.reduce((m, r) => m * (1 + r / 100), 1) - 1) * 100;
 
