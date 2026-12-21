@@ -1,0 +1,26 @@
+{
+ "chain": "HyperEVM testnet",
+ "chainId": 998,
+ "deployedAt": "2026-12-21T11:41:21.118Z",
+ "deployBlock": 72841715,
+ "deployer": "0x7Ef7e4b2a1F9dCA2411c42051074f0E3e976C976",
+ "guardian": "0x7Ef7e4b2a1F9dCA2411c42051074f0E3e976C976",
+ "treasury": "0x7Ef7e4b2a1F9dCA2411c42051074f0E3e976C976",
+ "usdc": "0x2B3370eE501B4a559b57D449569354196457D8Ab",
+ "inverse": {
+  "iTSLA": {
+   "token": "0x15814c354d9822f901780d37fe3147b1ddc8ebd6",
+   "stock": "TSLA",
+   "reader": "0xcc31f258a9f39dec2c76a0578964a6b1534041f1",
+   "coin": "xyz:TSLA",
+   "perpReadIndex": 650001,
+   "perpAssetId": 750001,
+   "perpDexIndex": 65,
+   "deployBlock": 72841716
+  }
+ },
+ "stockAdapter": "0x86ed12bb14a9b305da5b4188478e3b8a0e429559",
+ "l1Reader": "0xf218e4591b0d11ae3481278e7107506a141b76a2",
+ "priceAdapter": "0xc8350d3d5e8be8e6e1916105df9c13d3b4a8828b",
+ "priceAdapterFallback": "0x86eD12BB14A9B305DA5B4188478E3B8a0E429559"
+}
