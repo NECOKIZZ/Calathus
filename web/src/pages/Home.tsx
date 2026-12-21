@@ -341,6 +341,7 @@ const NEXT: Prim[] = [
   { name: "Pairs", eg: "NVDA vs AMD", body: "Long one stock and short another in a single token, as a one-tap template." },
   { name: "The League", eg: "weekly pot", body: "Stake basket tokens, and each week the best baskets split the pot." },
   { name: "Managed baskets", eg: "creator or agent", body: "A creator or an AI agent moves the weights inside hard limits, and earns on performance." },
+  { name: "Pools", eg: "token / USDC", body: "Someone mints a large amount and seeds a pool against USDC, so people can buy from the pool instead of minting themselves." },
   { name: "Price feed", eg: "one read call", body: "Any app can read a basket's value on-chain, so lenders and dashboards can use the tokens." },
 ];
 
@@ -374,7 +375,7 @@ function Primitives() {
     <section id="primitives" className="wrap section">
       <div className="prim-grid">
         <Reveal>
-          <div className="eyebrow">Primitives</div>
+          <div className="eyebrow">Core</div>
           <h2 className="display h3" style={{ marginTop: 16, maxWidth: 560 }}>
             Two tokens underneath. <span className="serif">Everything else on top.</span>
           </h2>
@@ -393,7 +394,7 @@ function Primitives() {
         </Reveal>
       </div>
       <div className="eyebrow" style={{ margin: "88px 0 8px" }}>
-        Pre-mix
+        Primitives
       </div>
       <div className="prim-next">
         {NEXT.map((p) => (

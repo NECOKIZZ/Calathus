@@ -1934,7 +1934,24 @@ img {
   position: relative;
   z-index: 2;
 }
+/* the windows are always light, in dark mode too, with green and red for the day's moves */
 .shot {
+  --bg: #ffffff;
+  --bg-1: #f4f4f0;
+  --bg-2: #ebebe6;
+  --text: #0b0c0e;
+  --text-2: #55575b;
+  --text-3: #8a8c90;
+  --faint: #c4c4c0;
+  --line: #e6e6e1;
+  --line-2: #d2d2cc;
+  --hover: rgba(11, 12, 14, 0.025);
+  --field: #ffffff;
+  --accent: #123e2b;
+  --up: #16a34a;
+  --down: #dc2626;
+  color-scheme: light;
+  color: var(--text);
   border: 1px solid var(--line-2);
   border-radius: 10px;
   background: var(--bg);
@@ -2114,4 +2131,9 @@ img {
 /* the landing's flip card is a picture of the two tokens: no buy button on the iToken side */
 .prim-flip-in button {
   display: none;
+}
+
+/* in the app windows a rising line is green, like its number */
+.shot polyline[stroke="var(--accent)"] {
+  stroke: var(--up);
 }
