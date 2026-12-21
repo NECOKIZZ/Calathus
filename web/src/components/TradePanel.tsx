@@ -7,23 +7,33 @@ import { LIVE, legOf, reloadBaskets } from "../baskets";
 import { ROUTER_FEE, ZAP, client, dollarBalance, hasInverseLeg, mintShares, quoteZap, reclaimWaitingBuy, redeemShares, unzappable, vaultAbi, waitingBuys, zapIn, zapOut, type Step, type WaitingBuy } from "../onchain";
 import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "../wallet";
 import { Steps } from "./Steps";
+import { DeskPanel } from "./DeskPanel";
+import { USES_DESK } from "../desk";
 
 const SLIPPAGE = 0.01; // the zap reverts if it would give more than 1% less than the simulated amount
 const POOL_COST = 0.006; // a rough allowance for pool fees and impact, for the estimate before a live quote
 
-type Side = "Buy" | "Sell" | "Mint" | "Redeem";
+export type Side = "Buy" | "Sell" | "Mint" | "Redeem";
 
 /** Trade a basket. With a zap on the chain (Robinhood: USDG), Buy and Sell swap through the stocks'
  *  own dollar pools and mint or redeem in kind underneath. Mint and Redeem pay and return the stocks
  *  themselves, with no fee. */
 export function TradePanel({ b }: { b: Basket }) {
+  // Elysium: buy with HYPE or USDC on the fill desk; the stocks themselves for mint and redeem
+  const [desk, setDesk] = useState(USES_DESK);
+  const [first, setFirst] = useState<Side | undefined>(undefined);
+  if (desk) return <DeskPanel b={b} onInKind={(s) => (setFirst(s), setDesk(false))} />;
+  return <InKindOrZap b={b} first={first} onDesk={USES_DESK ? () => setDesk(true) : undefined} />;
+}
+
+function InKindOrZap({ b, first, onDesk }: { b: Basket; first?: Side; onDesk?: () => void }) {
   const live = b.address ? LIVE.get(b.address.toLowerCase()) : undefined;
   const missing = live ? unzappable(live.tokens).map((t) => legOf(t)?.ticker ?? t.slice(0, 6)) : [];
   // the chain's dollar route: live where a router is deployed; shown (disabled) on Robinhood's preview
   const dollars = !!ZAP || (PREVIEW && CURRENT.key !== "elysium");
   const zappable = dollars && missing.length === 0;
   const [kind, setKind] = useState(!zappable);
-  const [side, setSide] = useState<Side>(zappable ? "Buy" : "Mint");
+  const [side, setSide] = useState<Side>(first ?? (zappable ? "Buy" : "Mint"));
   const [amt, setAmt] = useState("");
   const [steps, setSteps] = useState<Step[]>([]);
   const [err, setErr] = useState<string | null>(null);
@@ -267,7 +277,13 @@ export function TradePanel({ b }: { b: Basket }) {
               </button>
             )}
             {dollars && missing.length > 0 && <> {missing.join(", ")} has no {dollar} pool yet, so this basket is in kind only.</>}
-            {!dollars && <> Buying with {dollar} isn't on {CURRENT.name} yet.</>}
+            {onDesk ? (
+              <button className="btn-text" style={{ fontSize: 12, height: "auto" }} onClick={onDesk}>
+                Buy with HYPE or USDC instead
+              </button>
+            ) : (
+              !dollars && <> Buying with {dollar} isn't on {CURRENT.name} yet.</>
+            )}
           </>
         ) : (
           <>

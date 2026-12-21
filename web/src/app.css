@@ -1026,3 +1026,11 @@
   bottom: -4px;
   font-size: 9.5px;
 }
+
+/* ---------------------------------------------------------------- Elysium: one network, paying in HYPE or USDC */
+.net-one { cursor: default; }
+.net-one:hover { background: var(--bg-2); }
+.net-logo { width: 18px; height: 18px; border-radius: 50%; object-fit: cover; flex: none; }
+.pay-pick { display: inline-flex; border: 1px solid var(--line-2); border-radius: 999px; padding: 3px; gap: 2px; background: var(--bg-2); }
+.pay-pick button { height: 28px; padding: 0 14px; border-radius: 999px; font: 500 12.5px/1 var(--sans, inherit); color: var(--text-2); }
+.pay-pick button.on { background: var(--text); color: var(--bg); }

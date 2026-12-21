@@ -49,7 +49,7 @@ export const factoryAbi = parseAbi([
   "error InverseNotLive(address token)",
   "error HypePriceStale()",
   "function inverseLive(address token) view returns (bool)",
-  "function rebalancerLive() view returns (bool)",
+  "function rebalancer() view returns (address)",
   "function previewCreate((string name, string symbol, address[] tokens, uint16[] weightsBps, uint256[] seedAmounts, uint16 creatorFeeBps, uint8 mode, string thesis) p) view returns (uint256)",
 ]);
 export const vaultAbi = parseAbi([
@@ -693,5 +693,7 @@ export async function leagueUnstake(id: bigint, onStep: OnStep) {
  *  this on; until then the factory refuses them, so the builder only offers Wild. */
 export async function rebalancerLive(): Promise<boolean> {
   if (!DEPLOYMENT) return false;
-  return client.readContract({ address: DEPLOYMENT.factory, abi: factoryAbi, functionName: "rebalancerLive" }).catch(() => false);
+  // Balanced baskets are on once the factory names its rebalancer (BasketRebalancer)
+  const r = await client.readContract({ address: DEPLOYMENT.factory, abi: factoryAbi, functionName: "rebalancer" }).catch(() => null);
+  return !!r && !/^0x0+$/.test(r);
 }

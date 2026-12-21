@@ -14,6 +14,7 @@ import { Steps } from "../components/Steps";
 import { InverseCert, StockCert } from "../components/Cert";
 import { BasketToken } from "../components/BasketToken";
 import { StockLogo, go } from "../components/shared";
+import { DESK, PAYS, USES_DESK, cancelOrder, deskSeed, elysiumSeedTarget, hypeUsd, payUsd, SEED_FEE, type Pay } from "../desk";
 
 const PICKS = ["NVDA", "MSFT", "COIN", "AMZN", "GOOGL", "META", "TSM", "AMD", "TSLA", "SPY", "QQQ", "MU", "AAPL", "SKHY", "SPCX", "PLTR"];
 const MIN_W = 5; //  each holding, in % (the factory's limits)
@@ -87,7 +88,19 @@ export function Builder({ first }: { first?: string }) {
   const dollar = ZAP?.dollar.symbol ?? CURRENT.dollar;
   const together0 = canSeedTogether();
   const [together, setTogether] = useState(false);
-  const alone0 = !!ZAP;
+  // Elysium: seed alone through the fill desk, in HYPE (default) or USDC
+  const alone0 = !!ZAP || USES_DESK;
+  const [pay, setPay] = useState<Pay>("HYPE");
+  const [hype, setHype] = useState<number | null>(null);
+  const [placed, setPlaced] = useState<{ id: bigint | null; symbol: string; cancelled?: boolean } | null>(null);
+  useEffect(() => {
+    if (!USES_DESK) return;
+    hypeUsd().then((h) => {
+      setHype(h);
+      // start the HYPE seed near the minimum rather than at 25 HYPE
+      if (h) setSeed((cur) => (cur === "25" ? String(Math.ceil((60 / h) * 100) / 100) : cur));
+    }, () => undefined);
+  }, []);
   const [shared, setShared] = useState<{ targetUsd: number; minFirstUsd: number } | null>(null);
   const [sharedErr, setSharedErr] = useState<string | null>(null);
   useEffect(() => {
@@ -105,7 +118,11 @@ export function Builder({ first }: { first?: string }) {
     };
   }, [chosen.join(), inverse.length]);
   const baseSeed = variants?.nextSeedUsd ?? 10;
-  const minSeed = Math.ceil(baseSeed * 1.1); // a dollar seed loses ~1% to fees and pools
+  const minW = Math.min(...chosen.map((t) => weights[t] ?? 0).filter((x) => x > 0), 100);
+  // Elysium's factory wants the larger of 1 HYPE and $12 over the smallest weight; the desk takes 1% first
+  const deskMinUsd = Math.max(baseSeed, elysiumSeedTarget(minW, hype)) / (1 - SEED_FEE) * 1.02;
+  const minSeed = USES_DESK ? Math.ceil(deskMinUsd) : Math.ceil(baseSeed * 1.1); // a dollar seed loses ~1% to fees and pools
+  const seedWorth = USES_DESK ? payUsd(pay, seedUsd, hype) : seedUsd;
   const full = variants !== null && variants.nextSeedUsd === null;
   const [thesis, setThesis] = useState("");
   const thesisLen = new TextEncoder().encode(thesis.trim()).length;
@@ -147,6 +164,12 @@ export function Builder({ first }: { first?: string }) {
         go("/markets/seeding");
         return;
       }
+      if (USES_DESK) {
+        if (!DESK) throw new Error(`Seeding with ${pay} isn't open on ${CURRENT.name} yet.`);
+        const id = await deskSeed({ name: name.trim(), symbol, thesis: thesis.trim(), legs: ls, mode, pay, amount: seed, owner: w.address }, setSteps);
+        setPlaced({ id, symbol });
+        return;
+      }
       if (!ZAP) throw new Error(`Seeding alone in ${dollar} isn't open on ${CURRENT.name} yet.`);
       const addr = await zapCreate({ name: name.trim(), symbol, thesis: thesis.trim(), legs: ls, usdIn: parseUnits(seed, ZAP.dollar.decimals), owner: w.address, mode }, 0.01, setSteps);
       await reloadBaskets();
@@ -182,7 +205,7 @@ export function Builder({ first }: { first?: string }) {
                       ? `Put in at least ${usd(shared.minFirstUsd, 2)}`
                       : together && shared && seedUsd > shared.targetUsd
                         ? `At most ${usd(shared.targetUsd, 2)}`
-                        : !together && seedUsd < minSeed
+                        : !together && seedWorth < minSeed
                           ? `Seed at least ${usd(minSeed, 0)}`
                           : !w.address
                             ? "Connect wallet"
@@ -332,8 +355,21 @@ export function Builder({ first }: { first?: string }) {
         <hr className="divider" style={{ margin: "24px 0" }} />
         <div className="builder-seed">
           <span style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>
-            <span className="muted">Seed in {dollar}</span>
-            {together0 && alone0 && (
+            {USES_DESK ? (
+              <>
+                <span className="muted">Seed with</span>
+                <span className="pay-pick" role="radiogroup" aria-label="Seed with">
+                  {PAYS.map((p) => (
+                    <button key={p} role="radio" aria-checked={pay === p} className={pay === p ? "on" : undefined} onClick={() => (setPay(p), setSeed(p === "HYPE" ? (hype ? String(Math.ceil((minSeed / hype) * 100) / 100) : "2") : String(Math.max(25, minSeed))))}>
+                      {p}
+                    </button>
+                  ))}
+                </span>
+              </>
+            ) : (
+              <span className="muted">Seed in {dollar}</span>
+            )}
+            {!USES_DESK && together0 && alone0 && (
               <span className="filters" style={{ height: 30 }}>
                 <button className={!together ? "on" : undefined} onClick={() => setTogether(false)} style={{ height: 26, fontSize: 12 }}>
                   Alone
@@ -345,8 +381,9 @@ export function Builder({ first }: { first?: string }) {
             )}
           </span>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-            <span className="num muted">$</span>
-            <input className="field num" inputMode="decimal" value={seed} onChange={(e) => setSeed(e.target.value.replace(/[^0-9.]/g, ""))} aria-label={together ? `Your part of the seed in ${dollar}` : `Seed in ${dollar}`} style={{ width: 90, height: 34, textAlign: "right", fontSize: 14 }} />
+            {!(USES_DESK && pay === "HYPE") && <span className="num muted">$</span>}
+            <input className="field num" inputMode="decimal" value={seed} onChange={(e) => setSeed(e.target.value.replace(/[^0-9.]/g, ""))} aria-label={together ? `Your part of the seed in ${dollar}` : `Seed in ${USES_DESK ? pay : dollar}`} style={{ width: 90, height: 34, textAlign: "right", fontSize: 14 }} />
+            {USES_DESK && pay === "HYPE" && <span className="num muted">HYPE</span>}
           </span>
         </div>
         <div className="dim" style={{ fontSize: 12, margin: "8px 0 20px", lineHeight: 1.5 }}>
@@ -358,7 +395,9 @@ export function Builder({ first }: { first?: string }) {
                 : !shared
                   ? "Checking the seed target…"
                   : `The seed target is ${usd(shared.targetUsd, 2)}. You put in at least ${Math.round(CREATOR_MIN_SHARE * 100)}% (${usd(shared.minFirstUsd, 2)}) now, locked until it fills; anyone can add the rest in the Seeding tab on Markets. Everyone gets in at one price, and if it isn't full in 7 days, everyone gets their ${dollar} back.`
-            : noRoute.length
+            : USES_DESK
+              ? `${pay === "HYPE" ? `${seedUsd || 0} HYPE is about ${usd(seedWorth, 2)}. ` : ""}Your ${pay} goes into an order; the stocks are delivered at your weights at the price feed, and the basket is created with you as its creator. Cancel any time before it fills. 1% seed fee, half of it back to you. At least ${usd(minSeed, 0)}${pay === "HYPE" && hype ? ` (${(minSeed / hype).toFixed(2)} HYPE)` : ""}.`
+              : noRoute.length
               ? `${noRoute.join(", ")} can't be bought with ${dollar} yet. Pick another, or seed it with others.`
               : `Paid in ${dollar}, a dollar token, so the seed doesn't move with prices while it's bought. We buy the holdings at your weights. 1% seed fee, half of it back to you as the creator, plus pool costs. At least ${usd(minSeed, 0)}.`}
         </div>
@@ -367,6 +406,35 @@ export function Builder({ first }: { first?: string }) {
         </button>
         {steps.length > 0 && <Steps steps={steps} />}
         {err && <div className="modal-err">{err}</div>}
+        {placed && (
+          <p className="dim" role="status" style={{ fontSize: 13, marginTop: 12, lineHeight: 1.5 }}>
+            {placed.cancelled
+              ? `Cancelled. Your ${pay} is back in your wallet.`
+              : `Your seed order for ${placed.symbol} is in. The stocks usually arrive within a minute, and ${placed.symbol} is created with you as its creator. Until then you can take it back.`}{" "}
+            {!placed.cancelled && placed.id !== null && (
+              <button
+                className="btn-text"
+                style={{ fontSize: 13, height: "auto" }}
+                disabled={busy}
+                onClick={async () => {
+                  if (!w.address || placed.id === null) return;
+                  setBusy(true);
+                  setErr(null);
+                  try {
+                    await cancelOrder(placed.id, w.address, setSteps);
+                    setPlaced({ ...placed, cancelled: true });
+                  } catch (e) {
+                    setErr(friendly(e));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Cancel the order
+              </button>
+            )}
+          </p>
+        )}
       </div>
     </div>
   );

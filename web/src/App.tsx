@@ -1,3 +1,4 @@
+import { USES_DESK } from "./desk";
 import { Footer, LandingNav, Nav, Tape, useRoute } from "./components/shared";
 import { StockPage } from "./pages/Stocks";
 import { Home, Faq } from "./pages/Home";
@@ -51,7 +52,7 @@ function Create({ first }: { first?: string }) {
       <h1 className="display" style={{ fontSize: "clamp(32px, 6vw, 40px)" }}>
         Create a basket
       </h1>
-      <p className="lead">3 to 10 stocks and iTokens. Weights from 5% to 50%. A $10 seed in dollars.</p>
+      <p className="lead">3 to 10 stocks and iTokens. Weights from 5% to 50%. {USES_DESK ? "Seeded in HYPE or USDC." : "A $10 seed in dollars."}</p>
       <Builder key={first ?? ""} first={first} />
     </div>
   );

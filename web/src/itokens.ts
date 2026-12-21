@@ -18,6 +18,8 @@ interface HyperEvmDeployment {
   chainId: number;
   usdc: Address;
   inverse: Record<string, { token: Address; stock: string }>;
+  /** HypeMinter: buy an iToken with HYPE in one transaction (scripts/deploy-hype-minter.mjs). */
+  hypeMinter?: Address;
 }
 
 const files = import.meta.glob("../../deployments/hyperevm*.json", { eager: true, import: "default" }) as Record<string, HyperEvmDeployment>;
@@ -124,6 +126,48 @@ export async function hyperUsdcBalance(me: Address): Promise<bigint | null> {
 
 const withSlippage = (x: bigint, slippage: number) => (x * BigInt(Math.round((1 - slippage) * 10_000))) / 10_000n;
 const EST_COST = 0.0005; // the 0.05% trade cost kept in the token on a buy
+
+const hypeMinterAbi = parseAbi([
+  "function buyWithHype(address itoken, uint256 minUsdc, uint256 minShares, address receiver) payable returns (uint256 usdcOut, uint256 shares)",
+  "error TooLittleUsdc(uint256 got, uint256 min)",
+  "error NotListed(address itoken)",
+]);
+
+/** Whether iTokens can be bought with HYPE here (a HypeMinter is deployed). */
+export const HYPE_BUYS = !!HYPER?.dep.hypeMinter;
+
+/** Your HYPE on HyperEVM. */
+export async function hyperHypeBalance(me: Address): Promise<bigint | null> {
+  if (!hyper) return null;
+  return hyper.getBalance({ address: me }).catch(() => null);
+}
+
+/** Buy shares with HYPE (18 decimals): sold for USDC in one pool, then minted at NAV, in one
+ *  transaction. The minimums come from a simulation, less the slippage. While the token is settling
+ *  a transfer its mint is closed and a HYPE buy fails (USDC buys wait in its queue instead). */
+export async function buyITokenWithHype(t: IToken, hype: bigint, owner: Address, slippage: number, onStep: OnStep): Promise<{ shares: bigint }> {
+  if (!HYPER?.dep.hypeMinter || !hyper || !hyperChain) throw new Error("Buying iTokens with HYPE isn't open yet.");
+  const chain = hyperChain;
+  const h = hyper;
+  const minter = HYPER.dep.hypeMinter;
+  let shares = 0n;
+  await run(
+    [
+      {
+        label: `Buy ${t.symbol} with HYPE`,
+        go: async () => {
+          const sim = await h.simulateContract({ account: owner, address: minter, abi: hypeMinterAbi, functionName: "buyWithHype", args: [t.token, 0n, 0n, owner], value: hype });
+          const [usdcOut, s] = sim.result;
+          shares = s;
+          return walletClient().writeContract({ chain, account: owner, address: minter, abi: hypeMinterAbi, functionName: "buyWithHype", args: [t.token, withSlippage(usdcOut, slippage), withSlippage(s, slippage), owner], value: hype });
+        },
+      },
+    ],
+    onStep,
+    h,
+  );
+  return { shares };
+}
 
 /** Buy shares with USDC (6 decimals). `settling` is true when the buy waits in the token's buy
  *  queue (read from the receipt); its minimum then comes from the last trusted price, since it

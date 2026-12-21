@@ -56,7 +56,10 @@ export const CHAINS: Record<ChainKey, ChainInfo> = {
   },
 };
 
-export const CHAIN_ORDER: ChainKey[] = ["robinhood", "base", "elysium"];
+/** The chains the app offers. Elysium only for now (owner's call, 21 Dec 2026): Robinhood Chain and
+ *  Base stay defined so their code and deployments keep working, but the switcher doesn't offer them. */
+export const CHAIN_ORDER: ChainKey[] = ["elysium"];
+const offered = (k: string | null): k is ChainKey => !!k && (CHAIN_ORDER as string[]).includes(k);
 
 export const LOCAL_FORK = import.meta.env.VITE_LOCAL_FORK === "1";
 export const LOCAL = { id: 31337, rpc: "http://127.0.0.1:8545" };
@@ -65,21 +68,21 @@ const KEY = "calathus-chain";
 
 function readChain(): ChainKey {
   const q = new URLSearchParams(window.location.search).get("chain");
-  if (q && q in CHAINS) {
+  if (offered(q)) {
     try {
       localStorage.setItem(KEY, q);
     } catch {
       /* storage blocked */
     }
-    return q as ChainKey;
+    return q;
   }
   try {
     const s = localStorage.getItem(KEY);
-    if (s && s in CHAINS) return s as ChainKey;
+    if (offered(s)) return s;
   } catch {
     /* storage blocked */
   }
-  return "robinhood"; // where the liquidity is
+  return CHAIN_ORDER[0];
 }
 
 /** The chain this page load is showing. */
@@ -115,6 +118,12 @@ export interface Deployment {
   /** Calathus inverse tokens on this chain, live or still seeding, by symbol (iNVDA => NVDA). */
   inverse?: Record<string, { token: `0x${string}`; stock: string; deployBlock?: number }>;
   dollar?: { symbol: string; token: `0x${string}`; decimals: number };
+  /** Elysium: the FillDesk (buy or seed with HYPE or USDC, filled in kind), wrapped HYPE, USDC. */
+  fillDesk?: `0x${string}`;
+  whype?: `0x${string}`;
+  usdc?: `0x${string}`;
+  /** BasketRebalancer: keeps Balanced baskets at their weights (on only once the factory names it). */
+  rebalancer?: `0x${string}`;
   markets: Record<string, { token: `0x${string}`; routes?: { dex: string; kind: string; pool: string; liquidityUsd: number }[] }>;
 }
 
@@ -124,3 +133,9 @@ const fileFor = (key: ChainKey) => `../../deployments/${key}${LOCAL_FORK ? ".reh
 /** The deployed contracts on the current chain, or null while it's in preview. */
 export const DEPLOYMENT: Deployment | null = files[fileFor(CURRENT.key)] ?? null;
 export const isLive = (key: ChainKey) => !!files[fileFor(key)];
+
+// ------------------------------------------------------------------ logos
+// A chain's logo, if one is in src/assets/chains/<key>.(svg|png|webp); the app shows a plain dot otherwise.
+const chainLogos = import.meta.glob("./assets/chains/*.{svg,png,webp}", { eager: true, import: "default" }) as Record<string, string>;
+export const chainLogo = (key: ChainKey): string | null =>
+  Object.entries(chainLogos).find(([path]) => path.includes(`/chains/${key}.`))?.[1] ?? null;
