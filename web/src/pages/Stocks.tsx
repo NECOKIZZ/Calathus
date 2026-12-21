@@ -444,8 +444,7 @@ function ITokenBody({ v }: { v: ITokenView }) {
   const stockMonth = (h[h.length - 1] / h[0] - 1) * 100;
   const sign = (x: number, d: number) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(d)}%`;
   const liveSupply = useSupply(v.token && !v.example ? () => iTokenSupply(v.token!) : null, `${v.symbol}:${v.token}`);
-  // the preview's example: a few thousand dollars of shares, steady per token
-  const circ = v.status === "seeding" || v.status === "not-launched" ? null : v.example ? Math.round((1500 + rng(v.symbol)() * 6500) / Math.max(v.price, 0.01)) : liveSupply;
+  const circ = v.status === "seeding" || v.status === "not-launched" ? null : v.example ? exampleShares(v) : liveSupply;
   return (
     <>
       <div className="tok-price">
@@ -509,6 +508,9 @@ interface Short {
 
 /** The iToken's short on Hyperliquid, read from Hyperliquid's public API: the token's own HyperCore
  *  account holds it. On a preview, an example the size of a full $200 seed, 10% kept as cash. */
+/** The preview's example iToken size: a few thousand dollars of shares, steady per token. */
+const exampleShares = (v: ITokenView) => Math.round((1500 + rng(v.symbol)() * 6500) / Math.max(v.price, 0.01));
+
 function useShort(v: ITokenView): { s: Short | null; example: boolean; loading: boolean } {
   const [s, setS] = useState<Short | null>(null);
   const [loading, setLoading] = useState(!!v.token);
@@ -535,9 +537,9 @@ function useShort(v: ITokenView): { s: Short | null; example: boolean; loading: 
   }, [v.token, v.stock.ticker]);
   if (v.example) {
     const px = v.stock.price;
-    const notional = 180; // a $200 seed, less the 10% cash buffer
+    const notional = Math.round(exampleShares(v) * v.price * 0.9 * 100) / 100; // the example supply's value, less the 10% cash buffer
     const entry = px * (1 + v.stock.change24h / 100);
-    return { s: { size: notional / px, notional, entry, mark: px, pnl: (entry - px) * (notional / px), funding: 0.04, leverage: 1, liqPx: px * 2.05 }, example: true, loading: false };
+    return { s: { size: notional / px, notional, entry, mark: px, pnl: (entry - px) * (notional / px), funding: Math.round(notional * 0.0002 * 100) / 100, leverage: 1, liqPx: px * 2.05 }, example: true, loading: false };
   }
   return { s, example: false, loading };
 }
