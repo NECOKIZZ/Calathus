@@ -135,6 +135,16 @@ Trusting the keeper is bounded: prices are read **only when a basket is created*
 3. Run the keeper: `KEEPER_KEY=0x… npm run elysium:keeper`, a small HYPE balance for gas.
 4. Seed the house baskets in-kind with bridged tokens.
 
+### Paying in HYPE or USDC: the fill desk
+
+Elysium has no pools for the stocks, so a buy can't be one swap. `FillDesk` splits it in two: the buyer opens an order and pays (HYPE, wrapped on the way in, or USDC), and a filler the owner approves delivers the stocks in kind. The desk mints the basket to the buyer (a buy) or has the factory create it with the buyer as creator (a seed; the desk is Elysium's `zapper`). Every fill is checked at the price adapter: the stocks must be worth what the buyer paid, less fees (0.25% basket fee plus the creator's fee on buys, 1% on seeds) and at most a 1% discount (the filler's pay, set to 0.5%). Until a fill, the buyer can cancel and get back exactly what they paid, as HYPE if they paid in HYPE. HYPE is priced like the stocks: its HyperCore spot pair, pushed by the price keeper.
+
+`scripts/fill-keeper.mjs` fills from the stocks in its wallet. Keeping that inventory (buying on Hyperliquid, bridging to Elysium, selling the HYPE it's paid) is the operator's job for now. This answers 3.2 in OPEN.md without the guided two-signature buy; the guided buy is still the way to skip the filler later.
+
+### Balanced baskets
+
+A Balanced basket is traded back toward its weights through `BasketRebalancer`, the only address the factory lets call `BasketVault.rebalance`. Its keeper brings the underweight stock and takes the overweight one; the rebalancer checks every trade at the price adapter: both holdings more than 2 weight points off target, neither pushed past its target, and what comes in worth what goes out less at most 1% (0.5% at deploy). `scripts/rebalance-keeper.mjs` plans the trades (`scripts/lib/keeper-math.mjs`). Balanced baskets stay off until the owner calls `factory.setRebalancer(<rebalancer>)`, once that keeper runs.
+
 ### Still to do for Elysium
 
 - **The Elysium reader:** a few lines, once Kinetiq publishes the precompile's ABI; then `setReader` and turn on the perp reference for stocks that have one.

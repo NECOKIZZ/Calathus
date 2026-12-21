@@ -8,7 +8,13 @@
 // Markets come from markets/elysium.json (run `node scripts/markets.mjs hyperliquid && node
 // scripts/markets.mjs elysium` first). Re-running with an existing deployments/elysium.json only
 // (re)configures markets, so a stock bridged later (e.g. SPCXD) is added by running it again.
-// KEEPER defaults to the deployer; OWNER, if set, receives ownership of all three contracts at the end.
+// KEEPER defaults to the deployer; OWNER, if set, receives ownership of every contract at the end.
+//
+// Paying in HYPE or USDC (FillDesk) and Balanced baskets (BasketRebalancer): set WHYPE=0x… (wrapped
+// HYPE on Elysium) and USDC=0x… and the script also prices HYPE (its HyperCore spot pair, found from
+// Hyperliquid's API), deploys the fill desk as the factory's zapper with FILLER (default: KEEPER) as
+// its filler, and deploys the rebalancer with KEEPER as its keeper. Balanced baskets stay off: the
+// owner turns them on with factory.setRebalancer(<rebalancer>) once the rebalance keeper runs.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { createPublicClient, createWalletClient, http, defineChain, getAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -29,6 +35,8 @@ const art = (path, name) => JSON.parse(readFileSync(new URL(`artifacts/contracts
 const Reader = art("hypercore/PushedHyperCoreReader.sol", "PushedHyperCoreReader");
 const Adapter = art("HyperCorePriceAdapter.sol", "HyperCorePriceAdapter");
 const Factory = art("BasketFactory.sol", "BasketFactory");
+const Desk = art("FillDesk.sol", "FillDesk");
+const Rebalancer = art("BasketRebalancer.sol", "BasketRebalancer");
 
 const transport = http(rpcUrl);
 const pub = createPublicClient({ transport });
@@ -108,12 +116,46 @@ for (const t of ely.tokens) {
 }
 writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
 
+// ---------------------------------------------------------------- HYPE, fill desk, rebalancer
+if (process.env.WHYPE && process.env.USDC) {
+  const whype = getAddress(process.env.WHYPE);
+  const usdc = getAddress(process.env.USDC);
+  const filler = getAddress(process.env.FILLER ?? keeper);
+  console.log("\nHYPE, fill desk and rebalancer");
+  // HYPE's spot pair against USDC on HyperCore, from the API rather than a remembered index
+  const meta = await fetch("https://api.hyperliquid.xyz/info", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "spotMeta" }) }).then((r) => r.json());
+  const hypeTok = meta.tokens.find((t) => t.name === "HYPE");
+  const usdcTok = meta.tokens.find((t) => t.name === "USDC");
+  const pair = meta.universe.find((u) => u.tokens[0] === hypeTok.index && u.tokens[1] === usdcTok.index);
+  if (!pair) throw new Error("no HYPE/USDC spot pair in Hyperliquid's spotMeta");
+  const hypeMarket = { spotIndex: pair.index, spotPxDecimals: 8 - hypeTok.szDecimals, maxSpreadBps: 100, maxAge: 300, hasRef: false, refAsset: 0, refPxDecimals: 0, maxDeviationBps: 0, set: true };
+  await send(`HYPE    setMarket(${pair.index})`, { address: d.adapter, abi: Adapter.abi, functionName: "setMarket", args: [whype, hypeMarket] });
+  // the price keeper pushes every entry in d.markets; HYPE is priced but never allowlisted in baskets
+  d.markets.HYPE = { token: whype, underlying: "HYPE", spotIndex: pair.index, szDecimals: hypeTok.szDecimals, decimals: 18, kind: "PAY" };
+  if (!d.fillDesk) {
+    d.fillDesk = await deploy("FillDesk", Desk, [account.address, d.factory, whype, process.env.FEE_TO ? getAddress(process.env.FEE_TO) : (finalOwner ?? account.address)]);
+    await send("desk    setPayToken(USDC)", { address: d.fillDesk, abi: Desk.abi, functionName: "setPayToken", args: [usdc, 1] });
+    await send("desk    setFiller", { address: d.fillDesk, abi: Desk.abi, functionName: "setFiller", args: [filler, true] });
+    await send("desk    setFillDiscountBps(50)", { address: d.fillDesk, abi: Desk.abi, functionName: "setFillDiscountBps", args: [50] });
+    // Elysium has no zap router: the desk is the one contract that creates baskets for a creator
+    await send("factory setZapper(desk)", { address: d.factory, abi: Factory.abi, functionName: "setZapper", args: [d.fillDesk] });
+  }
+  if (!d.rebalancer) {
+    d.rebalancer = await deploy("BasketRebalancer", Rebalancer, [account.address, d.factory, 50]);
+    await send("rebalancer setKeeper", { address: d.rebalancer, abi: Rebalancer.abi, functionName: "setKeeper", args: [keeper, true] });
+  }
+  Object.assign(d, { whype, usdc, filler });
+  writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
+}
+
 // ---------------------------------------------------------------- hand over
 if (finalOwner && finalOwner !== account.address) {
   console.log(`\nhanding ownership to ${finalOwner}`);
   await send("reader  transferOwnership", { address: d.reader, abi: Reader.abi, functionName: "transferOwnership", args: [finalOwner] });
   await send("adapter transferOwnership", { address: d.adapter, abi: Adapter.abi, functionName: "transferOwnership", args: [finalOwner] });
   await send("factory transferOwnership", { address: d.factory, abi: Factory.abi, functionName: "transferOwnership", args: [finalOwner] });
+  if (d.fillDesk) await send("desk    transferOwnership", { address: d.fillDesk, abi: Desk.abi, functionName: "transferOwnership", args: [finalOwner] });
+  if (d.rebalancer) await send("rebalancer transferOwnership", { address: d.rebalancer, abi: Rebalancer.abi, functionName: "transferOwnership", args: [finalOwner] });
   d.owner = finalOwner;
   writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
 }

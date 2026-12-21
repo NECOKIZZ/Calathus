@@ -9,6 +9,7 @@ import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
 interface IBasketFactoryView {
     function mintable(address token) external view returns (bool);
+    function rebalancer() external view returns (address);
 }
 
 /// @title BasketVault: one basket of tokenized stocks. Its ERC-20 share IS the basket (spec v1 §3).
@@ -31,7 +32,7 @@ contract BasketVault is ERC20, ReentrancyGuard {
 
     enum Mode {
         RIDER, //       let it run: quantities never change after creation
-        REBALANCER //   keep the weights (not live yet: needs an on-chain price, spec v1 §3.2)
+        REBALANCER //   keep the weights: traded back toward them by the factory's rebalancer (`rebalance`)
     }
 
     /// shares minted to a dead address at creation, so the supply can never return to zero
@@ -70,6 +71,7 @@ contract BasketVault is ERC20, ReentrancyGuard {
     error NotMintable(address token);
     error BadTransfer(address token, uint256 expected, uint256 received);
     error NothingOwed();
+    error NotRebalancer();
 
     constructor(
         string memory name_,
@@ -216,6 +218,25 @@ contract BasketVault is ERC20, ReentrancyGuard {
                 held[t] = room;
             }
         }
+    }
+
+    // ------------------------------------------------------------------ rebalance (Balanced only)
+    /// @notice Trade a Balanced basket back toward its weights, in kind: `buyAmount` of one holding comes
+    /// in, `sellAmount` of another goes out. Only the factory's rebalancer may call it, and only on a
+    /// Balanced basket: Wild baskets never trade. The rebalancer (BasketRebalancer) holds every trade to
+    /// the price adapter: both holdings out of their band, nothing past a target, and what comes in worth
+    /// what goes out less a capped discount. Minting and redeeming still never read a price.
+    function rebalance(uint256 sellIndex, uint256 buyIndex, uint256 sellAmount, uint256 buyAmount)
+        external
+        nonReentrant
+    {
+        if (mode != Mode.REBALANCER || msg.sender != IBasketFactoryView(factory).rebalancer()) revert NotRebalancer();
+        address sold = _tokens[sellIndex];
+        address bought = _tokens[buyIndex];
+        held[sold] -= sellAmount; // never more than the basket holds
+        held[bought] += buyAmount;
+        IERC20(bought).safeTransferFrom(msg.sender, address(this), buyAmount);
+        IERC20(sold).safeTransfer(msg.sender, sellAmount); // BasketRebalancer logs the trade (Traded)
     }
 
     // ------------------------------------------------------------------ views

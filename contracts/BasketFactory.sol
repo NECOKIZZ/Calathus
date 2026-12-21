@@ -67,7 +67,11 @@ contract BasketFactory is Ownable, ReentrancyGuard {
 
     IPriceAdapter public priceAdapter;
     mapping(address => TokenInfo) public tokenInfo;
-    bool public rebalancerLive; // stays false until an on-chain price is verified (spec v1 §9.1)
+    /// Balanced baskets can be created and traded only while this is set.
+    /// The one contract that may trade Balanced baskets back to their weights (BasketRebalancer, which
+    /// holds every trade to the price adapter). Zero until a rebalancing keeper runs: Balanced baskets
+    /// can't be created until then (spec v1 §9.1).
+    address public rebalancer;
     address public zapper; //      the zap router: may create baskets for a creator, with the seed bought in dollars
 
     address[] public baskets;
@@ -84,7 +88,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
 
     event TokenSet(address indexed token, Kind kind, bool mintable);
     event PriceAdapterSet(address adapter);
-    event RebalancerLiveSet(bool live);
+    event RebalancerSet(address rebalancer);
     event ZapperSet(address zapper);
     event HypePriceSet(uint256 hypePriceUsd18);
     event SeedTargetFixed(address indexed basket, uint256 seedTargetUsd);
@@ -144,9 +148,9 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         emit PriceAdapterSet(address(adapter_));
     }
 
-    function setRebalancerLive(bool live) external onlyOwner {
-        rebalancerLive = live;
-        emit RebalancerLiveSet(live);
+    function setRebalancer(address rebalancer_) external onlyOwner {
+        rebalancer = rebalancer_;
+        emit RebalancerSet(rebalancer_);
     }
 
     // ------------------------------------------------------------------ views
@@ -327,7 +331,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         view
         returns (uint256 seedTarget, uint256 required, uint256 live)
     {
-        if (p.mode == BasketVault.Mode.REBALANCER && !rebalancerLive) revert ModeNotLive();
+        if (p.mode == BasketVault.Mode.REBALANCER && rebalancer == address(0)) revert ModeNotLive();
         _checkRules(p);
         seedTarget = fixedRequiredUsd18;
         if (seedTarget == 0) {

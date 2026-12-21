@@ -26,7 +26,11 @@
     "probe:account-reader": "node scripts/account-reader-probe.mjs",
     "league:keeper": "node scripts/league-keeper.mjs",
     "zap:keeper": "node scripts/zap-queue-keeper.mjs",
-    "robinhood:rehearse-league": "node scripts/rehearse-league.mjs"
+    "robinhood:rehearse-league": "node scripts/rehearse-league.mjs",
+    "rebalance:keeper": "node scripts/rebalance-keeper.mjs",
+    "fill:keeper": "node scripts/fill-keeper.mjs elysium",
+    "hype-minter:deploy": "hardhat build && node scripts/deploy-hype-minter.mjs",
+    "test:keeper-math": "node --test test/keeper-math.test.mjs"
   },
   "devDependencies": {
     "@openzeppelin/contracts": "^5.6.1",
