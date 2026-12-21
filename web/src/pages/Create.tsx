@@ -98,7 +98,7 @@ export function Builder({ first }: { first?: string }) {
     hypeUsd().then((h) => {
       setHype(h);
       // start the HYPE seed near the minimum rather than at 25 HYPE
-      if (h) setSeed((cur) => (cur === "25" ? String(Math.ceil((60 / h) * 100) / 100) : cur));
+      if (h) setSeed((cur) => (cur === "25" ? String(Math.ceil((100 / h) * 100) / 100) : cur));
     }, () => undefined);
   }, []);
   const [shared, setShared] = useState<{ targetUsd: number; minFirstUsd: number } | null>(null);
