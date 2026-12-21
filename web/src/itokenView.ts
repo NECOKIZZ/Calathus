@@ -140,5 +140,6 @@ export function iTokenOf(t: string): ITokenView | null {
   const price = live?.navUsd ?? null;
   // No price history is kept on chain yet: the line is −1× the stock's closes, ending at today's NAV.
   const ideal = price ? inverseOf(stockHistory(t), 1).map((v, _, a) => (v / a[a.length - 1]) * price) : [];
-  return { symbol, stock, token, status, price: price ?? 0, change24h, history: ideal, ideal, gapAvg: null, gapMax: null, example: false, live, seed };
+  // The token's own line starts at its first stored price; until then it's today's price alone.
+  return { symbol, stock, token, status, price: price ?? 0, change24h, history: price ? [price] : [], ideal, gapAvg: null, gapMax: null, example: false, live, seed };
 }

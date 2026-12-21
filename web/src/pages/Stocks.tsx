@@ -478,7 +478,7 @@ function ITokenBody({ v }: { v: ITokenView }) {
           sub={v.gapAvg !== null ? `off exact −1×. Worst day ${v.gapMax!.toFixed(3)}%` : "Shows once it has a few days of prices"}
         />
       </div>
-      {v.history.length > 1 && (
+      {v.ideal.length > 1 && (
         <div className="tok-chart">
           <div className="tok-chart-head">
             <span className="mono dim">{v.example ? "EXAMPLE · " : ""}TRACKING · 30 DAYS</span>
@@ -488,7 +488,11 @@ function ITokenBody({ v }: { v: ITokenView }) {
             </span>
           </div>
           <TwoLines a={v.history} b={v.ideal} />
-          {!v.example && <p className="dim" style={{ fontSize: 12, marginTop: 10 }}>No price history is stored on chain yet, so this line is −1× {t}'s daily closes, ending at today's price.</p>}
+          {!v.example && (
+            <p className="dim" style={{ fontSize: 12, marginTop: 10 }}>
+              {v.symbol}'s own line starts at today's price, the dot, and grows from here. The dashed line is −1× {t}'s daily closes, ending at today's price.
+            </p>
+          )}
         </div>
       )}
     </>
@@ -502,7 +506,7 @@ interface Short {
   mark: number;
   pnl: number;
   funding: number; //    funding paid (−) or received (+) since the position opened
-  leverage: number;
+  leverage: number; //   short notional over the account's value, the real exposure (not Hyperliquid's leverage setting)
   liqPx: number | null;
 }
 
@@ -527,7 +531,10 @@ function useShort(v: ITokenView): { s: Short | null; example: boolean; loading: 
         if (!p) return setS(null);
         const size = Math.abs(Number(p.szi));
         const notional = Number(p.positionValue);
-        setS({ size, notional, entry: Number(p.entryPx), mark: size ? notional / size : 0, pnl: Number(p.unrealizedPnl), funding: -Number(p.cumFunding?.sinceOpen ?? 0), leverage: Number(p.leverage?.value ?? 1), liqPx: p.liquidationPx ? Number(p.liquidationPx) : null });
+        // Hyperliquid's leverage.value is the account's margin setting (10× here), not how levered
+        // the short is: that is the short's size over what the account is worth.
+        const equity = Number(st?.marginSummary?.accountValue ?? 0);
+        setS({ size, notional, entry: Number(p.entryPx), mark: size ? notional / size : 0, pnl: Number(p.unrealizedPnl), funding: -Number(p.cumFunding?.sinceOpen ?? 0), leverage: equity > 0 ? notional / equity : 0, liqPx: p.liquidationPx ? Number(p.liquidationPx) : null });
       })
       .catch(() => on && setS(null))
       .finally(() => on && setLoading(false));
@@ -559,7 +566,11 @@ function ShortPosition({ v }: { v: ITokenView }) {
         <div className="facts">
           <Fact k="Short" v={`${s.size.toLocaleString(undefined, { maximumFractionDigits: 4 })} ${t}`} sub={`${usd(s.notional, 2)} at ${usd(s.mark, 2)}`} />
           <Fact k="Opened at" v={usd(s.entry, 2)} sub={`Unrealised ${signed(s.pnl)}`} />
-          <Fact k="Leverage" v={`${s.leverage.toFixed(2)}×`} sub={s.liqPx ? `Liquidation at ${usd(s.liqPx, 2)}` : "No liquidation price"} />
+          <Fact
+            k="Leverage"
+            v={`${s.leverage.toFixed(2)}×`}
+            sub={s.liqPx ? `Liquidated only if ${t} reaches ${usd(s.liqPx, 2)}, ${s.mark > 0 ? `+${Math.round((s.liqPx / s.mark - 1) * 100)}% from here` : "far above today"}` : "No liquidation price"}
+          />
           <Fact k="Funding" v={signed(s.funding)} sub="Received (+) or paid (−) since it opened" />
         </div>
       ) : (
@@ -581,12 +592,24 @@ function TwoLines({ a, b }: { a: number[]; b: number[] }) {
   const max = Math.max(...all);
   const W = 760;
   const H = 220;
-  const pts = (d: number[]) => d.map((x, i) => `${((i / (d.length - 1)) * W).toFixed(1)},${(H - ((x - min) / (max - min || 1)) * (H - 4) - 2).toFixed(1)}`).join(" ");
+  const y = (x: number) => H - ((x - min) / (max - min || 1)) * (H - 4) - 2;
+  // A series shorter than the other ends at the same right edge: a token only days old draws its
+  // days at the end, and a single price is a dot.
+  const pts = (d: number[], n: number) => d.map((x, i) => `${(((n - d.length + i) / (n - 1)) * W).toFixed(1)},${y(x).toFixed(1)}`).join(" ");
+  const n = Math.max(a.length, b.length);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ display: "block", width: "100%", height: H }} aria-hidden>
-      <polyline points={pts(b)} fill="none" stroke="var(--text-3)" strokeWidth={1.4} strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
-      <polyline points={pts(a)} fill="none" stroke="var(--accent)" strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-    </svg>
+    <div style={{ position: "relative" }}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ display: "block", width: "100%", height: H }} aria-hidden>
+        <polyline points={pts(b, n)} fill="none" stroke="var(--text-3)" strokeWidth={1.4} strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
+        {a.length > 1 && <polyline points={pts(a, n)} fill="none" stroke="var(--accent)" strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+      </svg>
+      {a.length === 1 && (
+        <span
+          aria-hidden
+          style={{ position: "absolute", right: 0, top: y(a[0]), width: 9, height: 9, marginTop: -4.5, marginRight: -4.5, borderRadius: "50%", background: "var(--accent)" }}
+        />
+      )}
+    </div>
   );
 }
 
