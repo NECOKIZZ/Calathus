@@ -654,7 +654,7 @@ function ITokenBody({ v }: { v: ITokenView }) {
       ? null
       : v.example
         ? exampleShares(v)
-        : liveSupply;
+        : (liveSupply ?? v.live?.supply ?? null);
   return (
     <>
       <div className="tok-price">
@@ -1081,6 +1081,14 @@ function ITokenTrade({ v }: { v: ITokenView }) {
   if (v.live && HYPER && v.live.status !== "seeding")
     return (
       <ITokenPanel t={v.live} me={w.address} onDone={() => refreshITokens()} />
+    );
+  if (v.status === "loading")
+    return (
+      <div className="plate plate-lit" style={{ padding: 22 }}>
+        <p className="dim" style={{ fontSize: 13.5, margin: 0 }}>
+          Reading {v.symbol} from {HYPER?.name ?? "the chain"}…
+        </p>
+      </div>
     );
   return (
     <div className="tok-cta">

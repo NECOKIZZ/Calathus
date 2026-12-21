@@ -26,7 +26,7 @@ export function hasIToken(t: string) {
 }
 
 /** Where an iToken stands, in the words the pages use. */
-export type IStatus = ITokenStatus | "not-launched";
+export type IStatus = ITokenStatus | "not-launched" | "loading";
 
 export const I_STATUS: Record<IStatus, string> = {
   open: "Open",
@@ -35,6 +35,7 @@ export const I_STATUS: Record<IStatus, string> = {
   seeding: "Seeding",
   closed: "Closed",
   "not-launched": "Not launched yet",
+  loading: "Reading the chain…",
 };
 
 export interface ITokenView {
@@ -143,7 +144,9 @@ export function iTokenOf(t: string): ITokenView | null {
 
   const fromDeployment = Object.entries(DEPLOYMENT?.inverse ?? {}).find(([sym, v]) => sym === symbol || v.stock === t);
   const token = live?.token ?? (fromDeployment?.[1].token as Address | undefined) ?? null;
-  const status: IStatus = live ? live.status : seed ? (seed.status === "seeded" ? "open" : "seeding") : "not-launched";
+  // Before the first read lands (and with nothing cached), a deployed token's state is unknown: say
+  // so, rather than flashing "not launched" for a token that is live.
+  const status: IStatus = live ? live.status : seed ? (seed.status === "seeded" ? "open" : "seeding") : token && !state.loaded ? "loading" : "not-launched";
   // A live token keeps showing its price while money settles (a few seconds after each move): the
   // card and page read "settling" rather than "not live yet". Trades still wait for a trusted price.
   const price = live?.navUsd ?? live?.lastNavUsd ?? null;
