@@ -3,7 +3,7 @@
 // page: #/stock/NVDA. The same page turns over to the stock's iToken: #/stock/iNVDA.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, Copy, Plus, SlidersHorizontal } from "lucide-react";
-import { CURRENT } from "../chains";
+import { CURRENT, HL_INFO } from "../chains";
 import { LIVE } from "../baskets";
 import { BASKETS, STOCKS, basketsWith, stockHistory, usd, PRICES_AT, type Stock } from "../data";
 import { FlipCert } from "../components/Cert";
@@ -519,7 +519,7 @@ function useShort(v: ITokenView): { s: Short | null; example: boolean; loading: 
     if (!v.token) return setLoading(false);
     let on = true;
     setLoading(true);
-    fetch("https://api.hyperliquid.xyz/info", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "clearinghouseState", user: v.token, dex: "xyz" }) })
+    fetch(HL_INFO, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "clearinghouseState", user: v.token, dex: "xyz" }) })
       .then((r) => r.json())
       .then((st) => {
         if (!on) return;

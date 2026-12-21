@@ -13,6 +13,7 @@ const STOCK_COUNT: Record<string, number> = {
   robinhood: rh.counts.listed,
   base: bs.counts.listed,
   elysium: (ely.tokens as { bridged: boolean }[]).filter((t) => t.bridged).length,
+  hyperevmTestnet: 7, // the test stand-ins (scripts/deploy-testnet-baskets.mjs)
 };
 
 /** Closes a popover on an outside click or Escape. */

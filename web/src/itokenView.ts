@@ -7,7 +7,7 @@
 // marked `example` so the pages label it.
 import { useSyncExternalStore } from "react";
 import type { Address } from "viem";
-import { DEPLOYMENT } from "./chains";
+import { DEPLOYMENT, IS_TESTNET } from "./chains";
 import { PREVIEW, STOCKS, seeded, stockHistory, type Stock } from "./data";
 import { HYPER, readITokens, type IToken, type ITokenStatus } from "./itokens";
 import { readInverseSeeds, type Seed } from "./seeding";
@@ -15,7 +15,8 @@ import shortPerps from "../../markets/short-perps.json";
 
 // An iToken shorts the stock's perp on Hyperliquid, so only a stock with one can have an iToken
 // (markets/short-perps.json, from `node scripts/short-markets.mjs`). SPY and QQQ have none today.
-const SHORTABLE = new Set<string>(shortPerps.perps);
+// On testnet only the iTokens actually deployed there count, so nothing else offers a flip side.
+const SHORTABLE = new Set<string>(IS_TESTNET ? [] : shortPerps.perps);
 /** Whether `t` (NVDA) can have an iToken: Hyperliquid has a short market for it, or one is deployed. */
 export function hasIToken(t: string) {
   if (SHORTABLE.has(t)) return true;

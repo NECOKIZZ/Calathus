@@ -1,0 +1,230 @@
+{
+ "chain": "HyperEVM testnet",
+ "chainId": 998,
+ "testnet": true,
+ "deployedAt": "2026-12-21T14:46:18.578Z",
+ "deployBlock": 72852998,
+ "deployer": "0x7Ef7e4b2a1F9dCA2411c42051074f0E3e976C976",
+ "markets": {
+  "NVDA": {
+   "underlying": "NVDA",
+   "coin": "xyz:NVDA",
+   "spotIndex": 650002,
+   "pxDecimals": 6,
+   "decimals": 18,
+   "kind": "STOCK",
+   "test": true,
+   "symbol": "tNVDA",
+   "price": 212.87,
+   "token": "0x3465adc0ba5407db80440257b78a0f5d881c5130",
+   "pool": "0xfcd7653716bc344314b822eb31a05404d3803113",
+   "routes": [
+    {
+     "dex": "testpool",
+     "kind": "v3",
+     "pool": "0xfcd7653716bc344314b822eb31a05404d3803113",
+     "liquidityUsd": 1000000
+    }
+   ],
+   "configured": true
+  },
+  "AAPL": {
+   "underlying": "AAPL",
+   "coin": "xyz:AAPL",
+   "spotIndex": 650009,
+   "pxDecimals": 6,
+   "decimals": 18,
+   "kind": "STOCK",
+   "test": true,
+   "symbol": "tAAPL",
+   "price": 330.98,
+   "token": "0x4dd2e15c0f6a9b80c887c1817060b7ea256760fd",
+   "pool": "0x0526cb6be8badaec0f95360b88c3aab26524e6e7",
+   "routes": [
+    {
+     "dex": "testpool",
+     "kind": "v3",
+     "pool": "0x0526cb6be8badaec0f95360b88c3aab26524e6e7",
+     "liquidityUsd": 1000000
+    }
+   ],
+   "configured": true
+  },
+  "MSFT": {
+   "underlying": "MSFT",
+   "coin": "xyz:MSFT",
+   "spotIndex": 650010,
+   "pxDecimals": 6,
+   "decimals": 18,
+   "kind": "STOCK",
+   "test": true,
+   "symbol": "tMSFT",
+   "price": 519.14,
+   "token": "0xd5167c5b9e96c28bc33430c5214351034512afde",
+   "pool": "0x7f340de9366a9e7ba05061d8bfef44e989adbadc",
+   "routes": [
+    {
+     "dex": "testpool",
+     "kind": "v3",
+     "pool": "0x7f340de9366a9e7ba05061d8bfef44e989adbadc",
+     "liquidityUsd": 1000000
+    }
+   ],
+   "configured": true
+  },
+  "GOOGL": {
+   "underlying": "GOOGL",
+   "coin": "xyz:GOOGL",
+   "spotIndex": 650012,
+   "pxDecimals": 6,
+   "decimals": 18,
+   "kind": "STOCK",
+   "test": true,
+   "symbol": "tGOOGL",
+   "price": 279.64,
+   "token": "0xfadff5746b30cb5092886ed930e429ea4fd7963b",
+   "pool": "0x443f54a3d0f24b5317af60a965bf373d16881472",
+   "routes": [
+    {
+     "dex": "testpool",
+     "kind": "v3",
+     "pool": "0x443f54a3d0f24b5317af60a965bf373d16881472",
+     "liquidityUsd": 1000000
+    }
+   ],
+   "configured": true
+  },
+  "AMZN": {
+   "underlying": "AMZN",
+   "coin": "xyz:AMZN",
+   "spotIndex": 650013,
+   "pxDecimals": 6,
+   "decimals": 18,
+   "kind": "STOCK",
+   "test": true,
+   "symbol": "tAMZN",
+   "price": 252.22,
+   "token": "0x2248809e084467dc322fae471977d63803405293",
+   "pool": "0xc4e1681a640c1068a77c0f6e1f7a5a39b1005fdd",
+   "routes": [
+    {
+     "dex": "testpool",
+     "kind": "v3",
+     "pool": "0xc4e1681a640c1068a77c0f6e1f7a5a39b1005fdd",
+     "liquidityUsd": 1000000
+    }
+   ],
+   "configured": true
+  },
+  "META": {
+   "underlying": "META",
+   "coin": "xyz:META",
+   "spotIndex": 650008,
+   "pxDecimals": 6,
+   "decimals": 18,
+   "kind": "STOCK",
+   "test": true,
+   "symbol": "tMETA",
+   "price": 622.97,
+   "token": "0x857c11871772c582fded43141aa83e7ba7768f71",
+   "pool": "0xf64d8b8637912c0b827175190c4eb87a2566c5dd",
+   "routes": [
+    {
+     "dex": "testpool",
+     "kind": "v3",
+     "pool": "0xf64d8b8637912c0b827175190c4eb87a2566c5dd",
+     "liquidityUsd": 1000000
+    }
+   ],
+   "configured": true
+  },
+  "TSLA": {
+   "underlying": "TSLA",
+   "coin": "xyz:TSLA",
+   "spotIndex": 650001,
+   "pxDecimals": 6,
+   "decimals": 18,
+   "kind": "STOCK",
+   "test": true,
+   "symbol": "tTSLA",
+   "price": 380.96,
+   "token": "0x378ffb4001406ba9ba676e970eb5c50d4983a902",
+   "pool": "0x1de65a4b7c7df3cb6cdcd7d144cd2be1677cd220",
+   "routes": [
+    {
+     "dex": "testpool",
+     "kind": "v3",
+     "pool": "0x1de65a4b7c7df3cb6cdcd7d144cd2be1677cd220",
+     "liquidityUsd": 1000000
+    }
+   ],
+   "configured": true
+  }
+ },
+ "dollar": {
+  "symbol": "USDC",
+  "token": "0x2B3370eE501B4a559b57D449569354196457D8Ab",
+  "decimals": 6
+ },
+ "adapter": "0xc8350D3d5E8BE8e6E1916105Df9C13d3B4a8828B",
+ "inverse": {
+  "iTSLA": {
+   "token": "0x15814C354D9822f901780d37Fe3147B1dDc8eBd6",
+   "stock": "TSLA",
+   "deployBlock": 72841716
+  },
+  "iNVDA": {
+   "token": "0x66Cc3Ec7D81F56d230804Dd9F716FC49a673EbD5",
+   "stock": "NVDA",
+   "deployBlock": 72851909
+  },
+  "iAAPL": {
+   "token": "0x30384fa6c3b3572e8a93F7E7c4273a460247aBEe",
+   "stock": "AAPL",
+   "deployBlock": 72852005
+  },
+  "iMSFT": {
+   "token": "0x1B90C7C7A576d4cfFC117B3D06823E8BA3A12aAF",
+   "stock": "MSFT",
+   "deployBlock": 72852127
+  },
+  "iGOOGL": {
+   "token": "0x9c4aA4384F0c4412104fcD9a7F024f32966b13Cd",
+   "stock": "GOOGL",
+   "deployBlock": 72852249
+  },
+  "iAMZN": {
+   "token": "0x4539328afA293f1CE4d9a54B512Cd4F75c872060",
+   "stock": "AMZN",
+   "deployBlock": 72852371
+  },
+  "iMETA": {
+   "token": "0xdd6Ca226E66bCf9AA820Ec7D8dCB09a87D92AA00",
+   "stock": "META",
+   "deployBlock": 72852493
+  }
+ },
+ "reader": "0x595f543865ce209abca01953bf442668b865dec2",
+ "prices": {
+  "NVDA": 212.87,
+  "AAPL": 330.98,
+  "MSFT": 519.14,
+  "GOOGL": 279.64,
+  "AMZN": 252.22,
+  "META": 622.97,
+  "TSLA": 380.96
+ },
+ "pricesAt": "2026-12-21T14:47:02.763Z",
+ "stockAdapter": "0xe58278fd4c40e6d12891c0532ea42e16b7a82840",
+ "factory": "0x8e79a4776aeaea2e4699e5d22cd9aab7de91334b",
+ "zap": "0x6560d37f658c283a3f6a38de98ba47c2da41b073",
+ "feeTo": "0x7Ef7e4b2a1F9dCA2411c42051074f0E3e976C976",
+ "seeder": "0x1c541a8542c8289fa1ebaeba8c29a664e6fde05b",
+ "league": "0x312dd4125c6f7e7ba84c3b5788423bbe4d16edfa",
+ "leagueGenesis": 1798464600,
+ "leagueKeeper": "0xa57971CCE2026f3C8ffE90DcBF6Df16Ae635D1D3",
+ "keeper": "0xa57971CCE2026f3C8ffE90DcBF6Df16Ae635D1D3",
+ "factoryOwner": "0xa57971CCE2026f3C8ffE90DcBF6Df16Ae635D1D3",
+ "runnerAgent": "0xB7738152f6bb2Bd8Eeb570c81C8BFDD345433c2A",
+ "quoter": "0x9eABDE2664c5C7Ad2b647dd112BCA5955f873f63"
+}
