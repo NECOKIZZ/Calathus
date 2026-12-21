@@ -1,0 +1,373 @@
+// Create a basket: pick stocks and iTokens, set each weight with a slider, choose Wild or Balanced, and
+// seed it in the chain's dollar (USDG on Robinhood Chain, USDC elsewhere), alone or with others.
+// Laid out after kickoffstocks' create flow: picks on the left, the basket taking shape on the right.
+import { useEffect, useState } from "react";
+import { X } from "lucide-react";
+import { parseUnits, type Address } from "viem";
+import { MODE_LABEL, MODE_NOTE, PREVIEW, STOCKS, usd, type Basket } from "../data";
+import { CURRENT } from "../chains";
+import { ZAP, rebalancerLive, unzappable, variantsOf, zapCreate, type Leg, type Step } from "../onchain";
+import { CREATOR_MIN_SHARE, canSeedTogether, liveInverseTokens, openBasketSeed, sharedSeedTarget, type LiveInverse } from "../seeding";
+import { reloadBaskets } from "../baskets";
+import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "../wallet";
+import { Steps } from "../components/Steps";
+import { InverseCert, StockCert } from "../components/Cert";
+import { BasketToken } from "../components/BasketToken";
+import { StockLogo, go } from "../components/shared";
+
+const PICKS = ["NVDA", "MSFT", "COIN", "AMZN", "GOOGL", "META", "TSM", "AMD", "TSLA", "SPY", "QQQ", "MU", "AAPL", "SKHY", "SPCX", "PLTR"];
+const MIN_W = 5; //  each holding, in % (the factory's limits)
+const MAX_W = 50;
+const MAX_PICKS = 10;
+
+/** Even weights in whole percent, the remainder on the first: 3 picks = 34/33/33. */
+function even(list: string[]): Record<string, number> {
+  const n = list.length;
+  if (!n) return {};
+  const base = Math.floor(100 / n);
+  return Object.fromEntries(list.map((t, i) => [t, base + (i === 0 ? 100 - base * n : 0)]));
+}
+
+const isI = (t: string) => /^i[A-Z0-9]+$/.test(t) && !!STOCKS[t.slice(1)];
+
+/** The basket builder. `first`: a stock or iToken to start with (the + on its card), placed first. */
+export function Builder({ first }: { first?: string }) {
+  const here = PICKS.filter((t) => STOCKS[t]).concat(Object.keys(STOCKS).filter((t) => !PICKS.includes(t)));
+  const [tab, setTab] = useState<"Stocks" | "iTokens">(first && isI(first) ? "iTokens" : "Stocks");
+  const start = first && (STOCKS[first] || (PREVIEW && isI(first))) ? [first] : here.slice(0, 3);
+  const [chosen, setChosen] = useState<string[]>(start);
+  const [weights, setWeights] = useState<Record<string, number>>(() => even(start));
+  const setPicks = (next: string[]) => {
+    setChosen(next);
+    setWeights(even(next));
+  };
+  const toggle = (t: string) => setPicks(chosen.includes(t) ? chosen.filter((x) => x !== t) : chosen.length >= MAX_PICKS ? chosen : [...chosen, t]);
+
+  // iTokens a basket may hold: on a live chain only those whose own $200 seed has filled (the factory
+  // refuses the rest); on a preview chain every stock's, as examples.
+  const [inverse, setInverse] = useState<LiveInverse[]>([]);
+  useEffect(() => {
+    if (PREVIEW) return;
+    let on = true;
+    liveInverseTokens().then((l) => on && setInverse(l), () => undefined);
+    return () => {
+      on = false;
+    };
+  }, []);
+  const inv = (t: string) => inverse.find((x) => x.symbol === t);
+  const iAvailable = (t: string) => PREVIEW || !!inv(t);
+  useEffect(() => {
+    if (first && isI(first) && inv(first) && !chosen.includes(first)) setPicks([first, ...chosen].slice(0, MAX_PICKS));
+  }, [first, inverse.length]);
+
+  // Wild or Balanced: the factory takes Balanced only once its owner turns it on
+  const [mode, setMode] = useState<0 | 1>(0);
+  const [balancedOpen, setBalancedOpen] = useState(false);
+  useEffect(() => {
+    if (PREVIEW) return;
+    rebalancerLive().then(setBalancedOpen, () => undefined);
+  }, []);
+
+  const total = chosen.reduce((s, t) => s + (weights[t] ?? 0), 0);
+  const weightsOk = total === 100 && chosen.every((t) => (weights[t] ?? 0) >= MIN_W && (weights[t] ?? 0) <= MAX_W);
+  const ok = chosen.length >= 3;
+  const tokenOf = (t: string): Address => STOCKS[t]?.token ?? inv(t)!.token;
+  const legs = (): Leg[] => chosen.map((t) => ({ token: tokenOf(t), symbol: STOCKS[t]?.symbol ?? t, weightBps: (weights[t] ?? 0) * 100 }));
+  const usable = chosen.every((t) => STOCKS[t] || inv(t));
+
+  const w = useWallet();
+  const [name, setName] = useState("");
+  const [symbol, setSymbol] = useState("");
+  const [seed, setSeed] = useState("25");
+  const [steps, setSteps] = useState<Step[]>([]);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const seedUsd = parseFloat(seed) || 0;
+  // one way to pay: the chain's dollar, alone (the router buys the holdings) or with others (BasketSeeder)
+  const dollar = ZAP?.dollar.symbol ?? CURRENT.dollar;
+  const together0 = canSeedTogether();
+  const [together, setTogether] = useState(false);
+  const alone0 = !!ZAP;
+  const [shared, setShared] = useState<{ targetUsd: number; minFirstUsd: number } | null>(null);
+  const [sharedErr, setSharedErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (!alone0 && together0) setTogether(true);
+  }, []);
+  // variations of the same holdings: at most 5 live, the seed doubling for each ($10, $20, $40, $80, $160)
+  const [variants, setVariants] = useState<{ live: number; max: number; nextSeedUsd: number | null } | null>(null);
+  useEffect(() => {
+    setVariants(null);
+    if (PREVIEW || chosen.length < 3 || !usable) return;
+    let on = true;
+    variantsOf(chosen.map(tokenOf)).then((v) => on && setVariants(v), () => undefined);
+    return () => {
+      on = false;
+    };
+  }, [chosen.join(), inverse.length]);
+  const baseSeed = variants?.nextSeedUsd ?? 10;
+  const minSeed = Math.ceil(baseSeed * 1.1); // a dollar seed loses ~1% to fees and pools
+  const full = variants !== null && variants.nextSeedUsd === null;
+  const [thesis, setThesis] = useState("");
+  const thesisLen = new TextEncoder().encode(thesis.trim()).length;
+  const thesisOk = thesisLen >= 40 && thesisLen <= 1000;
+  // iTokens are bought at their NAV through the router, so they never need a pool
+  const noRoute = ZAP ? unzappable(chosen.filter((t) => STOCKS[t]).map(tokenOf)).map((a) => Object.values(STOCKS).find((x) => x.token === a)?.ticker ?? a) : [];
+  const named = name.trim().length >= 2 && /^[A-Z0-9]{2,8}$/.test(symbol);
+  const readyToCheck = ok && weightsOk && named && thesisOk && !full && usable;
+  useEffect(() => {
+    setShared(null);
+    setSharedErr(null);
+    if (!together || !readyToCheck) return;
+    let on = true;
+    const t = setTimeout(() => {
+      sharedSeedTarget({ name: name.trim(), symbol, thesis: thesis.trim(), legs: legs(), mode }).then(
+        (r) => {
+          if (!on) return;
+          setShared(r);
+          setSeed((cur) => ((parseFloat(cur) || 0) < r.minFirstUsd ? String(Math.ceil(r.minFirstUsd)) : cur));
+        },
+        (e) => on && setSharedErr(friendly(e)),
+      );
+    }, 400);
+    return () => {
+      on = false;
+      clearTimeout(t);
+    };
+  }, [together, readyToCheck, chosen.join(), JSON.stringify(weights), name, symbol, thesis, mode]);
+
+  async function create() {
+    setErr(null);
+    if (!w.address) return openWallet();
+    if (!onRightChain(w)) return switchNetwork().catch((e) => setErr(friendly(e)));
+    setBusy(true);
+    try {
+      const ls = legs();
+      if (together) {
+        await openBasketSeed({ name: name.trim(), symbol, thesis: thesis.trim(), legs: ls, mode }, seedUsd, w.address, setSteps);
+        go("/markets/seeding");
+        return;
+      }
+      if (!ZAP) throw new Error(`Seeding alone in ${dollar} isn't open on ${CURRENT.name} yet.`);
+      const addr = await zapCreate({ name: name.trim(), symbol, thesis: thesis.trim(), legs: ls, usdIn: parseUnits(seed, ZAP.dollar.decimals), owner: w.address, mode }, 0.01, setSteps);
+      await reloadBaskets();
+      go(`/basket/${addr.toLowerCase()}`);
+    } catch (e) {
+      setErr(friendly(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const label = PREVIEW
+    ? `Opens when ${CURRENT.short} goes live`
+    : !ok
+      ? `Add ${3 - chosen.length} more`
+      : !weightsOk
+        ? total !== 100
+          ? `Weights add up to ${total}%`
+          : `Each between ${MIN_W}% and ${MAX_W}%`
+        : !named
+          ? "Name it first"
+          : !thesisOk
+            ? "Write your thesis"
+            : full
+              ? "5 variations already exist"
+              : !together && !alone0
+                ? `Seeding alone isn't open yet`
+                : together && sharedErr
+                  ? "Can't start this seed"
+                  : together && !shared
+                    ? "Checking the seed target…"
+                    : together && shared && seedUsd < shared.minFirstUsd
+                      ? `Put in at least ${usd(shared.minFirstUsd, 2)}`
+                      : together && shared && seedUsd > shared.targetUsd
+                        ? `At most ${usd(shared.targetUsd, 2)}`
+                        : !together && seedUsd < minSeed
+                          ? `Seed at least ${usd(minSeed, 0)}`
+                          : !w.address
+                            ? "Connect wallet"
+                            : !onRightChain(w)
+                              ? `Switch to ${CURRENT.short}`
+                              : busy
+                                ? "Check your wallet…"
+                                : together
+                                  ? "Start the seed"
+                                  : "Create basket";
+  const sharedBad = together && (!shared || !!sharedErr || seedUsd < shared.minFirstUsd || seedUsd > shared.targetUsd);
+  const disabled =
+    PREVIEW || !ok || !weightsOk || !named || !thesisOk || full || busy || !usable || (together ? sharedBad : !alone0 || seedUsd < minSeed || noRoute.length > 0);
+
+  // the basket as it will look: its token and its holdings
+  const preview: Pick<Basket, "symbol" | "parts"> = { symbol: symbol || "NEW", parts: chosen.map((t) => ({ t, w: weights[t] ?? 0 })) };
+  const iList = here.map((t) => `i${t}`);
+
+  return (
+    <div className="builder">
+      <div className="builder-picks">
+        <div className="tabs" role="tablist" aria-label="Pick from">
+          {(["Stocks", "iTokens"] as const).map((x) => (
+            <button key={x} role="tab" aria-selected={tab === x} className={tab === x ? "on" : undefined} onClick={() => setTab(x)}>
+              {x}
+            </button>
+          ))}
+        </div>
+        <p className="dim" style={{ fontSize: 13, margin: "14px 0 18px", lineHeight: 1.5 }}>
+          {tab === "Stocks"
+            ? `Pick 3 to ${MAX_PICKS} holdings on ${CURRENT.name}. Tap a card to add or remove it.`
+            : PREVIEW
+              ? "Each iToken goes up when its stock goes down. Add one to hedge a holding, or to bet against a stock. Examples on this preview."
+              : "Each iToken goes up when its stock goes down. Only iTokens whose own $200 seed is full can go in a basket."}
+        </p>
+        <div className="builder-grid">
+          {(tab === "Stocks" ? here : iList).map((t) => {
+            const on = chosen.includes(t);
+            const can = tab === "Stocks" || iAvailable(t);
+            return (
+              <button
+                key={t}
+                onClick={() => can && toggle(t)}
+                aria-pressed={on}
+                disabled={!can}
+                title={can ? undefined : `${t} isn't seeded yet`}
+                className={`pick${on ? " on" : ""}${can ? "" : " off"}`}
+              >
+                {tab === "Stocks" ? <StockCert t={t} size="sm" /> : <InverseCert t={t.slice(1)} size="sm" />}
+                {on && <span className="pick-w">{weights[t] ?? 0}%</span>}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="builder-side">
+        <div className="builder-head">
+          <BasketToken symbol={preview.symbol} parts={preview.parts.length ? preview.parts : [{ t: "?", w: 1 }]} size={56} />
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 110px", gap: 10, flex: 1 }}>
+            <input className="field" value={name} onChange={(e) => setName(e.target.value.slice(0, 32))} placeholder="Name" aria-label="Basket name" style={{ fontSize: 15 }} />
+            <input className="field mono" value={symbol} onChange={(e) => setSymbol(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8))} placeholder="TICKER" aria-label="Basket ticker" style={{ fontSize: 14 }} />
+          </div>
+        </div>
+
+        <div className="builder-label">
+          <span className="eyebrow">Weights</span>
+          <span className="mono" style={{ fontSize: 12, color: total === 100 ? "var(--text-3)" : "var(--down)" }}>
+            {total}% of 100% · {MIN_W} to {MAX_W}% each
+          </span>
+        </div>
+        <div className="weights">
+          {chosen.map((t) => (
+            <div key={t} className="wrow">
+              <span className="wrow-name">
+                <StockLogo t={t.replace(/^i(?=[A-Z])/, "")} size={22} />
+                <b>{t}</b>
+              </span>
+              <input
+                type="range"
+                min={MIN_W}
+                max={MAX_W}
+                step={1}
+                value={weights[t] ?? 0}
+                onChange={(e) => setWeights((m) => ({ ...m, [t]: Number(e.target.value) }))}
+                aria-label={`${t} weight`}
+              />
+              <input
+                className="field num wrow-num"
+                inputMode="numeric"
+                value={weights[t] ?? 0}
+                onChange={(e) => setWeights((m) => ({ ...m, [t]: Math.min(MAX_W, Number(e.target.value.replace(/\D/g, "")) || 0) }))}
+                aria-label={`${t} weight in percent`}
+              />
+              <button onClick={() => toggle(t)} aria-label={`Remove ${t}`} className="dim">
+                <X size={15} />
+              </button>
+            </div>
+          ))}
+          {!chosen.length && <span className="dim">Pick at least 3.</span>}
+        </div>
+        {chosen.length > 1 && total !== 100 && (
+          <button className="btn-text link-u" style={{ height: "auto", fontSize: 13, marginTop: 10 }} onClick={() => setWeights(even(chosen))}>
+            Split evenly
+          </button>
+        )}
+
+        <div className="builder-label">
+          <span className="eyebrow">Kind</span>
+        </div>
+        <div className="mode-pick" role="radiogroup" aria-label="Kind of basket">
+          {([0, 1] as const).map((m) => {
+            const key = m === 0 ? "Rider" : "Rebalancer";
+            const can = m === 0 || balancedOpen;
+            return (
+              <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? "on" : undefined} disabled={!can} onClick={() => setMode(m)}>
+                <b>{MODE_LABEL[key]}</b>
+                <span>{can ? MODE_NOTE[key] : "Not open yet. The contracts take Balanced baskets once Calathus turns it on."}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <label className="eyebrow builder-label" htmlFor="thesis">
+          <span>Your thesis</span>
+          <span className="mono" style={{ color: thesisLen > 1000 ? "var(--down)" : undefined }}>
+            {thesisLen}/1000
+          </span>
+        </label>
+        <textarea
+          id="thesis"
+          className="field"
+          value={thesis}
+          onChange={(e) => setThesis(e.target.value)}
+          placeholder="Why these holdings, at these weights? Make the case: it's stored in the basket for good."
+          rows={4}
+          style={{ width: "100%", resize: "vertical", fontSize: 14, lineHeight: 1.5, padding: "12px 14px", height: "auto", fontFamily: "var(--f-text)" }}
+        />
+        {variants && variants.live > 0 && (
+          <div className="dim" style={{ fontSize: 12, marginTop: 10, lineHeight: 1.5 }}>
+            {full
+              ? `These holdings already have ${variants.max} live baskets, the most allowed. Buy into one, or change a holding.`
+              : `${variants.live} of ${variants.max} variations of these holdings exist. The next needs a ${usd(baseSeed, 0)} seed and weights at least 10% apart from each.`}
+          </div>
+        )}
+
+        <hr className="divider" style={{ margin: "24px 0" }} />
+        <div className="builder-seed">
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>
+            <span className="muted">Seed in {dollar}</span>
+            {together0 && alone0 && (
+              <span className="filters" style={{ height: 30 }}>
+                <button className={!together ? "on" : undefined} onClick={() => setTogether(false)} style={{ height: 26, fontSize: 12 }}>
+                  Alone
+                </button>
+                <button className={together ? "on" : undefined} onClick={() => setTogether(true)} style={{ height: 26, fontSize: 12 }}>
+                  With others
+                </button>
+              </span>
+            )}
+          </span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+            <span className="num muted">$</span>
+            <input className="field num" inputMode="decimal" value={seed} onChange={(e) => setSeed(e.target.value.replace(/[^0-9.]/g, ""))} aria-label={together ? `Your part of the seed in ${dollar}` : `Seed in ${dollar}`} style={{ width: 90, height: 34, textAlign: "right", fontSize: 14 }} />
+          </span>
+        </div>
+        <div className="dim" style={{ fontSize: 12, margin: "8px 0 20px", lineHeight: 1.5 }}>
+          {together
+            ? sharedErr
+              ? sharedErr
+              : !readyToCheck
+                ? "Pick your holdings, set the weights, name the basket and write the thesis, then we check the seed target."
+                : !shared
+                  ? "Checking the seed target…"
+                  : `The seed target is ${usd(shared.targetUsd, 2)}. You put in at least ${Math.round(CREATOR_MIN_SHARE * 100)}% (${usd(shared.minFirstUsd, 2)}) now, locked until it fills; anyone can add the rest in the Seeding tab on Markets. Everyone gets in at one price, and if it isn't full in 7 days, everyone gets their ${dollar} back.`
+            : noRoute.length
+              ? `${noRoute.join(", ")} can't be bought with ${dollar} yet. Pick another, or seed it with others.`
+              : `Paid in ${dollar}, a dollar token, so the seed doesn't move with prices while it's bought. We buy the holdings at your weights. 1% seed fee, half of it back to you as the creator, plus pool costs. At least ${usd(minSeed, 0)}.`}
+        </div>
+        <button className="btn btn-lime" disabled={disabled} onClick={create}>
+          {label}
+        </button>
+        {steps.length > 0 && <Steps steps={steps} />}
+        {err && <div className="modal-err">{err}</div>}
+      </div>
+    </div>
+  );
+}

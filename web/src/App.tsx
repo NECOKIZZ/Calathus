@@ -1,7 +1,9 @@
 import { Footer, LandingNav, Nav, Tape, useRoute } from "./components/shared";
 import { StockPage } from "./pages/Stocks";
-import { Home, Builder, Faq } from "./pages/Home";
+import { Home, Faq } from "./pages/Home";
+import { Builder } from "./pages/Create";
 import { Markets } from "./pages/Markets";
+import { SeedPage } from "./pages/Seeding";
 import { BasketPage } from "./pages/Basket";
 import { League } from "./pages/League";
 import { Portfolio } from "./pages/Portfolio";
@@ -49,7 +51,7 @@ function Create({ first }: { first?: string }) {
       <h1 className="display" style={{ fontSize: "clamp(32px, 6vw, 40px)" }}>
         Create a basket
       </h1>
-      <p className="lead">3 to 10 stocks. Weights from 5% to 50%. A $10 seed.</p>
+      <p className="lead">3 to 10 stocks and iTokens. Weights from 5% to 50%. A $10 seed in dollars.</p>
       <Builder key={first ?? ""} first={first} />
     </div>
   );
@@ -73,6 +75,8 @@ export default function App() {
       <StockPage key={tickerFrom(route[1])?.replace(/^i/, "")} t={tickerFrom(route[1])!} />
     ) : route[0] === "league" ? (
       <League />
+    ) : route[0] === "seed" && route[1] ? (
+      <SeedPage id={route[1]} />
     ) : route[0] === "seeding" ? (
       <Markets tab="seeding" />
     ) : route[0] === "portfolio" ? (

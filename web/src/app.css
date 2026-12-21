@@ -272,18 +272,23 @@
   font-weight: 600;
 }
 
-/* an iToken: the stock card turned over. Paper ground, ink type, the colour glowing down. */
+/* an iToken: the stock card with black and light swapped. Paper at the top with ink type, the
+   stock's colour below, dark at the foot under a paper price bar. Same logo, same layout. */
 .scard-inv {
   background: #f3efe4;
   color: #0b0c0e;
-  box-shadow: inset 0 0 0 1px rgba(11, 12, 14, 0.14), 0 24px 48px -18px rgba(0, 0, 0, 0.6);
+  box-shadow: inset 0 0 0 1px rgba(11, 12, 14, 0.12), 0 24px 48px -18px rgba(0, 0, 0, 0.5);
 }
 .scard-inv::after {
-  opacity: 0.16;
+  opacity: 0.12;
 }
 .scard-inv.scard-lg .scard-in::before,
 .scard-inv.scard-md .scard-in::before {
-  border-color: rgba(11, 12, 14, 0.22);
+  border-color: rgba(11, 12, 14, 0.18);
+}
+.scard-inv .scard-glow {
+  inset: -24px;
+  filter: blur(14px);
 }
 .scard-inv .scard-kind {
   color: #0b0c0e;
@@ -292,38 +297,40 @@
   background: #0b0c0e;
   color: #f3efe4;
   font-size: inherit;
+  padding: 2px 4px;
   vertical-align: 0;
 }
-.scard-inv .scard-badge {
-  box-shadow: 0 0 0 2px #123e2b;
-}
-.scard-inv .scard-tk-o {
-  -webkit-text-stroke: 1.2px rgba(11, 12, 14, 0.85);
-}
-.scard-inv .scard-name {
-  color: rgba(11, 12, 14, 0.8);
-}
+/* the same logo watermark as the stock's card, in ink instead of light */
 .scard-inv .scard-wm {
-  transform: rotate(194deg);
   filter: grayscale(1) contrast(1.4);
   mix-blend-mode: multiply;
-  opacity: 0.14;
+  opacity: 0.1;
+}
+.scard-inv .scard-tk {
+  color: #0b0c0e;
+}
+.scard-inv .scard-tk-o {
+  color: transparent;
+  -webkit-text-stroke: 1.1px rgba(11, 12, 14, 0.78);
+}
+.scard-inv .scard-name {
+  color: rgba(11, 12, 14, 0.82);
 }
 .scard-inv .scard-bar {
-  background: color-mix(in srgb, var(--c) 16%, #0b0c0e);
-  border-color: rgba(243, 239, 228, 0.2);
-  box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.45);
-  color: #f3efe4;
+  background: rgba(243, 239, 228, 0.9);
+  border-color: rgba(11, 12, 14, 0.12);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.7), 0 8px 20px -8px rgba(0, 0, 0, 0.45);
+  color: #0b0c0e;
 }
 .scard-inv .scard-c.u {
-  color: #d2e39a;
+  color: #123e2b;
 }
 .scard-inv .scard-c.d {
-  color: #b9b4a6;
+  color: #6f6a5f;
 }
 .scard-inv .scard-plus {
-  background: #f3efe4;
-  color: #0b0c0e;
+  background: #0b0c0e;
+  color: #f3efe4;
 }
 
 /* ------------------------------------------------------------ the Stocks list: a stock and its iToken */
@@ -756,4 +763,266 @@
 .nocase {
   text-transform: none;
   letter-spacing: 0.02em;
+}
+
+/* one dropdown for sort and kind on the Stocks tab */
+.fm {
+  position: relative;
+}
+.fm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.fm-panel {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 220px;
+  padding: 6px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--bg-1);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+}
+.fm-h {
+  padding: 10px 10px 6px;
+}
+.fm-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius);
+  font-size: 14px;
+  color: var(--text-2);
+}
+.fm-row:hover,
+.fm-row.on {
+  background: var(--bg-2);
+  color: var(--text);
+}
+
+/* a basket's holdings as one bar */
+.wbar {
+  margin-top: 28px;
+  max-width: 760px;
+}
+.wbar-track {
+  display: flex;
+  gap: 3px;
+  height: 8px;
+}
+.wbar-track span {
+  border-radius: 999px;
+}
+.wbar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 12px;
+  font-size: 13px;
+}
+.wbar-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.wbar-item b {
+  font-weight: 600;
+}
+.wbar-item:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ------------------------------------------------------------ create a basket */
+.builder {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  margin-top: 48px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background-color: var(--bg-1);
+  background-image: var(--sheen-soft);
+}
+.builder-picks {
+  padding: 28px 32px 32px;
+  border-right: 1px solid var(--line);
+  min-width: 0;
+}
+.builder-side {
+  padding: 28px 32px 32px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.builder-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 16px 12px;
+  justify-items: center;
+}
+.pick {
+  position: relative;
+  transition: transform 0.25s;
+}
+.pick .scard {
+  outline: 2px solid transparent;
+  outline-offset: 3px;
+  transition: outline-color 0.2s;
+}
+.pick.on {
+  transform: translateY(-4px);
+}
+.pick.on .scard {
+  outline-color: var(--accent);
+}
+.pick.off {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.pick-w {
+  position: absolute;
+  top: -8px;
+  right: -6px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font-family: var(--f-mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+.builder-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.builder-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 24px 0 10px;
+}
+.weights {
+  display: grid;
+  gap: 10px;
+}
+.wrow {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) 52px 20px;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.wrow-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.wrow-name b {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wrow input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.wrow-num {
+  height: 32px;
+  padding: 0 8px;
+  text-align: right;
+  font-size: 13px;
+}
+.mode-pick {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.mode-pick button {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  padding: 12px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+.mode-pick button b {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.mode-pick button.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.mode-pick button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.builder-seed {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+@media (max-width: 900px) {
+  .builder {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .builder-picks {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+@media (max-width: 720px) {
+  .builder-picks,
+  .builder-side {
+    padding: 22px 18px 24px;
+  }
+  .builder-grid {
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  }
+  .mode-pick {
+    grid-template-columns: 1fr;
+  }
+  .wrow {
+    grid-template-columns: 80px minmax(0, 1fr) 48px 20px;
+  }
+}
+
+/* seeds: their mark, and the head that opens the seed's page */
+.seed-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text);
+}
+.seed-link:hover > div > div:first-child {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.seed-mark-i {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+.seed-mark-i .x-tag {
+  position: absolute;
+  right: -6px;
+  bottom: -4px;
+  font-size: 9.5px;
 }

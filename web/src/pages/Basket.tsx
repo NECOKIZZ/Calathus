@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { BASKETS, CHAIN, PREVIEW, STOCKS, tracking, usd, weekReturn } from "../data";
+import { BASKETS, CHAIN, MODE_LABEL, MODE_NOTE, PREVIEW, STOCKS, tracking, usd, weekReturn } from "../data";
 import { TradePanel } from "../components/TradePanel";
 import { useBasketStatus } from "../baskets";
 import { TokenCert } from "../components/Cert";
 import { BasketMark, Change, Line, Reveal, Stat, go } from "../components/shared";
 import { CURRENT } from "../chains";
+import { CopyAddress } from "./Stocks";
+import { WeightBar } from "../components/WeightBar";
 
 
 /** Two series on one scale: the token's market price and its NAV (what's inside). */
@@ -83,18 +85,26 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
         <a href="#/markets">MARKETS</a> <ChevronRight size={13} /> <span className="muted">{b.name.toUpperCase()}</span>
       </div>
 
-      {/* header: the token, its price, the numbers on hairlines */}
-      <div style={{ display: "flex", alignItems: "center", gap: 20, marginTop: 40 }}>
+      {/* header, like a token page: the basket as one token, its name, its contract at the side */}
+      <header className="tok-head" style={{ marginTop: 32 }}>
         <BasketMark basket={b} size={72} />
-        <div>
-          <h1 className="display" style={{ fontSize: 64 }}>
-            {b.name} <span className="dim" style={{ fontFamily: "var(--f-text)", fontSize: 22, letterSpacing: 0 }}>{b.symbol}</span>
+        <div style={{ minWidth: 0 }}>
+          <h1 className="display tok-title">
+            {b.name} <span className="dim" style={{ fontFamily: "var(--f-text)", fontSize: 20, letterSpacing: 0 }}>{b.symbol}</span>
           </h1>
-          <div className="muted" style={{ fontSize: 15, marginTop: 8 }}>
-            {[b.creator && `by ${b.creator}`, CHAIN.name].filter(Boolean).join(" · ")}
+          <div className="tok-sub">
+            {[b.creator && `by ${b.creator}`, `${b.parts.length} holdings`, MODE_LABEL[b.mode], CHAIN.name].filter(Boolean).join(" · ")}
           </div>
         </div>
+      </header>
+      <div className="tok-meta">
+        {b.address ? <CopyAddress a={b.address} /> : <span className="dim">Example basket: no contract on the preview</span>}
+        {!live && <span className="dim">{b.holders} holders</span>}
+        <span className="dim" title={MODE_NOTE[b.mode]}>
+          {MODE_LABEL[b.mode]}: {MODE_NOTE[b.mode].split(".")[0].toLowerCase()}
+        </span>
       </div>
+      <WeightBar parts={b.parts} />
       <div style={{ display: "flex", alignItems: "baseline", gap: 16, marginTop: 36, flexWrap: "wrap" }}>
         <span className="figure" style={{ fontSize: 64 }}>
           {usd(price)}
@@ -111,7 +121,7 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
             <Stat label="Shares" value={(b.supply ?? 0).toLocaleString("en-US", { maximumFractionDigits: 2 })} />
             <Stat label="Held inside" value={usd(b.price * (b.supply ?? 0))} />
             <Stat label="Stocks" value={b.parts.length} />
-            <Stat label="Mode" value={b.mode} />
+            <Stat label="Kind" value={MODE_LABEL[b.mode]} />
           </>
         ) : (
           <>
@@ -184,7 +194,7 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
       <section style={{ marginTop: 96 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "end" }}>
           <div>
-            <div className="eyebrow">Inside · {b.mode}</div>
+            <div className="eyebrow">Inside · {MODE_LABEL[b.mode]}</div>
             <h2 className="display h3" style={{ marginTop: 16 }}>
               {b.parts.length} stocks, <span className="serif">held for you.</span>
             </h2>
@@ -212,7 +222,7 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
       <section style={{ marginTop: 96 }}>
         <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 32 }}>
           {[
-            ["01", "Rider", "Holds the same stocks forever. Never trades."],
+            ["01", MODE_LABEL[b.mode], MODE_NOTE[b.mode]],
             ["02", "Redeem", "Burn the token, receive the stocks. No fee."],
             ["03", "Priced live", `${CURRENT.priceSource} prices for ${b.parts.map((p) => p.t).join(", ")}.`],
           ].map(([n, k, t]) => (

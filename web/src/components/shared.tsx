@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowUpRight, Sun, Moon } from "lucide-react";
-import { STOCKS, logoOf, usd, type Basket } from "../data";
+import { BASKETS, STOCKS, logoOf, usd, type Basket } from "../data";
+import { BasketToken } from "./BasketToken";
 import { NetworkSwitcher, WalletButton } from "./WalletUi";
 
 // ------------------------------------------------------------------ routing (hash, so a static file works)
@@ -80,7 +81,7 @@ export const LINKS = [
   { href: "#/learn", label: "Docs", key: "learn" },
 ];
 /** Pages that sit under Markets light up its tab. */
-export const MARKET_ROUTES = ["markets", "basket", "stock", "stocks", "itokens", "seeding", "create"];
+export const MARKET_ROUTES = ["markets", "basket", "stock", "stocks", "itokens", "seeding", "seed", "create"];
 
 /** Light or dark: follows the device until the visitor picks one (remembered on this browser). */
 function useTheme(): ["light" | "dark", () => void] {
@@ -283,17 +284,10 @@ export function Logos({ basket, size = 26, max = 4, link = false }: { basket: Ba
   );
 }
 
-/** A basket's mark: the real logos of what's inside, in a 2 × 2 tile. */
+/** A basket's mark: one token, ringed by what it holds (BasketToken). Same colours as its card. */
 export function BasketMark({ basket, size = 36 }: { basket: Basket; size?: number }) {
-  const cell = (size - 2) / 2;
-  return (
-    <span style={{ width: size, height: size, borderRadius: 2, overflow: "hidden", display: "inline-grid", gridTemplateColumns: "1fr 1fr", gap: 2, background: "var(--line)", flex: "none" }}>
-      {basket.parts.slice(0, 4).map((p) => {
-        const src = logoOf(p.t);
-        return src ? <img key={p.t} src={src} alt={p.t} width={cell} height={cell} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span key={p.t} />;
-      })}
-    </span>
-  );
+  const i = BASKETS.indexOf(basket);
+  return <BasketToken symbol={basket.symbol} parts={basket.parts} theme={i >= 0 ? i : undefined} size={size} />;
 }
 
 export function Change({ v, digits = 2 }: { v: number; digits?: number }) {

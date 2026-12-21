@@ -1,8 +1,8 @@
 // Stocks have no tab of their own any more. They live as a tab on Markets (cards that turn over to
 // their iToken, or a list with both side by side), and every stock has its own page, like a token
 // page: #/stock/NVDA. The same page turns over to the stock's iToken: #/stock/iNVDA.
-import { useEffect, useState, type ReactNode } from "react";
-import { Check, Copy, Plus } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronDown, Copy, Plus, SlidersHorizontal } from "lucide-react";
 import { CURRENT } from "../chains";
 import { BASKETS, STOCKS, basketsWith, stockHistory, usd, PRICES_AT, type Stock } from "../data";
 import { FlipCert } from "../components/Cert";
@@ -11,6 +11,8 @@ import { Change, Line, StockLogo, go } from "../components/shared";
 import { I_STATUS, iTokenOf, refreshITokens, useITokens, type ITokenView } from "../itokenView";
 import { HYPER } from "../itokens";
 import { ITokenPanel } from "./ITokens";
+import { SeedActions } from "./Seeding";
+import { SeedBar } from "../components/SeedBar";
 import { useWallet } from "../wallet";
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
@@ -33,6 +35,48 @@ export function PricesNote() {
 // ------------------------------------------------------------------ the Stocks tab on Markets
 type Kind = "All" | "Stocks" | "Funds";
 type Sort = "Liquid" | "A–Z" | "Movers";
+const SORT_LABEL: Record<Sort, string> = { Liquid: "Most liquid", "A–Z": "A to Z", Movers: "Biggest moves" };
+
+/** Sort and kind in one dropdown, so the row above the cards stays short. */
+function FilterMenu({ kind, setKind, sort, setSort }: { kind: Kind; setKind: (k: Kind) => void; sort: Sort; setSort: (s: Sort) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", down);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("mousedown", down);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+  const row = (on: boolean, label: string, pick: () => void) => (
+    <button key={label} role="menuitemradio" aria-checked={on} className={on ? "fm-row on" : "fm-row"} onClick={() => (pick(), setOpen(false))}>
+      {label}
+      {on && <Check size={14} />}
+    </button>
+  );
+  return (
+    <div className="fm" ref={ref}>
+      <button className="btn-chip fm-btn" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}>
+        <SlidersHorizontal size={14} />
+        {SORT_LABEL[sort]}
+        {kind !== "All" && <span className="dim">· {kind}</span>}
+        <ChevronDown size={14} style={{ transition: "transform .2s", transform: open ? "rotate(180deg)" : undefined }} />
+      </button>
+      {open && (
+        <div className="fm-panel" role="menu">
+          <div className="eyebrow fm-h">Sort</div>
+          {(["Liquid", "A–Z", "Movers"] as const).map((x) => row(sort === x, SORT_LABEL[x], () => setSort(x)))}
+          <div className="eyebrow fm-h">Show</div>
+          {(["All", "Stocks", "Funds"] as const).map((x) => row(kind === x, x, () => setKind(x)))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** Every stock, as cards (each turns over to its iToken) or as a list with the iToken beside it. */
 export function StocksTab() {
@@ -51,20 +95,7 @@ export function StocksTab() {
   return (
     <div>
       <div className="mk-tools">
-        <div className="filters" role="group" aria-label="Kind">
-          {(["All", "Stocks", "Funds"] as const).map((x) => (
-            <button key={x} className={f === x ? "on" : undefined} onClick={() => setF(x)}>
-              {x}
-            </button>
-          ))}
-        </div>
-        <div className="filters" role="group" aria-label="Sort">
-          {(["Liquid", "A–Z", "Movers"] as const).map((x) => (
-            <button key={x} className={sort === x ? "on" : undefined} onClick={() => setSort(x)}>
-              {x}
-            </button>
-          ))}
-        </div>
+        <FilterMenu kind={f} setKind={setF} sort={sort} setSort={setSort} />
         <div className="mk-tools-end">
           {view === "Cards" && (
             <button className="btn-chip" onClick={() => setAllFlipped((b) => !b)} aria-pressed={allFlipped}>
@@ -163,7 +194,7 @@ function StockList({ list }: { list: Stock[] }) {
 }
 
 // ------------------------------------------------------------------ one stock's page, and its iToken's
-function CopyAddress({ a }: { a: string }) {
+export function CopyAddress({ a }: { a: string }) {
   const [done, setDone] = useState(false);
   return (
     <button
@@ -397,15 +428,17 @@ function ITokenTrade({ v }: { v: ITokenView }) {
   if (v.live && HYPER) return <ITokenPanel t={v.live} me={w.address} onDone={() => refreshITokens()} />;
   return (
     <div className="tok-cta">
-      {v.status === "seeding" ? (
-        <>
-          <a className="btn btn-lime" href="#/markets/seeding" style={{ width: "100%" }}>
-            Help seed {v.symbol}
-          </a>
-          <p className="dim" style={{ fontSize: 13, margin: "12px 0 0", lineHeight: 1.5 }}>
-            {v.symbol} opens once its $200 seed is full. Everyone who seeds gets in at the same price.
+      {v.status === "seeding" && v.seed ? (
+        <div className="plate plate-lit" style={{ padding: 22 }}>
+          <div className="eyebrow" style={{ marginBottom: 14 }}>
+            Seeding <span className="nocase">{v.symbol}</span>
+          </div>
+          <SeedBar seed={v.seed} />
+          <SeedActions seed={v.seed} me={w.address ?? undefined} onDone={() => refreshITokens()} />
+          <p className="dim" style={{ fontSize: 12.5, margin: "14px 0 0", lineHeight: 1.5 }}>
+            {v.symbol} opens once its $200 seed is full. Everyone who seeds gets in at the same price, and if it isn't full in 7 days, everyone is refunded.
           </p>
-        </>
+        </div>
       ) : (
         <p className="dim" style={{ fontSize: 13, margin: 0, lineHeight: 1.5 }}>
           {v.example

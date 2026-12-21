@@ -1,4 +1,4 @@
-import { BASKETS, usd, type Basket } from "../data";
+import { BASKETS, MODE_LABEL, usd, type Basket } from "../data";
 import { BasketMark, Change, Line, Logos, go } from "./shared";
 
 const month = (b: Basket) => (b.history[b.history.length - 1] / b.history[0] - 1) * 100;
@@ -32,7 +32,7 @@ export function BasketTable({ rows = BASKETS, compact = false }: { rows?: Basket
                       <span style={{ fontWeight: 500 }}>{b.name}</span> <span className="dim">{b.symbol}</span>
                     </span>
                     <span className="dim" style={{ display: "block", fontSize: 13 }}>
-                      {b.creator ? `by ${b.creator} · ` : ""}{b.parts.length} stocks · {b.mode.toLowerCase()}
+                      {b.creator ? `by ${b.creator} · ` : ""}{b.parts.length} holdings · {MODE_LABEL[b.mode].toLowerCase()}
                     </span>
                   </span>
                 </span>

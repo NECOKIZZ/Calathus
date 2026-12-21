@@ -166,7 +166,7 @@ export function StockCert({ t, size = "md", weight, style, onClick, plain, plus 
   const d = SC[size];
   const col = CARD_COLOR[t] ?? { c: "#4FAE12", l: "#EBF7E2" };
   const src = logoOf(t);
-  const px = tickerPx(t.length, size);
+  const px = Math.min(tickerPx(t.length, size), fitTicker(t, size));
   const up = s.change24h >= 0;
   return (
     <div
@@ -226,9 +226,21 @@ export function StockCert({ t, size = "md", weight, style, onClick, plain, plus 
 
 const NAMES_SHORT = (n: string) => n.replace(/\s*\(.*\)$/, "");
 
-/** An iToken as a card: the stock card turned over. Paper ground, the stock's colour glowing down
- *  from the top, ink type with the small i, a −1× tag, an ink price bar (approved 19 Dec 2026).
- *  `t` is the stock's ticker (NVDA for iNVDA). */
+// Archivo Black's advance widths, in em, for fitting a ticker to the card. Wide letters, narrow ones
+// and the small i differ a lot, so iGOOGL needs a smaller size than GOOGL to stay inside the frame.
+const GLYPH: Record<string, number> = { i: 0.36, I: 0.4, J: 0.62, M: 0.98, W: 1.1, Q: 0.86, O: 0.86, G: 0.84, D: 0.82, C: 0.78, "1": 0.6 };
+const emWidth = (s: string) => [...s].reduce((w, ch) => w + (GLYPH[ch] ?? 0.76) - 0.04, 0);
+
+/** The largest ticker size (up to the stock card's) that fits inside the card's frame. */
+function fitTicker(sym: string, size: Size) {
+  const room = SC[size].w - SC[size].pad * 2 - (size === "sm" ? 2 : 6);
+  return Math.min(tickerPx(sym.length - (sym.startsWith("i") ? 1 : 0), size), Math.floor(room / emWidth(sym)));
+}
+
+/** An iToken as a card: the stock card with its colours turned over. Where the stock card runs from
+ *  black at the top through its colour to light, the iToken runs from paper through the same colour to
+ *  dark, with ink type, a −1× tag and a paper price bar. Logo, watermark and layout stay where they are
+ *  on the stock's card. `t` is the stock's ticker (NVDA for iNVDA). */
 export function InverseCert({ t, size = "md", weight, style, onClick, plus }: { t: string; size?: Size; weight?: number; style?: CSSProperties; onClick?: () => void; plus?: boolean }) {
   useITokens();
   const s = STOCKS[t];
@@ -238,7 +250,7 @@ export function InverseCert({ t, size = "md", weight, style, onClick, plus }: { 
   const col = CARD_COLOR[t] ?? { c: "#4FAE12", l: "#EBF7E2" };
   const src = logoOf(t);
   const sym = v.symbol;
-  const px = tickerPx(sym.length, size);
+  const px = fitTicker(sym, size);
   const up = v.change24h >= 0;
   const priced = v.price > 0;
   return (
@@ -248,8 +260,8 @@ export function InverseCert({ t, size = "md", weight, style, onClick, plus }: { 
       style={{ width: d.w, height: d.h, borderRadius: d.r, cursor: onClick ? "pointer" : undefined, ["--c" as string]: col.c, ["--frame-r" as string]: `${Math.max(4, d.r - 7)}px`, ...style }}
       aria-label={`${sym}, inverse ${s.name}`}
     >
-      <div className="scard-glow" style={{ background: glowInv(col.c, col.l) }} />
-      {src && size !== "sm" && <img className="scard-wm" src={src} alt="" aria-hidden style={{ width: d.wm[0], height: d.wm[0], left: d.wm[1], bottom: d.wm[2] }} />}
+      <div className="scard-glow" style={{ background: glowInv(col.c) }} />
+      {src && size !== "sm" && <img className="scard-wm" src={src} alt="" aria-hidden style={{ width: d.wm[0], height: d.wm[0], right: d.wm[1], top: d.wm[2] }} />}
       <div className="scard-in" style={{ padding: d.pad }}>
         <div className="scard-top">
           <span className="scard-kind" style={{ fontSize: size === "lg" ? 9.5 : 8 }}>
@@ -298,14 +310,14 @@ export function InverseCert({ t, size = "md", weight, style, onClick, plus }: { 
   );
 }
 
-/** The stock card's glow turned upside down, on paper. */
-function glowInv(c: string, l: string) {
+/** The stock card's glow with black and light swapped: paper at the top, the colour, then dark. */
+function glowInv(c: string) {
+  const dark = mix(c, "#0b0c0e", 0.62);
   return [
-    `radial-gradient(38% 22% at 28% 48%, ${c} 0%, transparent 100%)`,
-    `radial-gradient(30% 34% at 66% 60%, ${c} 0%, transparent 100%)`,
-    `radial-gradient(34% 16% at 64% 26%, ${l} 0%, transparent 100%)`,
-    `radial-gradient(28% 14% at 30% 20%, ${l} 0%, transparent 100%)`,
-    `linear-gradient(0deg, #f3efe4 0%, #f3efe4 20%, ${c} 52%, ${c} 60%, ${l} 82%, ${l} 100%)`,
+    `radial-gradient(38% 20% at 28% 66%, ${c} 0%, transparent 100%)`,
+    `radial-gradient(30% 26% at 70% 58%, ${c} 0%, transparent 100%)`,
+    `radial-gradient(34% 16% at 64% 88%, ${dark} 0%, transparent 100%)`,
+    `linear-gradient(180deg, #f3efe4 0%, #f3efe4 36%, ${mix(c, "#f3efe4", 0.55)} 50%, ${c} 66%, ${c} 74%, ${dark} 100%)`,
   ].join(",");
 }
 
