@@ -1,0 +1,759 @@
+/* The app's own screens (Markets, stock and iToken pages, the bottom tabs). Kept apart from
+   styles.css, which the landing page shares, so the two can change without stepping on each other.
+   Same rules as styles.css: hairlines, 2px corners, one lime accent per view. */
+
+/* ------------------------------------------------------------ small pieces */
+.btn-chip {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-2);
+  background-color: var(--bg-1);
+  background-image: var(--sheen-soft);
+  color: var(--text-2);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.btn-chip:hover,
+.btn-chip[aria-pressed="true"] {
+  color: var(--text);
+  border-color: var(--text-3);
+}
+.link-u {
+  font-size: 15px;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  text-decoration-color: var(--line-2);
+}
+.link-u:hover {
+  text-decoration-color: var(--text-2);
+}
+.x-tag,
+.scard-x {
+  display: inline-block;
+  padding: 2px 5px;
+  border-radius: 2px;
+  background: var(--text);
+  color: var(--bg);
+  font-family: var(--f-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.2;
+  vertical-align: 2px;
+}
+.ex-tag {
+  font-family: var(--f-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  border: 1px solid var(--line-2);
+  padding: 3px 6px;
+  border-radius: 2px;
+  align-self: center;
+}
+.empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 28px 0;
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+}
+.table-scroll {
+  overflow-x: auto;
+  margin: 0 -12px;
+}
+.cell-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.cell-sub {
+  display: block;
+  font-size: 13px;
+  max-width: 220px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.show-sm-inline {
+  display: none;
+}
+
+/* ------------------------------------------------------------ Markets */
+.mk {
+  padding-top: 32px;
+}
+
+/* the front door: make a basket, before anything else */
+.create-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  align-items: center;
+  gap: 40px;
+  padding: 48px 48px 48px 56px;
+  overflow: hidden;
+}
+.create-title {
+  font-size: clamp(40px, 5.2vw, 64px);
+  margin-top: 18px;
+}
+.create-lead {
+  font-size: 17px;
+  line-height: 1.55;
+  margin: 18px 0 0;
+  max-width: 520px;
+}
+.create-actions {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-top: 32px;
+  flex-wrap: wrap;
+}
+.create-fan {
+  position: relative;
+  height: 290px;
+}
+.create-fan-card {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.create-fan-card .flip-btn {
+  display: none;
+}
+.create-fan-card.c0 {
+  transform: translateX(-150%) rotate(-9deg) translateY(18px);
+}
+.create-fan-card.c1 {
+  transform: translateX(-50%);
+  z-index: 2;
+}
+.create-fan-card.c2 {
+  transform: translateX(50%) rotate(9deg) translateY(18px);
+}
+.create-fan:hover .create-fan-card.c0 {
+  transform: translateX(-160%) rotate(-12deg) translateY(10px);
+}
+.create-fan:hover .create-fan-card.c2 {
+  transform: translateX(60%) rotate(12deg) translateY(10px);
+}
+
+.mk-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 72px;
+}
+.mk-title {
+  font-size: clamp(40px, 6vw, 56px);
+}
+.mk-tabs {
+  margin-top: 28px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.mk-tabs::-webkit-scrollbar {
+  display: none;
+}
+.mk-tabs button {
+  white-space: nowrap;
+}
+.tab-n {
+  margin-left: 8px;
+  font-family: var(--f-mono);
+  font-size: 11px;
+  color: var(--text-3);
+}
+.mk-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 20px 0;
+}
+.mk-tools-end {
+  display: flex;
+  gap: 12px;
+  margin-left: auto;
+}
+.mk-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 288px;
+  gap: 48px;
+}
+.mk-rail {
+  padding-top: 26px;
+}
+.mover {
+  display: grid;
+  grid-template-columns: 20px 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  cursor: pointer;
+}
+.mk-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 32px;
+  margin-top: 96px;
+}
+
+/* ------------------------------------------------------------ stock cards and their iToken backs */
+.stock-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 32px 16px;
+  justify-items: center;
+  padding-top: 8px;
+}
+
+.flip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  perspective: 1400px;
+}
+.flip-in {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.flip.is-flipped .flip-in {
+  transform: rotateY(180deg);
+}
+/* the cards come up under the pointer */
+.stock-grid .flip:hover .flip-in {
+  transform: translateY(-10px);
+}
+.stock-grid .flip.is-flipped:hover .flip-in {
+  transform: translateY(-10px) rotateY(180deg);
+}
+.flip-face {
+  position: absolute;
+  inset: 0;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+.flip-back {
+  transform: rotateY(180deg);
+}
+.flip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--bg-1);
+  font-family: var(--f-mono);
+  font-size: 11px;
+  color: var(--text-3);
+  transition: border-color 0.15s, color 0.15s;
+}
+.flip-btn:hover {
+  border-color: var(--text-3);
+  color: var(--text-2);
+}
+.flip-btn .on {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* an iToken: the stock card turned over. Paper ground, ink type, the colour glowing down. */
+.scard-inv {
+  background: #f3efe4;
+  color: #0b0c0e;
+  box-shadow: inset 0 0 0 1px rgba(11, 12, 14, 0.14), 0 24px 48px -18px rgba(0, 0, 0, 0.6);
+}
+.scard-inv::after {
+  opacity: 0.16;
+}
+.scard-inv.scard-lg .scard-in::before,
+.scard-inv.scard-md .scard-in::before {
+  border-color: rgba(11, 12, 14, 0.22);
+}
+.scard-inv .scard-kind {
+  color: #0b0c0e;
+}
+.scard-inv .scard-x {
+  background: #0b0c0e;
+  color: #f3efe4;
+  font-size: inherit;
+  vertical-align: 0;
+}
+.scard-inv .scard-badge {
+  box-shadow: 0 0 0 2px #123e2b;
+}
+.scard-inv .scard-tk-o {
+  -webkit-text-stroke: 1.2px rgba(11, 12, 14, 0.85);
+}
+.scard-inv .scard-name {
+  color: rgba(11, 12, 14, 0.8);
+}
+.scard-inv .scard-wm {
+  transform: rotate(194deg);
+  filter: grayscale(1) contrast(1.4);
+  mix-blend-mode: multiply;
+  opacity: 0.14;
+}
+.scard-inv .scard-bar {
+  background: color-mix(in srgb, var(--c) 16%, #0b0c0e);
+  border-color: rgba(243, 239, 228, 0.2);
+  box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.45);
+  color: #f3efe4;
+}
+.scard-inv .scard-c.u {
+  color: #d2e39a;
+}
+.scard-inv .scard-c.d {
+  color: #b9b4a6;
+}
+.scard-inv .scard-plus {
+  background: #f3efe4;
+  color: #0b0c0e;
+}
+
+/* ------------------------------------------------------------ the Stocks list: a stock and its iToken */
+.i-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  font-size: 13px;
+  white-space: nowrap;
+  transition: border-color 0.15s;
+}
+.i-chip:hover {
+  border-color: var(--text-3);
+}
+.i-sym {
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------ a stock's page (and its iToken's) */
+.tok {
+  padding-top: 28px;
+}
+.tok-crumb {
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tok-crumb a:hover {
+  color: var(--text);
+}
+.tok-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 56px;
+  margin-top: 28px;
+  align-items: start;
+}
+.tok-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.tok-logo {
+  width: 72px;
+  height: 72px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background-color: var(--bg-1);
+  background-image: var(--sheen-soft);
+}
+.tok-logo.inv {
+  background: #f3efe4;
+}
+.tok-logo.inv > span {
+  box-shadow: 0 0 0 2px #123e2b !important;
+}
+.tok-title {
+  font-size: clamp(36px, 5.5vw, 56px);
+  overflow-wrap: anywhere;
+}
+.tok-sub {
+  margin-top: 8px;
+  font-size: 15px;
+  color: var(--text-2);
+}
+.tok-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin-top: 22px;
+  font-size: 13.5px;
+}
+.addr {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--bg-1);
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.addr:hover {
+  color: var(--text);
+  border-color: var(--text-3);
+}
+.status::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 7px;
+  vertical-align: 1px;
+  background: var(--text-3);
+}
+.status.s-open::before {
+  background: var(--accent);
+}
+.status.s-settling::before,
+.status.s-seeding::before {
+  background: var(--text-2);
+}
+.tok-switch {
+  margin-left: auto;
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-1);
+}
+.tok-switch button {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.tok-switch button.on {
+  color: var(--text);
+  background-color: var(--bg-2);
+  background-image: var(--sheen);
+  border-color: var(--line-2);
+}
+.tok-price {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin-top: 32px;
+  flex-wrap: wrap;
+}
+.tok-price .figure {
+  font-size: clamp(44px, 7vw, 64px);
+}
+.tok-explain {
+  font-size: 15px;
+  line-height: 1.55;
+  max-width: 640px;
+  margin: 16px 0 0;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 32px;
+  border-top: 1px solid var(--line);
+}
+.fact {
+  padding: 18px 20px 18px 0;
+  border-bottom: 1px solid var(--line);
+}
+.fact-k {
+  font-size: 13px;
+  color: var(--text-3);
+}
+.fact-v {
+  font-size: 20px;
+  margin-top: 8px;
+}
+.fact-s {
+  font-size: 12px;
+  color: var(--text-3);
+  margin-top: 6px;
+  line-height: 1.45;
+}
+.tok-chart {
+  margin-top: 36px;
+}
+.tok-chart-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  font-size: 11.5px;
+  flex-wrap: wrap;
+}
+.chart-fit svg {
+  width: 100%;
+  height: auto;
+}
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.legend i {
+  display: inline-block;
+  width: 18px;
+  height: 0;
+  border-top: 2px solid var(--accent);
+}
+.legend i.lg-dash {
+  margin-left: 10px;
+  border-top: 1.5px dashed var(--text-3);
+}
+.tok-side {
+  position: sticky;
+  top: calc(var(--nav-h) + 24px);
+  display: grid;
+  gap: 24px;
+}
+.tok-card {
+  display: flex;
+  justify-content: center;
+}
+.tok-card .flip-btn,
+.tok-card-sm .flip-btn {
+  height: 32px;
+  font-size: 12px;
+}
+.tok-card-sm {
+  display: none;
+}
+.tok-cta {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+
+/* ------------------------------------------------------------ bottom tabs, phones and tablets */
+.mtabs {
+  display: none;
+}
+
+/* ------------------------------------------------------------ responsive */
+@media (max-width: 1100px) {
+  .mtabs {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    height: calc(62px + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--nav-bg);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+    border-top: 1px solid var(--line);
+  }
+  .mtabs a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    color: var(--text-3);
+    font-size: 11px;
+  }
+  .mtabs a.on {
+    color: var(--text);
+  }
+  .mtab-ico {
+    display: grid;
+    place-items: center;
+  }
+  .mtab-create .mtab-ico {
+    width: 40px;
+    height: 30px;
+    border-radius: var(--radius);
+    color: #07120c;
+    background-image: var(--metal-lime);
+    box-shadow: var(--metal-lime-edge);
+  }
+  :root[data-theme="light"] .mtab-create .mtab-ico {
+    color: #fff;
+  }
+  .app-main {
+    padding-bottom: 24px;
+  }
+  body:has(.mtabs) .footer {
+    margin-top: 120px;
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+  .footer .stack-sm {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+  .footer .stack-sm > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .create-hero {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    padding: 40px;
+  }
+  .create-fan {
+    transform: scale(0.82);
+    transform-origin: center;
+  }
+  .mk-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mk-rail {
+    display: none;
+  }
+  .mk-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 28px 24px;
+  }
+  .tok-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+  }
+  .tok-side {
+    position: static;
+  }
+  .tok-card {
+    display: none;
+  }
+  .tok-card-sm {
+    display: flex;
+    justify-content: center;
+    margin-top: 32px;
+  }
+  .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-color-scheme: light) {
+  @media (max-width: 1100px) {
+    :root:not([data-theme="dark"]) .mtab-create .mtab-ico {
+      color: #fff;
+    }
+  }
+}
+
+@media (max-width: 720px) {
+  .mk {
+    padding-top: 20px;
+  }
+  .create-hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 28px 22px 32px;
+  }
+  .create-fan {
+    display: none;
+  }
+  .create-actions .btn {
+    width: 100%;
+  }
+  .create-actions {
+    gap: 14px;
+    justify-content: center;
+  }
+  .mk-head {
+    margin-top: 56px;
+  }
+  .mk-head .btn {
+    height: 38px;
+    padding: 0 14px;
+  }
+  .mk-tabs {
+    gap: 24px;
+  }
+  .mk-tools-end {
+    margin-left: 0;
+  }
+  .mk-stats {
+    margin-top: 72px;
+  }
+  .mk-stats .figure {
+    font-size: 30px !important;
+  }
+  .stock-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 28px 10px;
+  }
+  .show-sm-inline {
+    display: inline;
+  }
+  .cell-sub {
+    max-width: 120px;
+  }
+  .tok-head {
+    gap: 14px;
+  }
+  .tok-logo {
+    width: 56px;
+    height: 56px;
+  }
+  .tok-switch {
+    margin-left: 0;
+  }
+  .fact {
+    padding-right: 12px;
+  }
+  .fact-v {
+    font-size: 18px;
+  }
+  .footer .stack-sm {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 28px !important;
+  }
+}
+
+@media (max-width: 480px) {
+  /* the top bar keeps the logo, the network and the wallet; light or dark follows the phone */
+  .nav-right .icon-btn {
+    display: none;
+  }
+  .nav-in {
+    gap: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flip-in,
+  .create-fan-card {
+    transition: none;
+  }
+}
+
+/* iTokens keeps its small i, even in an uppercase label */
+.nocase {
+  text-transform: none;
+  letter-spacing: 0.02em;
+}

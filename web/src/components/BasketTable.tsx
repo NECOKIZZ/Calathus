@@ -17,7 +17,7 @@ export function BasketTable({ rows = BASKETS, compact = false }: { rows?: Basket
             <th className="r hide-sm">30d</th>
             <th className="hide-md">Inside</th>
             {!compact && <th className="r hide-md">In League</th>}
-            <th className="r" />
+            <th className="r hide-sm" />
           </tr>
         </thead>
         <tbody>
@@ -48,10 +48,10 @@ export function BasketTable({ rows = BASKETS, compact = false }: { rows?: Basket
                 <Change v={month(b)} digits={1} />
               </td>
               <td className="hide-md">
-                <Logos basket={b} size={22} />
+                <Logos basket={b} size={22} link />
               </td>
               {!compact && <td className="r num hide-md">{usd(b.staked, 0)}</td>}
-              <td className="r">
+              <td className="r hide-sm">
                 <a href={`#/basket/${b.id}`} className="btn-text" style={{ height: "auto", fontSize: 14 }} onClick={(e) => e.stopPropagation()}>
                   Mint
                 </a>

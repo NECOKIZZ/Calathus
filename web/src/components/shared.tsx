@@ -71,16 +71,16 @@ export function Logo() {
 }
 
 // ------------------------------------------------------------------ nav + ticker tape
-// Few links, like a standard product site: creating a basket lives on the hero and on every card.
-const LINKS = [
+// Few tabs, the fewer the better: stocks, iTokens and seeding are tabs on Markets, and every stock has
+// its own page. Room is left here for new primitives as they ship.
+export const LINKS = [
   { href: "#/markets", label: "Markets", key: "markets" },
-  { href: "#/stocks", label: "Stocks", key: "stocks" },
-  { href: "#/itokens", label: "i tokens", key: "itokens" },
-  { href: "#/seeding", label: "Seeding", key: "seeding" },
   { href: "#/league", label: "League", key: "league" },
   { href: "#/portfolio", label: "Portfolio", key: "portfolio" },
   { href: "#/learn", label: "Docs", key: "learn" },
 ];
+/** Pages that sit under Markets light up its tab. */
+export const MARKET_ROUTES = ["markets", "basket", "stock", "stocks", "itokens", "seeding", "create"];
 
 /** Light or dark: follows the device until the visitor picks one (remembered on this browser). */
 function useTheme(): ["light" | "dark", () => void] {
@@ -119,7 +119,7 @@ export function Nav({ route }: { route: string[] }) {
         <Logo />
         <nav className="nav-links" aria-label="Main">
           {LINKS.map((l) => (
-            <a key={l.key} href={l.href} className={route[0] === l.key || (l.key === "stocks" && route[0] === "stock") || (l.key === "markets" && route[0] === "basket") ? "active" : undefined}>
+            <a key={l.key} href={l.href} className={route[0] === l.key || (l.key === "markets" && MARKET_ROUTES.includes(route[0])) ? "active" : undefined}>
               {l.label}
             </a>
           ))}
@@ -196,7 +196,7 @@ export function Tape() {
 
 // ------------------------------------------------------------------ footer
 const COLS: { title: string; links: [string, string][] }[] = [
-  { title: "Product", links: [["Markets", "#/markets"], ["Stocks", "#/stocks"], ["League", "#/league"], ["Create a basket", "#/create"]] },
+  { title: "Product", links: [["Markets", "#/markets"], ["Stocks and iTokens", "#/markets/stocks"], ["League", "#/league"], ["Create a basket", "#/create"]] },
   { title: "Chains", links: [["Elysium", "?chain=elysium#/markets"], ["Robinhood Chain", "?chain=robinhood#/markets"], ["Base", "?chain=base#/markets"]] },
   { title: "Developers", links: [["Docs", "#/learn"], ["Contracts", "#/"], ["GitHub", "#/"]] },
   { title: "Company", links: [["About", "#/"], ["Careers", "#/"], ["Contact", "#/"]] },
@@ -253,14 +253,27 @@ export function StockLogo({ t, size = 28 }: { t: string; size?: number }) {
   );
 }
 
-export function Logos({ basket, size = 26, max = 4 }: { basket: Basket; size?: number; max?: number }) {
+/** The logos of what a basket holds. With `link`, each one opens its stock's page. */
+export function Logos({ basket, size = 26, max = 4, link = false }: { basket: Basket; size?: number; max?: number; link?: boolean }) {
   return (
     <span style={{ display: "inline-flex", alignItems: "center" }}>
-      {basket.parts.slice(0, max).map((p, i) => (
-        <span key={p.t} style={{ marginLeft: i ? -size * 0.3 : 0, position: "relative", zIndex: max - i, display: "inline-flex" }}>
-          <StockLogo t={p.t} size={size} />
-        </span>
-      ))}
+      {basket.parts.slice(0, max).map((p, i) =>
+        link ? (
+          <a
+            key={p.t}
+            href={`#/stock/${p.t}`}
+            title={p.t}
+            onClick={(e) => e.stopPropagation()}
+            style={{ marginLeft: i ? -size * 0.3 : 0, position: "relative", zIndex: max - i, display: "inline-flex" }}
+          >
+            <StockLogo t={p.t.replace(/^i(?=[A-Z])/, "")} size={size} />
+          </a>
+        ) : (
+          <span key={p.t} style={{ marginLeft: i ? -size * 0.3 : 0, position: "relative", zIndex: max - i, display: "inline-flex" }}>
+            <StockLogo t={p.t.replace(/^i(?=[A-Z])/, "")} size={size} />
+          </span>
+        ),
+      )}
       {basket.parts.length > max && (
         <span className="mono dim" style={{ fontSize: 12, marginLeft: 6 }}>
           +{basket.parts.length - max}

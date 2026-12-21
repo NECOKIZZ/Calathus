@@ -9,10 +9,11 @@ import { creatorFeeLabel, creatorLockedLabel, weightsLabel } from "../seedingLog
 import { friendly, onRightChain, openWallet, useWallet } from "../wallet";
 
 /**
- * Everything still seeding: i tokens (each needs $200) and baskets seeded by several people. The app
- * can launch with only some i tokens live: the rest show here with their bar until they fill.
+ * Everything still seeding: iTokens (each needs $200) and baskets seeded by several people. The app
+ * can launch with only some iTokens live: the rest show here with their bar until they fill.
+ * It's the Seeding tab on Markets (`embedded`); #/seeding opens that tab.
  */
-export function Seeding() {
+export function Seeding({ embedded = false }: { embedded?: boolean }) {
   const w = useWallet();
   const me = w.address ?? undefined;
   const [seeds, setSeeds] = useState<Seed[] | null>(null);
@@ -40,12 +41,14 @@ export function Seeding() {
   const baskets = seeds?.filter((s) => s.kind === "basket") ?? [];
 
   return (
-    <div className="wrap" style={{ paddingTop: 40 }}>
-      <h1 className="display" style={{ fontSize: 56 }}>
-        <span className="serif">Seeding</span>
-      </h1>
-      <p className="lead">
-        New i tokens and baskets fill their seed before they trade. Everyone who seeds gets in at the same price. If a seed isn't full after 7 days, everyone is refunded in full. A basket can only hold an i token once that i token's seed is full.
+    <div className={embedded ? undefined : "wrap"} style={{ paddingTop: embedded ? 24 : 40 }}>
+      {!embedded && (
+        <h1 className="display" style={{ fontSize: 56 }}>
+          <span className="serif">Seeding</span>
+        </h1>
+      )}
+      <p className={embedded ? "muted" : "lead"} style={embedded ? { fontSize: 15, margin: 0, maxWidth: 760, lineHeight: 1.55 } : undefined}>
+        New iTokens and baskets fill their seed before they trade. Everyone who seeds gets in at the same price. If a seed isn't full after 7 days, everyone is refunded in full. A basket can only hold an iToken once that iToken's seed is full.
       </p>
 
       {alerts.map((s) => (
@@ -60,11 +63,11 @@ export function Seeding() {
       ))}
       {err && <p className="muted" style={{ color: "var(--down)" }}>{err}</p>}
 
-      <section className="section" style={{ paddingTop: 32 }}>
-        <div className="eyebrow">i tokens · $200 seed each</div>
+      <section style={{ paddingTop: 40 }}>
+        <div className="eyebrow"><span className="nocase">iTokens</span> · $200 seed each</div>
         {seeds !== null && inverse.length === 0 ? (
           <p className="muted" style={{ marginTop: 12 }}>
-            No i token is seeding on {CURRENT.name} right now.
+            No iToken is seeding on {CURRENT.name} right now.
           </p>
         ) : (
           <div className="seed-grid">
@@ -73,7 +76,7 @@ export function Seeding() {
         )}
       </section>
 
-      <section className="section" style={{ paddingTop: 32 }}>
+      <section style={{ paddingTop: 40 }}>
         <div className="eyebrow">Baskets seeded together</div>
         {seeds !== null && baskets.length === 0 ? (
           DEPLOYMENT && !DEPLOYMENT.seeder ? (

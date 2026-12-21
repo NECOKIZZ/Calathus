@@ -1,16 +1,17 @@
 import { Footer, LandingNav, Nav, Tape, useRoute } from "./components/shared";
-import { Stocks, StockPage } from "./pages/Stocks";
+import { StockPage } from "./pages/Stocks";
 import { Home, Builder, Faq } from "./pages/Home";
 import { Markets } from "./pages/Markets";
 import { BasketPage } from "./pages/Basket";
 import { League } from "./pages/League";
 import { Portfolio } from "./pages/Portfolio";
-import { Seeding } from "./pages/Seeding";
-import { ITokens } from "./pages/ITokens";
 import { WalletModal } from "./components/WalletUi";
 import { useBasketStatus } from "./baskets";
 import { usePriceStatus } from "./prices";
 import { CURRENT, DEPLOYMENT, LOCAL_FORK } from "./chains";
+import { MobileTabs } from "./components/AppNav";
+import { STOCKS } from "./data";
+import "./app.css";
 
 /** A thin line under the nav on a chain whose contracts aren't deployed yet: real prices, demo baskets. */
 function PreviewBar({ landing }: { landing: boolean }) {
@@ -33,10 +34,19 @@ function PreviewBar({ landing }: { landing: boolean }) {
   );
 }
 
+/** A ticker from the address bar: NVDA, or an iToken in its own casing (iNVDA, however it was typed). */
+function tickerFrom(raw?: string) {
+  if (!raw) return undefined;
+  const up = raw.toUpperCase();
+  if (STOCKS[up]) return up;
+  if (/^I/.test(up) && STOCKS[up.slice(1)]) return `i${up.slice(1)}`;
+  return up;
+}
+
 function Create({ first }: { first?: string }) {
   return (
     <div className="wrap" style={{ paddingTop: 40 }}>
-      <h1 className="display" style={{ fontSize: 40 }}>
+      <h1 className="display" style={{ fontSize: "clamp(32px, 6vw, 40px)" }}>
         Create a basket
       </h1>
       <p className="lead">3 to 10 stocks. Weights from 5% to 50%. A $10 seed.</p>
@@ -50,25 +60,25 @@ export default function App() {
   const landing = route.length === 0;
   useBasketStatus(); // re-render every page when the live baskets reload
   usePriceStatus(); //  and when live prices arrive from the feeds
+  // Stocks, iTokens and Seeding used to be pages of their own; they're tabs on Markets now, and every
+  // stock's page turns over to its iToken. The old addresses still open the right place.
   const page =
     route[0] === "markets" ? (
-      <Markets />
+      <Markets tab={route[1]} />
     ) : route[0] === "basket" && route[1] ? (
       <BasketPage id={route[1]} />
-    ) : route[0] === "stocks" ? (
-      <Stocks />
+    ) : route[0] === "stocks" || route[0] === "itokens" ? (
+      <Markets tab="stocks" />
     ) : route[0] === "stock" && route[1] ? (
-      <StockPage t={route[1]} />
+      <StockPage key={tickerFrom(route[1])?.replace(/^i/, "")} t={tickerFrom(route[1])!} />
     ) : route[0] === "league" ? (
       <League />
-    ) : route[0] === "itokens" ? (
-      <ITokens />
     ) : route[0] === "seeding" ? (
-      <Seeding />
+      <Markets tab="seeding" />
     ) : route[0] === "portfolio" ? (
       <Portfolio />
     ) : route[0] === "create" ? (
-      <Create first={route[1]?.toUpperCase()} />
+      <Create first={tickerFrom(route[1])} />
     ) : route[0] === "learn" ? (
       <Faq />
     ) : (
@@ -80,8 +90,9 @@ export default function App() {
       {landing ? <LandingNav /> : <Nav route={route} />}
       <PreviewBar landing={landing} />
       {!landing && <Tape />}
-      <main>{page}</main>
+      <main className={landing ? undefined : "app-main"}>{page}</main>
       <Footer />
+      {!landing && <MobileTabs route={route} />}
       <WalletModal />
     </>
   );

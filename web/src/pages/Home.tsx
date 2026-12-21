@@ -250,6 +250,10 @@ export function Builder({ first }: { first?: string }) {
     };
   }, []);
   const inv = (t: string) => inverse.find((x) => x.symbol === t);
+  // the + on an iToken's card (iNVDA): put it first once the live iTokens have loaded
+  useEffect(() => {
+    if (first && !STOCKS[first] && inv(first)) setChosen((c) => (c.includes(first) ? c : [first, ...c].slice(0, 10)));
+  }, [first, inverse.length]);
   const tokenOf = (t: string): Address => STOCKS[t]?.token ?? inv(t)!.token;
   const legs = (): Leg[] => chosen.map((t, i) => ({ token: tokenOf(t), symbol: STOCKS[t]?.symbol ?? t, weightBps: bps[i] }));
   const hasInverse = chosen.some((t) => !STOCKS[t]);
@@ -402,7 +406,7 @@ export function Builder({ first }: { first?: string }) {
           {inverse.length > 0 && (
             <>
               <div className="eyebrow" style={{ margin: "28px 0 12px" }}>
-                i tokens · seeded and trading
+                <span className="nocase">iTokens</span> · seeded and trading
               </div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
                 {inverse.map((x) => {
@@ -489,7 +493,7 @@ export function Builder({ first }: { first?: string }) {
                     className={inKind ? "on" : undefined}
                     onClick={() => (setWithUsd(false), setTogether(false))}
                     disabled={hasInverse}
-                    title={hasInverse ? "A basket with an i token is seeded in dollars" : undefined}
+                    title={hasInverse ? "A basket with an iToken is seeded in dollars" : undefined}
                     style={{ height: 26, fontSize: 12 }}
                   >
                     Stocks
@@ -515,7 +519,7 @@ export function Builder({ first }: { first?: string }) {
                   ? "Pick your stocks, name the basket and write the thesis, then we check the seed target."
                   : !shared
                     ? "Checking the seed target…"
-                    : `The seed target is ${usd(shared.targetUsd, 2)}. You put in at least ${Math.round(CREATOR_MIN_SHARE * 100)}% (${usd(shared.minFirstUsd, 2)}) now, locked until it fills; anyone can add the rest on the Seeding page. Everyone gets in at one price, and if it isn't full in 7 days, everyone gets their money back. 1% seed fee at fill, half of it to you.`
+                    : `The seed target is ${usd(shared.targetUsd, 2)}. You put in at least ${Math.round(CREATOR_MIN_SHARE * 100)}% (${usd(shared.minFirstUsd, 2)}) now, locked until it fills; anyone can add the rest in the Seeding tab on Markets. Everyone gets in at one price, and if it isn't full in 7 days, everyone gets their money back. 1% seed fee at fill, half of it to you.`
               : withUsd
               ? noRoute.length
                 ? `${noRoute.join(", ")} can't be bought with ${dollar} yet: use Stocks.`

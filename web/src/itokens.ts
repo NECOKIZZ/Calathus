@@ -129,7 +129,7 @@ const EST_COST = 0.0005; // the 0.05% trade cost kept in the token on a buy
  *  queue (read from the receipt); its minimum then comes from the last trusted price, since it
  *  fills a few seconds later. */
 export async function buyIToken(t: IToken, usd: bigint, owner: Address, slippage: number, onStep: OnStep): Promise<{ shares: bigint; settling: boolean; queueId: bigint | null }> {
-  if (!HYPER || !hyper || !hyperChain) throw new Error("i tokens aren't deployed yet.");
+  if (!HYPER || !hyper || !hyperChain) throw new Error("iTokens aren't deployed yet.");
   const chain = hyperChain;
   const h = hyper;
   const usdc = HYPER.dep.usdc;
@@ -170,7 +170,7 @@ export async function buyIToken(t: IToken, usd: bigint, owner: Address, slippage
 
 /** Sell shares for USDC. Pays what cash on hand covers now; any rest waits in the sale queue. */
 export async function sellIToken(t: IToken, shares: bigint, owner: Address, slippage: number, onStep: OnStep): Promise<{ paidUsd: bigint; queuedShares: bigint }> {
-  if (!hyper || !hyperChain) throw new Error("i tokens aren't deployed yet.");
+  if (!hyper || !hyperChain) throw new Error("iTokens aren't deployed yet.");
   const chain = hyperChain;
   const h = hyper;
   const receipts = await run(
@@ -224,7 +224,7 @@ export async function waitingMints(t: IToken, owner: Address): Promise<WaitingMi
 
 /** Take back a buy still waiting an hour after it was sent (the payer only). */
 export async function reclaimMint(t: IToken, id: bigint, owner: Address, onStep: OnStep) {
-  if (!hyper || !hyperChain) throw new Error("i tokens aren't deployed yet.");
+  if (!hyper || !hyperChain) throw new Error("iTokens aren't deployed yet.");
   const chain = hyperChain;
   const h = hyper;
   await run(

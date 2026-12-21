@@ -119,7 +119,7 @@ export function TradePanel({ b }: { b: Basket }) {
         const r = await zapIn(live, a, w.address, SLIPPAGE, setSteps);
         if (r.waiting)
           setNote(
-            `One of ${b.symbol}'s i tokens is settling a transfer or paused, so your ${dollar} is waiting. The buy goes through by itself once it reopens, usually within minutes, at the price then. If it hasn't after an hour, you can take your ${dollar} back below.`,
+            `One of ${b.symbol}'s iTokens is settling a transfer or paused, so your ${dollar} is waiting. The buy goes through by itself once it reopens, usually within minutes, at the price then. If it hasn't after an hour, you can take your ${dollar} back below.`,
           );
       } else {
         const sh = parseUnits(amt, 18);
@@ -236,7 +236,7 @@ export function TradePanel({ b }: { b: Basket }) {
       {waiting.length > 0 && (
         <div style={{ display: "grid", gap: 8, fontSize: 13, marginTop: 14 }}>
           <div className="eyebrow" style={{ fontSize: 10 }}>
-            Your buys waiting for an i token
+            Your buys waiting for an iToken
           </div>
           {waiting.map((q) => (
             <div key={String(q.id)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>

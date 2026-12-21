@@ -1,91 +1,16 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { formatUnits, parseUnits } from "viem";
 import { usd, shares as fmtShares } from "../data";
 import { Steps } from "../components/Steps";
 import type { Step } from "../onchain";
-import { HYPER, HYPER_GAS, buyIToken, hyperUsdcBalance, readITokens, reclaimMint, sellIToken, waitingMints, type IToken, type ITokenStatus, type WaitingMint } from "../itokens";
+import { HYPER, HYPER_GAS, buyIToken, hyperUsdcBalance, reclaimMint, sellIToken, waitingMints, type IToken, type WaitingMint } from "../itokens";
 import { friendly, openWallet, switchToChain, useWallet } from "../wallet";
 
 const SLIPPAGE = 0.01;
 const SETTLING_NOTE = "Settling, a few seconds. Money is moving between HyperEVM and Hyperliquid, so your buy waits and fills at the price once it lands.";
 
-const STATUS: Record<ITokenStatus, { label: string; tone: string }> = {
-  open: { label: "Open", tone: "var(--up)" },
-  settling: { label: "Settling, a few seconds", tone: "var(--text-2)" },
-  "buys-paused": { label: "Buys paused, sales open", tone: "var(--down)" },
-  seeding: { label: "Still seeding", tone: "var(--text-3)" },
-  closed: { label: "Closed", tone: "var(--text-3)" },
-};
-
-/** Buy and sell a single i token. Each one goes up when its stock goes down (−1×, reset daily). */
-export function ITokens() {
-  const w = useWallet();
-  const me = w.address;
-  const [list, setList] = useState<IToken[] | null>(null);
-  const [pick, setPick] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      const l = await readITokens(me);
-      setList(l);
-      setPick((p) => p ?? l.find((t) => t.status !== "seeding" && t.status !== "closed")?.symbol ?? null);
-    } catch (e) {
-      setErr(friendly(e));
-    }
-  }, [me]);
-
-  useEffect(() => {
-    load();
-    const t = setInterval(load, 15_000); // status and price move as money settles
-    return () => clearInterval(t);
-  }, [load]);
-
-  const chosen = list?.find((t) => t.symbol === pick) ?? null;
-
-  return (
-    <div className="wrap" style={{ paddingTop: 40 }}>
-      <h1 className="display" style={{ fontSize: 56 }}>
-        <span className="serif">i tokens</span>
-      </h1>
-      <p className="lead">Each i token goes up when its stock goes down, one for one, reset every day at the US close. Buy one on its own here, or hold it inside a basket.</p>
-      {err && <p className="muted" style={{ color: "var(--down)" }}>{err}</p>}
-
-      {!HYPER ? (
-        <p className="muted" style={{ marginTop: 24 }}>
-          i tokens aren't live on HyperEVM yet. Until they are, you can help seed them on the <a href="#/seeding">Seeding</a> page.
-        </p>
-      ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 380px", gap: 32, marginTop: 32, alignItems: "start" }}>
-          <div className="plate" style={{ padding: 0 }}>
-            {list === null ? (
-              <p className="muted" style={{ padding: 24 }}>Loading…</p>
-            ) : (
-              list.map((t) => (
-                <button
-                  key={t.symbol}
-                  onClick={() => setPick(t.symbol)}
-                  aria-pressed={pick === t.symbol}
-                  style={{ display: "grid", gridTemplateColumns: "1fr auto auto", gap: 16, alignItems: "center", width: "100%", padding: "16px 24px", borderBottom: "1px solid var(--line)", background: pick === t.symbol ? "var(--bg-2)" : undefined, textAlign: "left" }}
-                >
-                  <span>
-                    <span className="mono" style={{ fontWeight: 600 }}>{t.symbol}</span>
-                    <span className="dim" style={{ marginLeft: 8 }}>−1× {t.stock}</span>
-                  </span>
-                  <span className="mono">{t.navUsd !== null ? usd(t.navUsd) : "—"}</span>
-                  <span style={{ fontSize: 12, color: STATUS[t.status].tone }}>{STATUS[t.status].label}</span>
-                </button>
-              ))
-            )}
-          </div>
-          {chosen && <ITokenPanel key={chosen.symbol} t={chosen} me={me} onDone={load} />}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ITokenPanel({ t, me, onDone }: { t: IToken; me: `0x${string}` | null; onDone: () => void }) {
+/** Buy and sell one iToken: shown on the iToken side of its stock's page (#/stock/iNVDA). */
+export function ITokenPanel({ t, me, onDone }: { t: IToken; me: `0x${string}` | null; onDone: () => void }) {
   const w = useWallet();
   const [side, setSide] = useState<"Buy" | "Sell">("Buy");
   const [amt, setAmt] = useState("");
@@ -195,7 +120,7 @@ function ITokenPanel({ t, me, onDone }: { t: IToken; me: `0x${string}` | null; o
   const disabled = busy || (!!me && onHyper && (!n || (side === "Buy" ? !canBuy : !canSell)));
 
   return (
-    <div className="plate plate-lit" style={{ padding: 24, position: "sticky", top: 80 }}>
+    <div className="plate plate-lit" style={{ padding: 24 }}>
       <div className="tabs" style={{ gap: 32 }}>
         {(["Buy", "Sell"] as const).map((s) => (
           <button key={s} className={side === s ? "on" : undefined} onClick={() => (setSide(s), setAmt(""), setNote(null), setErr(null))}>

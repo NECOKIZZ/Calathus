@@ -3,7 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { BASKETS, CHAIN, PREVIEW, STOCKS, tracking, usd, weekReturn } from "../data";
 import { TradePanel } from "../components/TradePanel";
 import { useBasketStatus } from "../baskets";
-import { StockCert } from "../components/Cert";
+import { TokenCert } from "../components/Cert";
 import { BasketMark, Change, Line, Reveal, Stat, go } from "../components/shared";
 import { CURRENT } from "../chains";
 
@@ -196,7 +196,7 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
         <div style={{ display: "flex", gap: 20, marginTop: 36, flexWrap: "wrap" }}>
           {b.parts.map((p, i) => (
             <Reveal key={p.t} delay={i * 80}>
-              <StockCert t={p.t} size="md" weight={p.w} onClick={() => go(`/stock/${p.t}`)} />
+              <TokenCert t={p.t} size="md" weight={p.w} onClick={() => go(`/stock/${p.t}`)} />
               <div style={{ marginTop: 16, height: 2, background: "var(--line-2)" }}>
                 <div style={{ height: 2, width: `${p.w * 2}%`, maxWidth: "100%", background: "var(--text)" }} />
               </div>
@@ -259,9 +259,9 @@ function LiveFacts({ b }: { b: (typeof BASKETS)[number] }) {
           const s = STOCKS[p.t];
           return (
             <div key={p.t} className="hold-row" style={{ display: "grid", gap: 16, padding: "16px 0", borderBottom: "1px solid var(--line)", fontSize: 15 }}>
-              <span>
+              <a href={`#/stock/${p.t}`}>
                 <b style={{ fontWeight: 600 }}>{p.t}</b> <span className="dim mono" style={{ fontSize: 12 }}>{s?.symbol}</span>
-              </span>
+              </a>
               <span className="num muted" style={{ textAlign: "right" }}>
                 {p.w}%
               </span>
