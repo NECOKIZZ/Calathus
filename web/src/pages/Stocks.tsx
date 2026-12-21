@@ -10,7 +10,9 @@ import { FlipCert } from "../components/Cert";
 import { BasketTable } from "../components/BasketTable";
 import { Change, Line, StockLogo, go } from "../components/shared";
 import { I_STATUS, iTokenOf, refreshITokens, useITokens, type ITokenView } from "../itokenView";
-import { HYPER } from "../itokens";
+import { HYPER, iTokenSupply } from "../itokens";
+import { totalSupplyOf } from "../onchain";
+import { seeded as rng } from "../data";
 import { ITokenPanel } from "./ITokens";
 import { SeedActions } from "./Seeding";
 import { SeedBar } from "../components/SeedBar";
@@ -352,6 +354,25 @@ export function StockPage({ t }: { t: string }) {
 
 /** How much of a stock every basket holds together: from the chain for live baskets, else from the
  *  example baskets' League stakes at their weights. */
+/** Tokens in circulation, read from the token contract: minted minus redeemed (or burned).
+ *  null while it loads or when the chain can't be read. */
+function useSupply(read: (() => Promise<number | null>) | null, key: string) {
+  const [n, setN] = useState<number | null>(null);
+  useEffect(() => {
+    setN(null);
+    if (!read) return;
+    let stop = false;
+    read().then((x) => !stop && setN(x), () => {});
+    return () => {
+      stop = true;
+    };
+  }, [key]);
+  return n;
+}
+
+const units = (n: number) =>
+  n >= 1e6 ? `${(n / 1e6).toLocaleString(undefined, { maximumFractionDigits: 2 })}M` : n.toLocaleString(undefined, { maximumFractionDigits: n >= 100 ? 0 : 2 });
+
 function heldAcross(s: Stock) {
   let usdHeld = 0;
   let example = false;
@@ -377,6 +398,7 @@ function StockBody({ s }: { s: Stock }) {
   const div = DIVIDENDS[CURRENT.key];
   const n = basketsWith(s.ticker).length;
   const held = heldAcross(s);
+  const supply = useSupply(s.token ? async () => Number(await totalSupplyOf(s.token)) / 10 ** (s.decimals ?? 18) : null, `${CURRENT.key}:${s.token}`);
   return (
     <>
       <div className="tok-price">
@@ -385,8 +407,16 @@ function StockBody({ s }: { s: Stock }) {
       </div>
       <div className="facts">
         <Fact k="30 days" v={<Change v={month} digits={1} />} sub={s.history ? `${CURRENT.priceSource} daily closes` : "Example"} />
-        <Fact k="Held in baskets" v={held.usd ? usd(held.usd, 0) : "—"} sub={held.usd ? `${held.units.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${s.ticker}${held.example ? ", example" : ""}` : "None yet"} />
-        <Fact k="In baskets" v={n} sub={n ? "See them below" : "Be the first"} />
+        <Fact
+          k="Held in baskets"
+          v={held.usd ? usd(held.usd, 0) : "—"}
+          sub={held.usd ? `${units(held.units)} ${s.ticker} across ${n} basket${n === 1 ? "" : "s"}${held.example ? ", example" : ""}` : "In no basket yet"}
+        />
+        <Fact
+          k="Circulating supply"
+          v={supply !== null ? `${units(supply)}` : "—"}
+          sub={supply !== null ? `${s.symbol} issued by ${s.issuer}, ${usd(supply * s.price, 0)}` : `Read from the ${s.symbol} contract when the chain answers`}
+        />
         <Fact
           k={CURRENT.key === "elysium" ? "Hyperliquid liquidity" : "Pool liquidity"}
           v={s.liquidityUsd ? usd(s.liquidityUsd, 0) : "—"}
@@ -413,6 +443,9 @@ function ITokenBody({ v }: { v: ITokenView }) {
   const h = stockHistory(t);
   const stockMonth = (h[h.length - 1] / h[0] - 1) * 100;
   const sign = (x: number, d: number) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(d)}%`;
+  const liveSupply = useSupply(v.token && !v.example ? () => iTokenSupply(v.token!) : null, `${v.symbol}:${v.token}`);
+  // the preview's example: a few thousand dollars of shares, steady per token
+  const circ = v.status === "seeding" || v.status === "not-launched" ? null : v.example ? Math.round((1500 + rng(v.symbol)() * 6500) / Math.max(v.price, 0.01)) : liveSupply;
   return (
     <>
       <div className="tok-price">
@@ -424,17 +457,28 @@ function ITokenBody({ v }: { v: ITokenView }) {
         {v.symbol} goes up when {t} goes down, one for one, reset every day at the US close. If {t} falls 2% today, {v.symbol} rises about 2%. Over many days the daily resets
         compound, so a long move won't come out at exactly −1×.
       </p>
+      <ShortPosition v={v} />
       <div className="facts">
+        <Fact
+          k="Circulating supply"
+          v={circ !== null ? units(circ) : "—"}
+          sub={
+            v.status === "seeding" && v.seed
+              ? `Issued when the seed fills. ${usd(v.seed.committedUsd, 0)} of ${usd(v.seed.targetUsd, 0)} in`
+              : v.status === "not-launched"
+                ? "None until it's seeded"
+                : circ !== null
+                  ? `Minted minus redeemed, ${usd(circ * v.price, 0)}${v.example ? ", example" : ""}`
+                  : "Minted minus redeemed"
+          }
+        />
         <Fact k="30 days" v={month !== null ? <Change v={month} digits={1} /> : "—"} sub={`${t} ${sign(stockMonth, 1)} over the same days`} />
         <Fact
           k="Tracking, average day"
           v={v.gapAvg !== null ? `${v.gapAvg.toFixed(3)}%` : "—"}
           sub={v.gapAvg !== null ? `off exact −1×. Worst day ${v.gapMax!.toFixed(3)}%` : "Shows once it has a few days of prices"}
         />
-        <Fact k="Status" v={I_STATUS[v.status]} sub={v.seed && v.status === "seeding" ? `${usd(v.seed.committedUsd, 0)} of ${usd(v.seed.targetUsd, 0)} seeded` : v.status === "not-launched" ? "Not deployed yet" : "Buy at its NAV, sell any time"} />
-        <Fact k="Today" v={<Change v={v.change24h} />} sub={`while ${t} is ${sign(v.stock.change24h, 2)}`} />
       </div>
-      <ShortPosition v={v} />
       {v.history.length > 1 && (
         <div className="tok-chart">
           <div className="tok-chart-head">

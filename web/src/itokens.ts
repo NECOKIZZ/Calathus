@@ -47,6 +47,7 @@ const hyper = hyperChain && HYPER ? createPublicClient({ chain: hyperChain, tran
 
 export const inverseAbi = parseAbi([
   "function balanceOf(address) view returns (uint256)",
+  "function totalSupply() view returns (uint256)",
   "function seeded() view returns (bool)",
   "function mintsPaused() view returns (bool)",
   "function breakerTripped() view returns (bool)",
@@ -94,6 +95,17 @@ export interface IToken {
 }
 
 const NOT_QUEUED = maxUint256; // mintOrQueue's queueId when the buy went through at once
+
+/** Shares in circulation: everything minted (seed and buys) minus everything redeemed. 18 decimals. */
+export async function iTokenSupply(token: Address): Promise<number | null> {
+  if (!hyper) return null;
+  try {
+    const n = await hyper.readContract({ address: token, abi: inverseAbi, functionName: "totalSupply" });
+    return Number(n) / 1e18;
+  } catch {
+    return null;
+  }
+}
 
 export async function readITokens(me?: Address | null): Promise<IToken[]> {
   if (!HYPER || !hyper) return [];

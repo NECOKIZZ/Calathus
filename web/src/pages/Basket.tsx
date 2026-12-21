@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { BASKETS, CHAIN, MODE_LABEL, MODE_NOTE, PREVIEW, STOCKS, tracking, usd, weekReturn } from "../data";
+import { BASKETS, CHAIN, MODE_LABEL, MODE_NOTE, PREVIEW, STOCKS, tracking, usd } from "../data";
 import { TradePanel } from "../components/TradePanel";
 import { useBasketStatus } from "../baskets";
 import { TokenCert } from "../components/Cert";
@@ -78,6 +78,8 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
   const price = live ? b.price : tr.market[tr.market.length - 1];
   const navNow = tr.nav[tr.nav.length - 1];
   const month = (b.history[b.history.length - 1] / b.history[0] - 1) * 100;
+  // shares out: the vault's own supply once live; on the preview, the League stake at today's price
+  const supplyNow = live ? b.supply ?? 0 : price > 0 ? b.staked / price : 0;
 
   return (
     <div className="wrap" style={{ paddingTop: 32 }}>
@@ -118,21 +120,15 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
         </span>
       </div>
       <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 32, marginTop: 40 }}>
-        {live ? (
-          <>
-            <Stat label="Shares" value={(b.supply ?? 0).toLocaleString("en-US", { maximumFractionDigits: 2 })} />
-            <Stat label="Held inside" value={usd(b.price * (b.supply ?? 0))} />
-            <Stat label="Stocks" value={b.parts.length} />
-            <Stat label="Kind" value={MODE_LABEL[b.mode]} />
-          </>
-        ) : (
-          <>
-            <Stat label="30 days" value={<Change v={month} digits={1} />} />
-            <Stat label="This week" value={<Change v={weekReturn(b)} digits={1} />} />
-            <Stat label="In League" value={usd(b.staked, 0)} />
-            <Stat label="Holders" value={b.holders} />
-          </>
-        )}
+        <Stat
+          label="Circulating supply"
+          value={supplyNow.toLocaleString("en-US", { maximumFractionDigits: supplyNow >= 100 ? 0 : 2 })}
+          size={32}
+          sub={live ? "Minted minus redeemed" : "Minted minus redeemed, example"}
+        />
+        <Stat label="Held inside" value={usd((live ? b.price : navNow) * supplyNow, 0)} size={32} sub={`${b.parts.length} stocks at the price feed`} />
+        <Stat label="30 days" value={<Change v={month} digits={1} />} size={32} sub={live ? undefined : "Example"} />
+        <Stat label="In League" value={usd(b.staked, 0)} size={32} sub="Staked behind it this week" />
       </div>
 
       {/* the creator's case */}
