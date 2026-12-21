@@ -153,7 +153,8 @@ export async function switchToChain(c: { id: number; name: string; rpc: string; 
 export function walletClient() {
   const { active, address } = state;
   if (!active || !address) throw new Error("Connect a wallet first.");
-  return createWalletClient({ account: address, transport: custom(active.provider) });
+  // retried with growing pauses: the wallet sends through the same rate-limited public RPC
+  return createWalletClient({ account: address, transport: custom(active.provider, { retryCount: 5, retryDelay: 600 }) });
 }
 
 export const onRightChain = (s: State) => s.chainId === TARGET.id;

@@ -4,7 +4,7 @@
 // says so.
 import { useEffect, useState } from "react";
 import { parseAbi, type Address } from "viem";
-import { DEPLOYMENT } from "./chains";
+import { DEPLOYMENT, IS_TESTNET } from "./chains";
 import { BASKETS, PREVIEW, seeded, type Basket } from "./data";
 import { client } from "./onchain";
 import { DESK } from "./desk";
@@ -37,11 +37,21 @@ const deskEvents = parseAbi([
   "event Cancelled(uint256 indexed id)",
 ]);
 
+/** One log query, or 1,000-block pieces of it where the RPC caps the range (HyperEVM testnet). */
+async function logsIn<T>(from: bigint, to: bigint, q: (from: bigint, to: bigint) => Promise<T[]>): Promise<T[]> {
+  if (!IS_TESTNET) return q(from, to);
+  const out: T[] = [];
+  for (let a = from; a <= to; a += 1_000n) out.push(...(await q(a, a + 999n > to ? to : a + 999n)));
+  return out;
+}
+
 /** The last ~50,000 blocks of activity on this chain, newest first. */
 async function readLive(): Promise<Act[]> {
   if (!DEPLOYMENT) return [];
   const head = await client.getBlockNumber();
-  const span = 50_000n;
+  // HyperEVM's public RPC refuses a log query over 1,000 blocks, so there the scan covers the last
+  // 3,000 blocks (about an hour) in 1,000-block pieces.
+  const span = IS_TESTNET ? 3_000n : 50_000n;
   const from = DEPLOYMENT.deployBlock !== undefined && BigInt(DEPLOYMENT.deployBlock) > head - span ? BigInt(DEPLOYMENT.deployBlock) : head > span ? head - span : 0n;
   const vaults = BASKETS.map((b) => b.address).filter(Boolean) as Address[];
   const acts: Act[] = [];
@@ -52,7 +62,7 @@ async function readLive(): Promise<Act[]> {
   };
   const desk = DESK?.desk.toLowerCase();
   if (vaults.length) {
-    const logs = await client.getLogs({ address: vaults, events: vaultEvents, fromBlock: from, toBlock: head });
+    const logs = await logsIn(from, head, (fromBlock, toBlock) => client.getLogs({ address: vaults, events: vaultEvents, fromBlock, toBlock }));
     for (const l of logs) {
       const b = byAddress(l.address);
       const shares = Number(l.args.shares ?? 0n) / 1e18;
@@ -75,7 +85,7 @@ async function readLive(): Promise<Act[]> {
     }
   }
   if (DESK) {
-    const logs = await client.getLogs({ address: DESK.desk, events: deskEvents, fromBlock: from, toBlock: head });
+    const logs = await logsIn(from, head, (fromBlock, toBlock) => client.getLogs({ address: DESK!.desk, events: deskEvents, fromBlock, toBlock }));
     for (const l of logs) {
       if (l.eventName !== "Opened" && l.eventName !== "Cancelled") continue;
       const a = l.args as { owner?: string; basket?: string; payToken?: string; pay?: bigint; seed?: boolean };
