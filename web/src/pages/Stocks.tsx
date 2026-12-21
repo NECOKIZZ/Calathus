@@ -37,6 +37,8 @@ import { ITokenPanel } from "./ITokens";
 import { SeedActions } from "./Seeding";
 import { SeedBar } from "../components/SeedBar";
 import { useWallet } from "../wallet";
+import { readCache, writeCache } from "../cache";
+import { readTokenActivity, type TokenTx } from "../itokenActivity";
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const iPrice = (p: number) => usd(p, p < 10 ? 4 : 2);
@@ -503,7 +505,11 @@ export function StockPage({ t }: { t: string }) {
         </aside>
       </div>
 
-      <InBaskets t={inverse ? `i${ticker}` : ticker} />
+      {inverse && v.token && !v.example ? (
+        <BasketsAndActivity t={`i${ticker}`} v={v} />
+      ) : (
+        <InBaskets t={inverse ? `i${ticker}` : ticker} />
+      )}
     </div>
   );
 }
@@ -629,6 +635,8 @@ function StockBody({ s }: { s: Stock }) {
 
 function ITokenBody({ v }: { v: ITokenView }) {
   const t = v.stock.ticker;
+  const short = useShort(v);
+  const [view, setView] = useState<"price" | "band">("price");
   const month =
     v.history.length > 1
       ? (v.history[v.history.length - 1] / v.history[0] - 1) * 100
@@ -660,7 +668,7 @@ function ITokenBody({ v }: { v: ITokenView }) {
         many days the daily resets compound, so a long move won't come out at
         exactly −1×.
       </p>
-      <ShortPosition v={v} />
+      <ShortPosition v={v} short={short} />
       <div className="facts">
         <Fact
           k="Circulating supply"
@@ -690,19 +698,44 @@ function ITokenBody({ v }: { v: ITokenView }) {
           }
         />
       </div>
-      {v.ideal.length > 1 && (
+      {(v.ideal.length > 1 || short.s) && (
         <div className="tok-chart">
           <div className="tok-chart-head">
-            <span className="mono dim">
-              {v.example ? "EXAMPLE · " : ""}TRACKING · 30 DAYS
-            </span>
-            <span className="legend">
-              <i className="lg-solid" /> {v.symbol}
-              <i className="lg-dash" /> Exact −1× {t}
-            </span>
+            <div className="tok-views" role="tablist" aria-label="Chart">
+              <button
+                role="tab"
+                aria-selected={view === "price"}
+                className={view === "price" ? "on" : undefined}
+                onClick={() => setView("price")}
+              >
+                Price
+              </button>
+              <button
+                role="tab"
+                aria-selected={view === "band"}
+                className={view === "band" ? "on" : undefined}
+                onClick={() => setView("band")}
+              >
+                Leverage band
+              </button>
+            </div>
+            {view === "price" ? (
+              <span className="legend">
+                <i className="lg-solid" /> {v.symbol}
+                <i className="lg-dash" /> Exact −1× {t}
+              </span>
+            ) : (
+              <span className="mono dim">
+                {v.example ? "EXAMPLE · " : ""}LIVE · EVERY 15 S
+              </span>
+            )}
           </div>
-          <TwoLines a={v.history} b={v.ideal} />
-          {!v.example && (
+          {view === "band" ? (
+            <LeverageBand v={v} s={short.s} />
+          ) : (
+            v.ideal.length > 1 && <TwoLines a={v.history} b={v.ideal} />
+          )}
+          {!v.example && view === "price" && (
             <p className="dim" style={{ fontSize: 12, marginTop: 10 }}>
               {v.symbol}'s own line starts at today's price, the dot, and grows
               from here. The dashed line is −1× {t}'s daily closes, ending at
@@ -722,7 +755,8 @@ interface Short {
   mark: number;
   pnl: number;
   funding: number; //    funding paid (−) or received (+) since the position opened
-  leverage: number; //   short notional over the account's value, the real exposure (not Hyperliquid's leverage setting)
+  leverage: number; //   short notional over the token's whole value, the real exposure (not Hyperliquid's leverage setting)
+  account: number; //    the token's Hyperliquid account value
   liqPx: number | null;
 }
 
@@ -737,52 +771,68 @@ function useShort(v: ITokenView): {
   example: boolean;
   loading: boolean;
 } {
-  const [s, setS] = useState<Short | null>(null);
-  const [loading, setLoading] = useState(!!v.token);
+  const key = `short:${(v.token ?? "").toLowerCase()}`;
+  const [s, setS] = useState<Short | null>(() =>
+    v.token ? readCache<Short>(key) : null,
+  );
+  const [loading, setLoading] = useState(!!v.token && !readCache<Short>(key));
+  // The token's whole value: shares times the share price (cash on HyperEVM plus the Hyperliquid account).
+  const tokenValue = v.live?.supply && v.price ? v.live.supply * v.price : null;
   useEffect(() => {
-    setS(null);
+    const cached = v.token ? readCache<Short>(key) : null;
+    setS(cached);
     if (!v.token) return setLoading(false);
     let on = true;
-    setLoading(true);
-    fetch(HL_INFO, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        type: "clearinghouseState",
-        user: v.token,
-        dex: "xyz",
-      }),
-    })
-      .then((r) => r.json())
-      .then((st) => {
-        if (!on) return;
-        const p = st?.assetPositions?.find(
-          (a: { position: { coin: string } }) =>
-            a.position.coin.replace(/^xyz:/, "") === v.stock.ticker,
-        )?.position;
-        if (!p) return setS(null);
-        const size = Math.abs(Number(p.szi));
-        const notional = Number(p.positionValue);
-        // Hyperliquid's leverage.value is the account's margin setting (10× here), not how levered
-        // the short is: that is the short's size over what the account is worth.
-        const equity = Number(st?.marginSummary?.accountValue ?? 0);
-        setS({
-          size,
-          notional,
-          entry: Number(p.entryPx),
-          mark: size ? notional / size : 0,
-          pnl: Number(p.unrealizedPnl),
-          funding: -Number(p.cumFunding?.sinceOpen ?? 0),
-          leverage: equity > 0 ? notional / equity : 0,
-          liqPx: p.liquidationPx ? Number(p.liquidationPx) : null,
-        });
+    setLoading(!cached);
+    const read = () =>
+      fetch(HL_INFO, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          type: "clearinghouseState",
+          user: v.token,
+          dex: "xyz",
+        }),
       })
-      .catch(() => on && setS(null))
-      .finally(() => on && setLoading(false));
+        .then((r) => r.json())
+        .then((st) => {
+          if (!on) return;
+          const p = st?.assetPositions?.find(
+            (a: { position: { coin: string } }) =>
+              a.position.coin.replace(/^xyz:/, "") === v.stock.ticker,
+          )?.position;
+          if (!p) {
+            writeCache(key, null);
+            return setS(null);
+          }
+          const size = Math.abs(Number(p.szi));
+          const notional = Number(p.positionValue);
+          // Hyperliquid's leverage.value is the account's margin setting (10× here), not how levered
+          // the token is: that is the short's size over the token's whole value.
+          const account = Number(st?.marginSummary?.accountValue ?? 0);
+          const next: Short = {
+            size,
+            notional,
+            entry: Number(p.entryPx),
+            mark: size ? notional / size : 0,
+            pnl: Number(p.unrealizedPnl),
+            funding: -Number(p.cumFunding?.sinceOpen ?? 0),
+            leverage: 0,
+            account,
+            liqPx: p.liquidationPx ? Number(p.liquidationPx) : null,
+          };
+          writeCache(key, next);
+          setS(next);
+        })
+        .catch(() => {})
+        .finally(() => on && setLoading(false));
+    read();
+    const id = setInterval(read, 15_000); // the band moves as the stock moves; keep it current
     return () => {
       on = false;
+      clearInterval(id);
     };
-  }, [v.token, v.stock.ticker]);
+  }, [v.token, v.stock.ticker, key]);
   if (v.example) {
     const px = v.stock.price;
     const notional = Math.round(exampleShares(v) * v.price * 0.9 * 100) / 100; // the example supply's value, less the 10% cash buffer
@@ -796,18 +846,30 @@ function useShort(v: ITokenView): {
         pnl: (entry - px) * (notional / px),
         funding: Math.round(notional * 0.0002 * 100) / 100,
         leverage: 1,
+        account: notional,
         liqPx: px * 2.05,
       },
       example: true,
       loading: false,
     };
   }
-  return { s, example: false, loading };
+  const value = tokenValue ?? s?.account ?? 0;
+  return {
+    s: s ? { ...s, leverage: value > 0 ? s.notional / value : 0 } : null,
+    example: false,
+    loading,
+  };
 }
 
 /** What's behind the token: its short on Hyperliquid, so anyone can see the hedge. */
-function ShortPosition({ v }: { v: ITokenView }) {
-  const { s, example, loading } = useShort(v);
+function ShortPosition({
+  v,
+  short,
+}: {
+  v: ITokenView;
+  short: ReturnType<typeof useShort>;
+}) {
+  const { s, example, loading } = short;
   const t = v.stock.ticker;
   const signed = (x: number) => `${x >= 0 ? "+" : "−"}${usd(Math.abs(x), 2)}`;
   return (
@@ -862,6 +924,89 @@ function ShortPosition({ v }: { v: ITokenView }) {
         and shorts {t} with the rest, at about 1× and reset every day.
       </p>
     </section>
+  );
+}
+
+/** The runner keeps the short between these, as a share of the token's value (runner/README.md:
+ *  BAND_LOW_BPS 9000, BAND_HIGH_BPS 11100), and trades back to exactly 1× every day at the US close. */
+const BAND = { low: 0.9, target: 1, high: 1.11 };
+
+/** Where the hedge sits now against its 1× target and the band the runner keeps it in: like a
+ *  liquidity pool's range, so anyone can watch it drift and get pulled back. */
+function LeverageBand({ v, s }: { v: ITokenView; s: Short | null }) {
+  const t = v.stock.ticker;
+  if (!s)
+    return (
+      <p className="dim" style={{ fontSize: 13, margin: "16px 0 0" }}>
+        The band shows once {v.symbol} has a short open on Hyperliquid.
+      </p>
+    );
+  const lo = 0.8;
+  const hi = 1.3;
+  const pos = (x: number) =>
+    `${(Math.min(Math.max((x - lo) / (hi - lo), 0), 1) * 100).toFixed(2)}%`;
+  const inBand = s.leverage >= BAND.low && s.leverage <= BAND.high;
+  // How far the stock can move before the short leaves the band: a short's leverage moves with the
+  // stock (up when it rises), so this is the stock move that would carry it to each edge.
+  const toEdge = (edge: number) => {
+    const L = s.leverage;
+    if (L <= 0) return 0;
+    // leverage after a stock move m: L(1+m) / (1 - L m)  =>  m = (edge - L) / (L (1 + edge))
+    return ((edge - L) / (L * (1 + edge))) * 100;
+  };
+  return (
+    <div className="lev-band">
+      <div className="lev-track" aria-hidden>
+        <div
+          className="lev-range"
+          style={{
+            left: pos(BAND.low),
+            width: `calc(${pos(BAND.high)} - ${pos(BAND.low)})`,
+          }}
+        />
+        <div className="lev-target" style={{ left: pos(BAND.target) }} />
+        <div
+          className={`lev-now ${inBand ? "" : "out"}`}
+          style={{ left: pos(s.leverage) }}
+        />
+      </div>
+      <div className="lev-scale mono dim" aria-hidden>
+        <span style={{ left: pos(BAND.low) }}>{BAND.low.toFixed(2)}×</span>
+        <span style={{ left: pos(BAND.target) }}>1.00×</span>
+        <span style={{ left: pos(BAND.high) }}>{BAND.high.toFixed(2)}×</span>
+      </div>
+      <div className="facts" style={{ marginTop: 26 }}>
+        <Fact
+          k="Now"
+          v={`${s.leverage.toFixed(3)}×`}
+          sub={
+            inBand
+              ? "Inside the band"
+              : "Outside the band: the runner is trading it back"
+          }
+        />
+        <Fact
+          k="Band"
+          v={`${BAND.low.toFixed(2)}× to ${BAND.high.toFixed(2)}×`}
+          sub="Back to 1.00× every day at the US close"
+        />
+        <Fact
+          k="Room"
+          v={`${t} ${toEdge(BAND.high) >= 0 ? "+" : "−"}${Math.abs(toEdge(BAND.high)).toFixed(1)}% / ${toEdge(BAND.low) >= 0 ? "+" : "−"}${Math.abs(toEdge(BAND.low)).toFixed(1)}%`}
+          sub="The move that would reach the top or bottom edge"
+        />
+      </div>
+      <p
+        className="dim"
+        style={{ fontSize: 12, margin: "12px 0 0", lineHeight: 1.5 }}
+      >
+        Leverage here is the short's size, {usd(s.notional, 2)}, over everything{" "}
+        {v.symbol} holds, {usd(s.notional / (s.leverage || 1), 2)}. When {t}{" "}
+        rises the short grows against it and the dot moves right; when {t} falls
+        it moves left. If it leaves the shaded band, the runner trades the short
+        back toward 1×.
+      </p>
+    </div>
   );
 }
 
@@ -998,6 +1143,141 @@ function ITokenTrade({ v }: { v: ITokenView }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** An iToken's lower section: the baskets that hold it beside everything that has happened to it,
+ *  on HyperEVM and on Hyperliquid. */
+function BasketsAndActivity({ t, v }: { t: string; v: ITokenView }) {
+  const rows = BASKETS.filter((b) => b.parts.some((p) => p.t === t));
+  const [tab, setTab] = useState<"txs" | "baskets">("txs");
+  const key = `activity-view:${v.token!.toLowerCase()}`;
+  const [txs, setTxs] = useState<TokenTx[] | null>(() =>
+    readCache<TokenTx[]>(key),
+  );
+  const [complete, setComplete] = useState(true);
+  useEffect(() => {
+    let on = true;
+    const read = () =>
+      readTokenActivity(v.token!, `xyz:${v.stock.ticker}`)
+        .then((x) => {
+          if (!on) return;
+          writeCache(key, x.txs.slice(0, 100));
+          setTxs(x.txs);
+          setComplete(x.complete);
+        })
+        .catch(() => on && setTxs((p) => p ?? []));
+    read();
+    const id = setInterval(read, 20_000);
+    return () => {
+      on = false;
+      clearInterval(id);
+    };
+  }, [v.token, v.stock.ticker, key]);
+  const when = (at: number) =>
+    at
+      ? new Date(at * 1000).toLocaleString(undefined, {
+          month: "short",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      : "—";
+  const short = (a?: string) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : "");
+  return (
+    <section style={{ marginTop: 88 }}>
+      <div
+        className="tok-views tok-views-lg"
+        role="tablist"
+        aria-label={`${t} below`}
+      >
+        <button
+          role="tab"
+          aria-selected={tab === "txs"}
+          className={tab === "txs" ? "on" : undefined}
+          onClick={() => setTab("txs")}
+        >
+          Transactions
+        </button>
+        <button
+          role="tab"
+          aria-selected={tab === "baskets"}
+          className={tab === "baskets" ? "on" : undefined}
+          onClick={() => setTab("baskets")}
+        >
+          In {rows.length} basket{rows.length === 1 ? "" : "s"}
+        </button>
+      </div>
+      <div style={{ marginTop: 24 }}>
+        {tab === "baskets" ? (
+          rows.length ? (
+            <BasketTable rows={rows} compact />
+          ) : (
+            <p className="dim" style={{ fontSize: 13 }}>
+              No basket holds {t} yet.
+            </p>
+          )
+        ) : txs === null ? (
+          <p className="dim" style={{ fontSize: 13 }}>
+            Reading {t}'s history…
+          </p>
+        ) : txs.length === 0 ? (
+          <p className="dim" style={{ fontSize: 13 }}>
+            Nothing has happened to {t} yet.
+          </p>
+        ) : (
+          <>
+            <table className="table tx-tbl">
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>What</th>
+                  <th className="r">Amount</th>
+                  <th className="r hide-md">Where</th>
+                </tr>
+              </thead>
+              <tbody>
+                {txs.slice(0, 40).map((x, i) => (
+                  <tr key={`${x.hash ?? x.kind}-${x.at}-${i}`}>
+                    <td className="mono dim">{when(x.at)}</td>
+                    <td>
+                      {x.text}
+                      {x.who && (
+                        <span className="dim mono"> · {short(x.who)}</span>
+                      )}
+                    </td>
+                    <td className="r mono">
+                      {x.usd !== null ? usd(x.usd, 2) : "—"}
+                    </td>
+                    <td className="r dim hide-md">
+                      {x.hash && HYPER?.explorer ? (
+                        <a
+                          href={`${HYPER.explorer}/tx/${x.hash}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          HyperEVM
+                        </a>
+                      ) : x.hash ? (
+                        "HyperEVM"
+                      ) : (
+                        "Hyperliquid"
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!complete && (
+              <p className="dim" style={{ fontSize: 12, marginTop: 10 }}>
+                Older HyperEVM activity is still loading: the public RPC allows
+                only a few reads a minute.
+              </p>
+            )}
+          </>
+        )}
+      </div>
+    </section>
   );
 }
 

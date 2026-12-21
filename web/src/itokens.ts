@@ -18,7 +18,7 @@ import { walletClient } from "./wallet";
 interface HyperEvmDeployment {
   chainId: number;
   usdc: Address;
-  inverse: Record<string, { token: Address; stock: string }>;
+  inverse: Record<string, { token: Address; stock: string; deployBlock?: number }>;
   /** HypeMinter: buy an iToken with HYPE in one transaction (scripts/deploy-hype-minter.mjs). */
   hypeMinter?: Address;
 }
@@ -44,7 +44,7 @@ export const HYPER_GAS = { name: "HYPE", symbol: "HYPE", decimals: 18 as const }
 export const hyperChain = HYPER
   ? defineChain({ id: HYPER.id, name: HYPER.name, nativeCurrency: HYPER_GAS, rpcUrls: { default: { http: [HYPER.rpc] } }, ...(LOCAL_FORK ? {} : { contracts: { multicall3: { address: MULTICALL3 } } }) })
   : null;
-const hyper = hyperChain && HYPER ? createPublicClient({ chain: hyperChain, transport: rpcTransport(HYPER.rpc), ...(LOCAL_FORK ? {} : multicallBatch) }) : null;
+export const hyper = hyperChain && HYPER ? createPublicClient({ chain: hyperChain, transport: rpcTransport(HYPER.rpc), ...(LOCAL_FORK ? {} : multicallBatch) }) : null;
 
 export const inverseAbi = parseAbi([
   "function balanceOf(address) view returns (uint256)",
@@ -91,6 +91,8 @@ export interface IToken {
   token: Address;
   status: ITokenStatus;
   navUsd: number | null; // dollars per share, null while the price can't be trusted
+  lastNavUsd: number | null; // the same reading while money settles: shown, never traded on
+  supply: number | null; // shares in circulation
   held: bigint | null; //   the wallet's shares
   fresh: bigint | null; //  of those, the ones that are still fresh (quick-resale charge)
 }
@@ -115,19 +117,21 @@ export async function readITokens(me?: Address | null): Promise<IToken[]> {
   return Promise.all(
     list.map(async ([symbol, { token, stock }]) => {
       const c = { address: token, abi: inverseAbi } as const;
-      const [seeded, paused, breaker, wound, frozen, nav, held, fresh] = await Promise.all([
+      const [seeded, paused, breaker, wound, frozen, nav, supply, held, fresh] = await Promise.all([
         h.readContract({ ...c, functionName: "seeded" }).catch(() => false),
         h.readContract({ ...c, functionName: "mintsPaused" }).catch(() => true),
         h.readContract({ ...c, functionName: "breakerTripped" }).catch(() => true),
         h.readContract({ ...c, functionName: "woundDown" }).catch(() => false),
         h.readContract({ ...c, functionName: "isFrozen" }).catch(() => false),
         h.readContract({ ...c, functionName: "navPerShareChecked" }).catch(() => [0n, false] as const),
+        h.readContract({ ...c, functionName: "totalSupply" }).catch(() => null),
         me ? h.readContract({ ...c, functionName: "balanceOf", args: [me] }).catch(() => null) : Promise.resolve(null),
         me ? h.readContract({ ...c, functionName: "quickSharesOf", args: [me] }).catch(() => null) : Promise.resolve(null),
       ]);
       const status: ITokenStatus = wound ? "closed" : !seeded ? "seeding" : paused || breaker ? "buys-paused" : frozen ? "settling" : "open";
       const [px, ok] = nav;
-      return { symbol, stock, token, status, navUsd: ok && px > 0n ? Number(px) / 1e18 : null, held, fresh };
+      const lastNavUsd = seeded && px > 0n ? Number(px) / 1e18 : null;
+      return { symbol, stock, token, status, navUsd: ok ? lastNavUsd : null, lastNavUsd, supply: supply === null ? null : Number(supply) / 1e18, held, fresh };
     }),
   );
 }
