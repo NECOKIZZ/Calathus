@@ -660,7 +660,7 @@ const NEXT: Prim[] = [
   { name: "Price feed", eg: "one read call", body: "Any app can read a basket's value on-chain, so lenders and dashboards can use the tokens." },
 ];
 
-/** The basket on the front, an iToken on the back: tap the card, the switch or either description to turn it. */
+/** The basket on the front, an iToken on the back: tap the card or either description to turn it. */
 function TokenFlip({ flipped, set }: { flipped: boolean; set: (b: boolean) => void }) {
   const b = BASKETS.find((x) => x.parts.some((p) => p.t === "NVDA")) ?? BASKETS[0];
   return (
@@ -680,13 +680,6 @@ function TokenFlip({ flipped, set }: { flipped: boolean; set: (b: boolean) => vo
           <InverseCert t="NVDA" size="lg" />
         </div>
       </div>
-      <button className="flip-btn" onClick={() => set(!flipped)} aria-pressed={flipped}>
-        <span className={flipped ? undefined : "on"}>Basket</span>
-        <svg width="14" height="10" viewBox="0 0 14 10" aria-hidden>
-          <path d="M1 3h11l-2.5-2.5M13 7H2l2.5 2.5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-        <span className={flipped ? "on" : undefined}>iToken</span>
-      </button>
     </div>
   );
 }
@@ -716,7 +709,7 @@ function Primitives() {
         </Reveal>
       </div>
       <div className="eyebrow" style={{ margin: "88px 0 8px" }}>
-        Next, on the same two tokens
+        Pre-mix
       </div>
       <div className="prim-next">
         {NEXT.map((p) => (
