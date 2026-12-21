@@ -2110,3 +2110,8 @@ img {
     padding: 22px 0;
   }
 }
+
+/* the landing's flip card is a picture of the two tokens: no buy button on the iToken side */
+.prim-flip-in button {
+  display: none;
+}
