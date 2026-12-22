@@ -210,6 +210,7 @@ export function friendly(e: unknown): string {
   if (err?.code === -32002) return "Your wallet already has a request open. Check it.";
   if (isRateLimit(e)) return "The network is busy right now. Wait a few seconds and try again.";
   const m = err?.shortMessage ?? err?.message ?? String(e);
+  if (/exceeds balance/i.test(m)) return "This wallet doesn't hold enough for this. Lower the amount, or switch to the wallet that holds your dollars.";
   return m.length > 180 ? m.slice(0, 180) + "…" : m;
 }
 
