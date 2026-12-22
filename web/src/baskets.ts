@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 import { BASKETS, stockByToken, type Basket } from "./data";
 import { DEPLOYMENT } from "./chains";
 import { INVERSE_LEGS, loadRouterFee, readAllBaskets, readInversePrices, type LiveBasket } from "./onchain";
+import { reasonOf } from "./errors";
 
 type Status = { loading: boolean; error: string | null; version: number };
 let status: Status = { loading: !!DEPLOYMENT, error: null, version: 0 };
@@ -103,7 +104,7 @@ export async function reloadBaskets() {
     BASKETS.splice(0, BASKETS.length, ...shown);
     set({ loading: false, version: status.version + 1 });
   } catch (e) {
-    set({ loading: false, error: (e as Error).message ?? String(e) });
+    set({ loading: false, error: reasonOf(e) });
   }
 }
 
