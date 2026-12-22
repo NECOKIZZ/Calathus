@@ -87,7 +87,7 @@ export const LINKS = [
   { href: "#/learn", label: "Docs", key: "learn" },
 ];
 /** Pages that sit under Markets light up its tab. */
-export const MARKET_ROUTES = ["markets", "basket", "stock", "stocks", "itokens", "seeding", "seed", "create", "activity"];
+export const MARKET_ROUTES = ["markets", "basket", "stock", "stocks", "itokens", "seeding", "seed", "create", "activity", "outcome"];
 
 /** Light or dark: follows the device until the visitor picks one (remembered on this browser). */
 function useTheme(): ["light" | "dark", () => void] {

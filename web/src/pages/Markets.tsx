@@ -15,6 +15,8 @@ import { StocksTab } from "./Stocks";
 import { ActivityTab } from "./Activity";
 import { USES_DESK } from "../desk";
 import { Seeding } from "./Seeding";
+import { OutcomesTab } from "./Outcomes";
+import { HIP4 } from "../outcomes";
 
 const TAGS: Record<string, string[]> = {
   "ai-kings": ["Tech", "Chips"],
@@ -32,6 +34,7 @@ export const MARKET_TABS = [
   { key: "baskets", label: "Baskets" },
   { key: "stocks", label: "Stocks" },
   { key: "seeding", label: "Seeding" },
+  { key: "outcomes", label: "Outcomes" },
   { key: "new", label: "New" },
   { key: "activity", label: "Activity" },
 ] as const;
@@ -121,7 +124,7 @@ export function Markets({ tab: tabIn }: { tab?: string }) {
       </div>
 
       <div className="tabs mk-tabs" role="tablist" aria-label="Markets">
-        {MARKET_TABS.map((t) => (
+        {MARKET_TABS.filter((t) => t.key !== "outcomes" || HIP4).map((t) => (
           <button key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? "on" : undefined} onClick={() => go(t.key === "baskets" ? "/markets" : `/markets/${t.key}`)}>
             {t.label}
             {t.key === "baskets" && !st.loading && <span className="tab-n">{BASKETS.length}</span>}
@@ -169,6 +172,7 @@ export function Markets({ tab: tabIn }: { tab?: string }) {
         {tab === "stocks" && <StocksTab />}
         {tab === "seeding" && <Seeding embedded />}
         {tab === "activity" && <ActivityTab />}
+        {tab === "outcomes" && <OutcomesTab />}
         {tab === "new" && (
           <div style={{ marginTop: 16 }}>
             {newest.length ? <BasketTable rows={newest} compact /> : <EmptyBaskets />}
