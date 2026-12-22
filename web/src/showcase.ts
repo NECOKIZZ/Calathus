@@ -2,7 +2,7 @@
 // pictures of the app look full whatever chain the app is on. Only the landing page reads these
 // (through the Showcase context); the app itself always shows the chain.
 import { createContext, useContext } from "react";
-import { DEMO_BASKETS, seeded, type Basket, type Stock } from "./data";
+import { ALL_DEMO_BASKETS, seeded, type Basket, type Stock } from "./data";
 
 export const Showcase = createContext(false);
 export const useShowcase = () => useContext(Showcase);
@@ -51,7 +51,7 @@ export const SHOW_STOCKS: Record<string, Stock> = Object.fromEntries(
 );
 export const SHOW_TICKERS = ROWS.map((r) => r[0]);
 
-export const SHOW_BASKETS: Basket[] = DEMO_BASKETS;
+export const SHOW_BASKETS: Basket[] = ALL_DEMO_BASKETS.filter((b) => b.parts.every((p) => SHOW_STOCKS[p.t]));
 
 /** A landing-page basket's colour theme: its place in the list, or a steady pick from its id. */
 export const showThemeIndex = (b: Basket) => {
