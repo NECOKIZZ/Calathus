@@ -1,6 +1,7 @@
 // Every failure the app shows goes through reasonOf(): a contract's own error in plain words, a
 // token's require message as written, and never a bare "Error" or a hex code. A revert whose error
 // the call's ABI didn't list is still named, from ERROR_SELECTORS (generated from contracts/).
+import { decodeAbiParameters } from "viem";
 import { isRateLimit } from "./rpc";
 import { ERROR_SELECTORS } from "./errorSelectors";
 
@@ -53,6 +54,7 @@ export const REASONS: Record<string, string> = {
   HedgeBacklog: "The iToken's short is catching up with recent mints. Try again in a minute.",
   HeartbeatMissed: "Minting is paused until the token's daily check-in lands. You can still redeem.",
   Stale: "Hyperliquid's price for this token is out of date right now. Try again in a minute.",
+  StalePrice: "Stock prices haven't been updated for a few minutes, so the stock pools are paused. Try again in a few minutes.",
   TooLittleShares: "The price moved more than your 1% limit. Nothing was spent; try again.",
   TooLittlePayout: "The price moved more than your 1% limit. Nothing was redeemed; try again.",
   NotSeeded: "This iToken hasn't finished its $200 seed yet.",
@@ -94,6 +96,18 @@ type Link = {
   cause?: unknown;
 };
 
+/** Raw revert data: Solidity's own Error(string) and Panic(uint256) are read out; anything else is left as its selector. */
+function rawRevert(d: string): { name?: string; args?: readonly unknown[]; selector?: string } {
+  const sel = d.slice(0, 10).toLowerCase();
+  try {
+    if (sel === "0x08c379a0") return { name: "Error", args: decodeAbiParameters([{ type: "string" }], `0x${d.slice(10)}`) };
+    if (sel === "0x4e487b71") return { name: "Panic", args: decodeAbiParameters([{ type: "uint256" }], `0x${d.slice(10)}`) };
+  } catch {
+    /* malformed: fall back to the selector */
+  }
+  return { selector: sel };
+}
+
 /** The decoded revert anywhere in the error chain: a name and its args, a require reason, or a raw selector. */
 function revertOf(e: unknown): { name?: string; args?: readonly unknown[]; selector?: string } | null {
   let x = e as Link | undefined;
@@ -101,7 +115,7 @@ function revertOf(e: unknown): { name?: string; args?: readonly unknown[]; selec
     const d = x.data as { errorName?: string; args?: readonly unknown[] } | string | undefined;
     if (d && typeof d === "object" && d.errorName) return { name: d.errorName, args: d.args };
     if (typeof x.signature === "string" && /^0x[0-9a-f]{8}$/i.test(x.signature)) return { selector: x.signature.toLowerCase() };
-    if (typeof d === "string" && /^0x[0-9a-f]{8}/i.test(d)) return { selector: d.slice(0, 10).toLowerCase() };
+    if (typeof d === "string" && /^0x[0-9a-f]{8}/i.test(d)) return rawRevert(d);
     if (typeof x.reason === "string" && x.reason) return { name: "Error", args: [x.reason] };
   }
   return null;
@@ -147,6 +161,7 @@ const SHORT: Record<string, string> = {
   InverseNotLive: "An iToken here isn't live yet",
   NotSeeded: "An iToken here isn't live yet",
   HypePriceStale: "Paused until today's HYPE price",
+  StalePrice: "Prices aren't updating",
   NoPrice: "A holding has no price right now",
   NotAllowed: "A holding isn't allowed here",
   NoPool: "A stock has no dollar pool",
