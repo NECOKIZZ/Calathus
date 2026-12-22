@@ -8,6 +8,7 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {BasketVault} from "./BasketVault.sol";
+import {Clones} from "@openzeppelin/contracts/proxy/Clones.sol";
 import {IPriceAdapter} from "./interfaces/IPriceAdapter.sol";
 
 interface IInverseSeeded {
@@ -75,6 +76,8 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     /// HYPE spot price in USD (18 decimals), set by the owner. The seed target's
     /// 1-HYPE leg is fixed in USD from this price at basket creation. Basket
     /// creation reverts while this is unset (0) or older than a day.
+    /// The one vault every basket is a minimal clone of (deployed with the factory).
+    address public immutable vaultImplementation;
     uint256 public hypePriceUsd18;
     /// When the owner last set `hypePriceUsd18`.
     uint256 public hypePriceUpdatedAt;
@@ -123,6 +126,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     error HypePriceStale();
 
     constructor(address owner_, IPriceAdapter adapter_) Ownable(owner_) {
+        vaultImplementation = address(new BasketVault());
         priceAdapter = adapter_;
         emit PriceAdapterSet(address(adapter_));
     }
@@ -265,8 +269,8 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         if (fixedRequiredUsd18 != 0) required = required * SHARED_SEED_MIN_BPS / 10_000;
         uint256 seedUsd = _checkSeed(p.tokens, p.weightsBps, p.seedAmounts, required);
 
-        BasketVault vault =
-            new BasketVault(p.name, p.symbol, p.tokens, p.weightsBps, creator, p.creatorFeeBps, p.mode, p.thesis);
+        BasketVault vault = BasketVault(Clones.clone(vaultImplementation));
+        vault.initialize(p.name, p.symbol, p.tokens, p.weightsBps, creator, p.creatorFeeBps, p.mode, p.thesis);
         basket = address(vault);
         for (uint256 i; i < p.tokens.length; ++i) {
             IERC20 t = IERC20(p.tokens[i]);

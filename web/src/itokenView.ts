@@ -91,7 +91,7 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let me: Address | null = null;
 
 async function load() {
-  const [live, seeds] = await Promise.all([readITokens(me).catch(() => state.live), readInverseSeeds(me ?? undefined).catch(() => state.seeds)]);
+  const [live, seeds] = await Promise.all([readITokens(me, state.live).catch(() => state.live), readInverseSeeds(me ?? undefined).catch(() => state.seeds)]);
   state = { live, seeds, loaded: true, version: state.version + 1 };
   // the wallet's own holdings stay out of the cache
   writeCache("itokens", { live: live.map((x) => ({ ...x, held: null, fresh: null })), seeds });

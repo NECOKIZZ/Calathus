@@ -95,7 +95,8 @@ const pushNow = async () => {
   d.pricesAt = new Date().toISOString();
   await send(`push ${s.idx.length} prices`, { address: d.reader, abi: Reader.abi, functionName: "push", args: [s.idx, s.px, s.bid, s.ask, BigInt(Math.floor(Date.now() / 1000) - 2)] });
 };
-await pushNow();
+// Once the keeper owns the reader, it pushes prices itself: a rerun skips the push (SKIP_PUSH=1).
+if (!process.env.SKIP_PUSH) await pushNow();
 if (!d.stockAdapter) { d.stockAdapter = await deploy("HyperCorePriceAdapter", Adapter, [account.address, d.reader]); save(); }
 if (!d.factory) { d.factory = await deploy("BasketFactory        ", Factory, [account.address, invAdapter]); save(); }
 const hype = Number((await info({ type: "allMids" })).HYPE);

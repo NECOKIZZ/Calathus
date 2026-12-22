@@ -139,6 +139,31 @@ contract BasketTest is Test {
         assertEq(v.creator(), kemi);
     }
 
+    function test_basket_is_a_clone_that_cannot_be_initialized_again() public {
+        BasketFactory.NewBasket memory p = aiKings(100e18);
+        BasketVault v = create(p);
+        assertEq(v.name(), p.name, "name");
+        assertEq(v.symbol(), p.symbol, "symbol");
+        assertEq(v.factory(), address(factory), "factory");
+        assertEq(v.thesis(), p.thesis, "thesis");
+        assertLt(address(v).code.length, 100, "a minimal clone, not a full vault");
+        vm.expectRevert(BasketVault.AlreadyInitialized.selector);
+        v.initialize("x", "x", p.tokens, p.weightsBps, address(this), 0, BasketVault.Mode.RIDER, "x");
+        // the shared implementation can never become a basket itself
+        BasketVault impl = BasketVault(factory.vaultImplementation());
+        vm.expectRevert(BasketVault.AlreadyInitialized.selector);
+        impl.initialize("x", "x", p.tokens, p.weightsBps, address(this), 0, BasketVault.Mode.RIDER, "x");
+    }
+
+    function test_create_costs_well_under_a_small_block() public {
+        BasketFactory.NewBasket memory p = aiKings(100e18);
+        uint256 g = gasleft();
+        create(p);
+        uint256 used = g - gasleft();
+        emit log_named_uint("gas for a 4-stock create, seed transfers included", used);
+        assertLt(used, 1_500_000, "fits HyperEVM's 2M small block with room for a zap's swaps");
+    }
+
     function test_create_reverts_when_hype_price_unset_or_stale_until_refreshed() public {
         BasketFactory.NewBasket memory p = aiKings(100e18);
         factory.setHypePriceUsd18(0);

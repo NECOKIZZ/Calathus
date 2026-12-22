@@ -108,7 +108,7 @@ export function Builder({ first }: { first?: string }) {
     if (!alone0 && together0) setTogether(true);
   }, []);
   // variations of the same holdings: at most 5 live, the seed doubling for each ($10, $20, $40, $80, $160)
-  const [variants, setVariants] = useState<{ live: number; max: number; nextSeedUsd: number | null } | null>(null);
+  const [variants, setVariants] = useState<{ live: number; max: number; nextSeedUsd: number | null; hypeUsd: number | null } | null>(null);
   useEffect(() => {
     setVariants(null);
     if (PREVIEW || chosen.length < 3 || !usable) return;
@@ -122,7 +122,10 @@ export function Builder({ first }: { first?: string }) {
   const minW = Math.min(...chosen.map((t) => weights[t] ?? 0).filter((x) => x > 0), 100);
   // Elysium's factory wants the larger of 1 HYPE and $12 over the smallest weight; the desk takes 1% first
   const deskMinUsd = Math.max(baseSeed, elysiumSeedTarget(minW, hype)) / (1 - SEED_FEE) * 1.02;
-  const minSeed = USES_DESK ? Math.ceil(deskMinUsd) : Math.ceil(baseSeed * 1.1); // a dollar seed loses ~1% to fees and pools
+  // A dollar seed must reach the same target after the 1% seed fee and the pools' costs (about 0.3%),
+  // with the HYPE price the factory itself holds (on testnet that is testnet HYPE's price).
+  const zapMinUsd = (Math.max(baseSeed, elysiumSeedTarget(minW, variants?.hypeUsd ?? null)) / (1 - SEED_FEE)) * 1.03;
+  const minSeed = USES_DESK ? Math.ceil(deskMinUsd) : Math.ceil(zapMinUsd);
   const seedWorth = USES_DESK ? payUsd(pay, seedUsd, hype) : seedUsd;
   const full = variants !== null && variants.nextSeedUsd === null;
   const [thesis, setThesis] = useState("");

@@ -110,30 +110,52 @@ export async function iTokenSupply(token: Address): Promise<number | null> {
   }
 }
 
-export async function readITokens(me?: Address | null): Promise<IToken[]> {
+/** Every iToken's state. A read that fails (the public RPC rate-limits, or times out) never stands in
+ *  for an answer: a token whose state reads didn't all come back keeps its previous reading
+ *  (`prev`), so a live token never flips back to "seeding" or "not live yet" on one bad read. A token
+ *  with no previous reading and a failed read is left out until a read succeeds. */
+export async function readITokens(me?: Address | null, prev: IToken[] = []): Promise<IToken[]> {
   if (!HYPER || !hyper) return [];
   const h = hyper;
   const list = Object.entries(HYPER.dep.inverse);
-  return Promise.all(
+  const FAIL = Symbol("fail");
+  const got = await Promise.all(
     list.map(async ([symbol, { token, stock }]) => {
       const c = { address: token, abi: inverseAbi } as const;
+      const r = <T,>(p: Promise<T>) => p.catch(() => FAIL as typeof FAIL);
       const [seeded, paused, breaker, wound, frozen, nav, supply, held, fresh] = await Promise.all([
-        h.readContract({ ...c, functionName: "seeded" }).catch(() => false),
-        h.readContract({ ...c, functionName: "mintsPaused" }).catch(() => true),
-        h.readContract({ ...c, functionName: "breakerTripped" }).catch(() => true),
-        h.readContract({ ...c, functionName: "woundDown" }).catch(() => false),
-        h.readContract({ ...c, functionName: "isFrozen" }).catch(() => false),
-        h.readContract({ ...c, functionName: "navPerShareChecked" }).catch(() => [0n, false] as const),
-        h.readContract({ ...c, functionName: "totalSupply" }).catch(() => null),
-        me ? h.readContract({ ...c, functionName: "balanceOf", args: [me] }).catch(() => null) : Promise.resolve(null),
-        me ? h.readContract({ ...c, functionName: "quickSharesOf", args: [me] }).catch(() => null) : Promise.resolve(null),
+        r(h.readContract({ ...c, functionName: "seeded" })),
+        r(h.readContract({ ...c, functionName: "mintsPaused" })),
+        r(h.readContract({ ...c, functionName: "breakerTripped" })),
+        r(h.readContract({ ...c, functionName: "woundDown" })),
+        r(h.readContract({ ...c, functionName: "isFrozen" })),
+        r(h.readContract({ ...c, functionName: "navPerShareChecked" })),
+        r(h.readContract({ ...c, functionName: "totalSupply" })),
+        me ? r(h.readContract({ ...c, functionName: "balanceOf", args: [me] })) : Promise.resolve(null),
+        me ? r(h.readContract({ ...c, functionName: "quickSharesOf", args: [me] })) : Promise.resolve(null),
       ]);
+      const before = prev.find((x) => x.symbol === symbol) ?? null;
+      if ([seeded, paused, breaker, wound, frozen, nav, supply].some((x) => x === FAIL)) {
+        // keep the last good reading, with fresh holdings if those came back
+        return before ? { ...before, held: held === FAIL ? before.held : held, fresh: fresh === FAIL ? before.fresh : fresh } : null;
+      }
       const status: ITokenStatus = wound ? "closed" : !seeded ? "seeding" : paused || breaker ? "buys-paused" : frozen ? "settling" : "open";
-      const [px, ok] = nav;
-      const lastNavUsd = seeded && px > 0n ? Number(px) / 1e18 : null;
-      return { symbol, stock, token, status, navUsd: ok ? lastNavUsd : null, lastNavUsd, supply: supply === null ? null : Number(supply) / 1e18, held, fresh };
+      const [px, ok] = nav as readonly [bigint, boolean];
+      const lastNavUsd = seeded && px > 0n ? Number(px) / 1e18 : (before?.lastNavUsd ?? null);
+      return {
+        symbol,
+        stock,
+        token,
+        status,
+        navUsd: ok && seeded && px > 0n ? Number(px) / 1e18 : null,
+        lastNavUsd,
+        supply: Number(supply as bigint) / 1e18,
+        held: held === FAIL ? (before?.held ?? null) : (held as bigint | null),
+        fresh: fresh === FAIL ? (before?.fresh ?? null) : (fresh as bigint | null),
+      } satisfies IToken;
     }),
   );
+  return got.filter((x): x is IToken => x !== null);
 }
 
 export async function hyperUsdcBalance(me: Address): Promise<bigint | null> {

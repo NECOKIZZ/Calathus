@@ -25,6 +25,7 @@ export const factoryAbi = parseAbi([
   "function basketCount() view returns (uint256)",
   "function variantsOf(address[] tokens) view returns (uint256 live, uint256 nextMinSeedUsd)",
   "function MAX_VARIANTS() view returns (uint256)",
+  "function hypePriceUsd18() view returns (uint256)",
   "error TooManyVariants()",
   "error BadThesis(uint256 length)",
   "function baskets(uint256) view returns (address)",
@@ -82,6 +83,15 @@ export const erc20Abi = parseAbi([
   "function approve(address spender, uint256 amount) returns (bool)",
 ]);
 export const zapAbi = parseAbi([
+  "error SeedTooSmall(uint256 usd)",
+  "error BadThesis(uint256 length)",
+  "error HypePriceStale()",
+  "error NoPrice(address token)",
+  "error BasketTooSimilar(address existing, uint256 gapBps)",
+  "error TooManyVariants()",
+  "error SeedOffWeights(uint256 index, uint256 actualBps, uint16 declaredBps)",
+  "error InverseNotLive(address token)",
+  "error TooFewShares(uint256 shares, uint256 minShares)",
   "function zapIn(address basket, uint256 usdIn, uint256[] split, uint16[] firstBps, uint256 minShares, address receiver) returns (uint256 shares)",
   "function zapInOrQueue(address basket, uint256 usdIn, uint256[] split, uint16[] firstBps, uint256 minShares, address receiver) returns (uint256 shares, uint256 id)",
   "function zapOut(address basket, uint256 shares, uint16[] firstBps, uint256 minUsdOut, address receiver) returns (uint256 usdOut)",
@@ -531,6 +541,31 @@ export async function quoteZap(b: LiveBasket, side: "buy" | "sell", amount: bigi
 }
 
 /** Create a basket with dollars: the router buys the seed at the weights and creates it for you. */
+/** A basket-creation revert in words, where the contract says why. */
+function createReason(e: unknown): string | null {
+  const err = (e as { walk?: (f: (x: unknown) => boolean) => unknown }).walk?.((x) => !!(x as { data?: { errorName?: string } })?.data?.errorName) as { data?: { errorName: string; args?: readonly unknown[] } } | undefined;
+  const d = err?.data;
+  if (!d) return null;
+  const usd = (x: unknown) => `$${(Number(x as bigint) / 1e18).toFixed(2)}`;
+  switch (d.errorName) {
+    case "SeedTooSmall":
+      return `After the 1% seed fee and pool costs the seed comes to ${usd(d.args?.[0])}, under this basket's minimum. Seed a little more.`;
+    case "BadThesis":
+      return "The thesis has to be 40 to 1,000 characters.";
+    case "HypePriceStale":
+      return "The factory's HYPE price is more than a day old, so baskets can't be created right now.";
+    case "BasketTooSimilar":
+      return "A live basket already holds these stocks at nearly the same weights. Move a weight by 10 points or more.";
+    case "TooManyVariants":
+      return "These holdings already have the most live baskets allowed.";
+    case "InverseNotLive":
+      return "One of the iTokens hasn't finished its seed yet, so it can't go into a basket.";
+    case "NoPrice":
+      return "One of the holdings has no fresh price right now. Try again in a minute.";
+  }
+  return `The basket couldn't be created: ${d.errorName}.`;
+}
+
 export async function zapCreate(p: { name: string; symbol: string; thesis: string; legs: Leg[]; usdIn: bigint; owner: Address; mode?: number }, slippage: number, onStep: OnStep): Promise<Address> {
   if (!ZAP) throw new Error("No zap on this chain.");
   const legs = [...p.legs].sort((a, b) => (BigInt(a.token) < BigInt(b.token) ? -1 : 1));
@@ -543,7 +578,9 @@ export async function zapCreate(p: { name: string; symbol: string; thesis: strin
         label: "Buy the seed and create",
         go: async () => {
           const firstBps = legs.map(() => 10_000);
-          const sim = await client.simulateContract({ account: p.owner, address: ZAP.router, abi: zapAbi, functionName: "zapCreate", args: [args, p.usdIn, firstBps, 1n] });
+          const sim = await client.simulateContract({ account: p.owner, address: ZAP.router, abi: zapAbi, functionName: "zapCreate", args: [args, p.usdIn, firstBps, 1n] }).catch((e) => {
+            throw new Error(createReason(e) ?? (e as Error).message);
+          });
           basket = sim.result;
           // the shares you'd get are about the seed's value at $10 a share; protect that with the slippage
           const expected = (p.usdIn * 10n ** 12n * 998n) / 1000n / 10n; // 18-dp shares for a 6-dp dollar seed
@@ -557,14 +594,18 @@ export async function zapCreate(p: { name: string; symbol: string; thesis: strin
 }
 
 /** How many live baskets already hold exactly these stocks, and the seed (USD) the next one needs. */
-export async function variantsOf(tokens: Address[]): Promise<{ live: number; max: number; nextSeedUsd: number | null }> {
-  if (!DEPLOYMENT) return { live: 0, max: 5, nextSeedUsd: 10 };
+/** Variations of these holdings, the seed the next one needs, and the HYPE price the factory holds:
+ *  a new basket's seed must also reach the larger of 1 HYPE at that price and $12 over its smallest
+ *  weight (BasketFactory.seedTargetFor). */
+export async function variantsOf(tokens: Address[]): Promise<{ live: number; max: number; nextSeedUsd: number | null; hypeUsd: number | null }> {
+  if (!DEPLOYMENT) return { live: 0, max: 5, nextSeedUsd: 10, hypeUsd: null };
   const sorted = [...tokens].sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1));
-  const [[live, next], max] = await Promise.all([
+  const [[live, next], max, hype] = await Promise.all([
     client.readContract({ address: DEPLOYMENT.factory, abi: factoryAbi, functionName: "variantsOf", args: [sorted] }),
     client.readContract({ address: DEPLOYMENT.factory, abi: factoryAbi, functionName: "MAX_VARIANTS" }),
+    client.readContract({ address: DEPLOYMENT.factory, abi: factoryAbi, functionName: "hypePriceUsd18" }).catch(() => 0n),
   ]);
-  return { live: Number(live), max: Number(max), nextSeedUsd: next > 10n ** 40n ? null : Number(next) / 1e18 };
+  return { live: Number(live), max: Number(max), nextSeedUsd: next > 10n ** 40n ? null : Number(next) / 1e18, hypeUsd: hype > 0n ? Number(hype) / 1e18 : null };
 }
 
 // ------------------------------------------------------------------ the visitor's positions
