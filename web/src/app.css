@@ -1212,28 +1212,11 @@
 .pk-check { margin-left: auto; color: var(--accent); flex: none; }
 
 /* ------------------------------------------------------------ outcome cards and pages (HIP-4) */
-.scard-sym {
-  font-family: var(--f-mono);
-  font-size: 12px;
-  letter-spacing: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.scard-bar-md .scard-sym {
-  font-size: 10.5px;
-}
-.scard-bar-sm .scard-sym {
-  font-size: 8.5px;
-}
-.scard-q {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  background: #eef2ed;
-  color: #0b0c0e;
-  font-weight: 700;
+.ocard {
+  flex: none;
+  border-radius: 11%/8%;
+  box-shadow: 0 24px 48px -20px rgba(0, 0, 0, 0.55);
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .logo-o-tag {
   position: absolute;

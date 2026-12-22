@@ -9,6 +9,7 @@ import { Mark, go, Shimmer } from "./shared";
 import { BRAND_COLOR } from "../brandColors";
 import { CARD_COLOR } from "../cardColors";
 import { SHOW_STOCKS, showIToken, showThemeIndex, useShowcase } from "../showcase";
+import { OUT_DIM, OutcomeTile, type OutcomeCardSide } from "./OutcomeCard";
 
 /** IndX's card themes: gradient stops and the ink that reads on them. */
 export const CARD_THEMES = [
@@ -379,85 +380,12 @@ export function BasketCert({ b, size = "md", style, onClick }: { b: Basket; size
 }
 
 // ------------------------------------------------------------------ outcome cards (HIP-4)
-// One side of an outcome market as a card. Yes is the stock card (black, the asset's colour glowing
-// up from below); No is that card turned over the way an iToken is (paper, then colour, then dark).
-// The big figure is the market's chance for that side, in cents: what a share costs and what the
-// market thinks it's worth. The bar carries the token's symbol and the settlement day.
-const ASSET_COLOR: Record<string, string> = { BTC: "#F7931A", ETH: "#627EEA", HYPE: "#50D2C1", SOL: "#9945FF" };
-const outcomeColour = (asset: string | null) => {
-  const c = (asset && (CARD_COLOR[asset]?.c ?? ASSET_COLOR[asset] ?? BRAND_COLOR[asset])) || "#4FAE12";
-  return { c, l: mix(c, "#ffffff", 0.82) };
-};
+export type { OutcomeCardSide } from "./OutcomeCard";
 
-export interface OutcomeCardSide {
-  symbol: string;
-  question: string;
-  sideName: string;
-  side: number;
-  asset: string | null;
-  settleTime: number;
-  payout: number | null;
-}
-
-/** yBTC44.9K-23DEC -> ["yBTC44.9K", "23DEC"]: the solid line and the outline line under it. */
-const splitSymbol = (sym: string): [string, string] => {
-  const i = sym.lastIndexOf("-");
-  return i > 0 ? [sym.slice(0, i), sym.slice(i + 1)] : [sym, sym];
-};
-
-/** One side of an outcome as a card, laid out like a stock's: the symbol big (solid, then outline),
- *  and in the bar the price in cents with its 24h move. Everything else is on its page.
- *  `chance`: 0 to 1 (the book's middle), null while unknown. `move`: dollars over 24h. */
+/** One side of an outcome as a card (OutcomeCard.tsx): the odds as a ring, the price, today's move
+ *  and the symbol. Everything else is on its page. */
 export function OutcomeCert({ o, chance, move, size = "md", weight, style, onClick }: { o: OutcomeCardSide; chance: number | null | undefined; move?: number | null; size?: Size; weight?: number; style?: CSSProperties; onClick?: () => void }) {
-  const d = SC[size];
-  const no = o.side !== 0;
-  const col = outcomeColour(o.asset);
-  const src = o.asset ? logoOf(o.asset) : undefined;
-  const [a, b] = splitSymbol(o.symbol);
-  const px = Math.min(fitTicker(a, size), fitTicker(b, size));
-  const tag = /^(yes|no)$/i.test(o.sideName) ? o.sideName.toUpperCase() : o.sideName.slice(0, 4).toUpperCase();
-  const price = o.payout !== null ? usd(o.payout) : chance == null ? "—" : `${(chance * 100).toFixed(chance < 0.1 ? 1 : 0)}¢`;
-  const mv =
-    o.payout !== null ? "Settled" : move == null ? (chance === undefined ? <Shimmer w={44} h="0.9em" /> : "—") : `${move >= 0 ? "▲" : "▼"} ${Math.abs(move * 100).toFixed(1)}¢`;
-  return (
-    <div
-      className={`scard scard-out${no ? " scard-inv" : ""} scard-${size}`}
-      onClick={onClick}
-      style={{ width: d.w, height: d.h, borderRadius: d.r, cursor: onClick ? "pointer" : undefined, ["--c" as string]: col.c, ["--frame-r" as string]: `${Math.max(4, d.r - 7)}px`, ...style }}
-      aria-label={`${o.symbol}: ${o.question} ${o.sideName}`}
-    >
-      <div className="scard-glow" style={{ background: no ? glowInv(col.c) : glow(col.c, col.l) }} />
-      {src && size !== "sm" && <img className="scard-wm" src={src} alt="" aria-hidden style={{ width: d.wm[0], height: d.wm[0], right: d.wm[1], top: d.wm[2] }} />}
-      <div className="scard-in" style={{ padding: d.pad }}>
-        <div className="scard-top">
-          <span className="scard-kind" style={{ fontSize: size === "lg" ? 9.5 : 8 }}>
-            <Mark size={size === "lg" ? 18 : size === "md" ? 14 : 12} accent={no ? "#123e2b" : "#d2e39a"} />
-            <span className="scard-x">{tag}</span>
-            {weight !== undefined && size !== "sm" && <span className="scard-w">{weight}%</span>}
-          </span>
-          <span className="scard-badge" style={{ width: d.badge, height: d.badge }}>
-            {src ? <img src={src} alt={o.asset ?? ""} /> : <span className="scard-q">?</span>}
-          </span>
-        </div>
-        <div className="scard-tk" style={{ fontSize: px, marginTop: size === "lg" ? 24 : size === "md" ? 16 : 12 }}>
-          {a}
-        </div>
-        <div className="scard-tk scard-tk-o" style={{ fontSize: px }} aria-hidden={a === b}>
-          {b}
-        </div>
-        {size === "sm" ? (
-          <div className="scard-bar scard-bar-sm">{weight !== undefined ? `${weight}%` : price}</div>
-        ) : (
-          <div className={`scard-bar ${size === "lg" ? "" : "scard-bar-md"}`}>
-            <div>
-              <div className="scard-p">{price}</div>
-              <div className={`scard-c ${move != null && move < 0 ? "d" : "u"}`}>{mv}</div>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+  return <OutcomeTile o={o} chance={chance} move={move} logo={o.asset ? logoOf(o.asset) : undefined} size={size} weight={weight} style={style} onClick={onClick} />;
 }
 
 /** A market as one card: Yes on the front, No on the back. A click on a face opens that side's page. */

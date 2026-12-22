@@ -86,7 +86,7 @@ Resolve uses no tickers: a market is its question ("BTC above 44,784 at 06:00 UT
 - **Clash:** the UTC hour is added only when the plain symbol is taken (`yBTC44.8K-23DEC17`).
 - **Name:** the question and the side, Resolve's way: "BTC above 44,800 at 17:30 UTC on 23 Dec: Yes".
 
-`scripts/deploy-hip4.mjs --market <outcome> <capUsd>` lists both sides under these names. The first testnet pair (BTC448-Y and BTC448-N) predates them.
+`scripts/deploy-hip4.mjs --market <outcome> <capUsd>` lists both sides under these names. The first testnet pair was listed as BTC448-Y and BTC448-N on chain, before this convention; the app shows it as yBTC44.8K-23DEC and nBTC44.8K-23DEC (`onchainSymbol` in the deployment file keeps the on-chain name, which wallets still show).
 
 ## Testnet caveats
 
