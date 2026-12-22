@@ -5,7 +5,7 @@ import type { CSSProperties } from "react";
 import { useState } from "react";
 import { BASKETS, STOCKS, logoOf, usd, type Basket } from "../data";
 import { hasIToken, iTokenOf, isIToken, useITokens } from "../itokenView";
-import { Mark, go } from "./shared";
+import { Mark, go, Shimmer } from "./shared";
 import { BRAND_COLOR } from "../brandColors";
 import { CARD_COLOR } from "../cardColors";
 
@@ -286,7 +286,7 @@ export function InverseCert({ t, size = "md", weight, style, onClick, plus }: { 
           <div className={`scard-bar ${size === "lg" ? "" : "scard-bar-md"}`}>
             <div>
               <div className="scard-p">{priced ? usd(v.price, v.price < 10 ? 4 : 2) : "—"}</div>
-              <div className={`scard-c ${up ? "u" : "d"}`}>{priced ? (v.priceSettling ? "Settling" : arrow(v.change24h)) : v.status === "loading" ? "Loading" : "Not live yet"}</div>
+              <div className={`scard-c ${up ? "u" : "d"}`}>{priced ? (v.priceSettling ? "Settling" : arrow(v.change24h)) : v.status === "loading" ? <Shimmer w={56} h="0.9em" /> : "Not live yet"}</div>
             </div>
             {(size === "lg" || plus) && (
               <button

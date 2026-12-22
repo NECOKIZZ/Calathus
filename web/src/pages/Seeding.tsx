@@ -1,7 +1,7 @@
 import { poll } from "../rpc";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
-import { StockLogo } from "../components/shared";
+import { StockLogo, Shimmer } from "../components/shared";
 import { BasketToken } from "../components/BasketToken";
 import { WeightBar } from "../components/WeightBar";
 import { CURRENT, DEPLOYMENT } from "../chains";
@@ -112,7 +112,7 @@ export function Seeding({ embedded = false }: { embedded?: boolean }) {
         ) : (
           <div className="seed-grid">
             {seeds === null ? (
-              <p className="muted">Loading…</p>
+              [0, 1, 2].map((i) => <Shimmer key={i} w="100%" h={180} style={{ borderRadius: 16 }} />)
             ) : (
               inverse.map((s) => (
                 <SeedCard key={s.id} seed={s} me={me} onDone={load} />
@@ -372,8 +372,10 @@ export function SeedPage({ id }: { id: string }) {
 
   if (seed === undefined)
     return (
-      <div className="wrap tok">
-        <p className="muted">Loading…</p>
+      <div className="wrap tok" style={{ display: "grid", gap: 20 }}>
+        <Shimmer w={160} h={14} />
+        <Shimmer w="50%" h={44} />
+        <Shimmer w="100%" h={200} style={{ borderRadius: 16 }} />
       </div>
     );
   if (seed === null)

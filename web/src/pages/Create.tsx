@@ -14,7 +14,7 @@ import { Steps } from "../components/Steps";
 import { InverseCert, StockCert } from "../components/Cert";
 import { BasketToken } from "../components/BasketToken";
 import { hasIToken, isIToken } from "../itokenView";
-import { StockLogo, go } from "../components/shared";
+import { StockLogo, go, Shimmer } from "../components/shared";
 import { DESK, PAYS, USES_DESK, cancelOrder, deskSeed, elysiumSeedTarget, hypeUsd, payUsd, SEED_FEE, type Pay } from "../desk";
 
 const PICKS = ["NVDA", "MSFT", "COIN", "AMZN", "GOOGL", "META", "TSM", "AMD", "TSLA", "SPY", "QQQ", "MU", "AAPL", "SKHY", "SPCX", "PLTR"];
@@ -416,7 +416,7 @@ export function Builder({ first }: { first?: string }) {
               : noRoute.length
               ? `${noRoute.join(", ")} can't be bought with ${dollar} yet. Pick another.`
               : !minKnown
-                ? "Checking the minimum seed for these holdings…"
+                ? <Shimmer w={280} />
               : `You need at least ${usd(minSeed, 0)} to make the basket live. We buy the holdings at your weights with your ${dollar}. 1% seed fee, half of it back to you as the creator, plus pool costs.`}
         </div>
         <button className="btn btn-lime" disabled={disabled} onClick={create}>

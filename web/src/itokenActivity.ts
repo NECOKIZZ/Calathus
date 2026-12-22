@@ -134,10 +134,11 @@ function describe(
   return null;
 }
 
-// `to`: newest block read; `back`: oldest block read. The scan walks forward to the head and back to
-// the deploy block a couple of ranges per refresh, so the public RPC's strict rate limit is never hit
-// hard, and history fills in while the page is open (and stays in this browser).
-type Saved = { to: string; back: string; txs: TokenTx[] };
+// What's still unread is a list of block ranges. Each refresh reads the newest unread blocks first,
+// so a trade made a minute ago shows at once even after days away, then fills older gaps back to
+// the deploy block a couple of ranges at a time, so the public RPC's strict rate limit is never hit
+// hard. What was read stays in this browser.
+type Saved = { head?: string; gaps?: [string, string][]; to?: string; back?: string; txs: TokenTx[] };
 
 const STEP = 1_000n;
 const PER_REFRESH = 2; // log ranges per refresh: the public RPC allows only a few a minute
@@ -160,8 +161,19 @@ export async function readTokenActivity(
       )?.deployBlock ?? 0,
     );
     const floor = dep > 0n ? dep : head > 200_000n ? head - 200_000n : 0n;
-    let to = saved ? BigInt(saved.to) : head;
-    let back = saved ? BigInt(saved.back) : head + 1n;
+    // unread ranges, newest first; an older save (one forward edge, one back edge) converts
+    let gaps: [bigint, bigint][] = [];
+    let last: bigint;
+    if (saved?.gaps && saved.head) {
+      gaps = saved.gaps.map(([a, b]) => [BigInt(a), BigInt(b)] as [bigint, bigint]);
+      last = BigInt(saved.head);
+    } else if (saved?.to && saved.back) {
+      last = BigInt(saved.to);
+      if (BigInt(saved.back) > floor) gaps.push([floor, BigInt(saved.back) - 1n]);
+    } else {
+      last = floor - 1n;
+    }
+    if (head > last) gaps.push([last + 1n, head]);
     const take = async (fromBlock: bigint, toBlock: bigint) => {
       const logs = await hyper!.getLogs({
         address: token,
@@ -179,27 +191,21 @@ export async function readTokenActivity(
           });
       }
     };
-    let budget = PER_REFRESH;
     try {
-      // new blocks first, so what just happened shows at once
-      while (budget > 0 && to < head) {
-        const end = to + STEP > head ? head : to + STEP;
-        await take(to + 1n, end);
-        to = end;
-        budget--;
-      }
-      // then older blocks, back to the deploy block
-      while (budget > 0 && back > floor) {
-        const start = back - STEP < floor ? floor : back - STEP;
-        await take(start, back - 1n);
-        back = start;
-        budget--;
+      for (let budget = PER_REFRESH; budget > 0 && gaps.length; budget--) {
+        // the newest unread blocks: the top STEP of the gap that reaches highest
+        gaps.sort((x, y) => (x[1] > y[1] ? -1 : 1));
+        const [lo, hi] = gaps[0];
+        const start = hi - STEP + 1n > lo ? hi - STEP + 1n : lo;
+        await take(start, hi);
+        if (start > lo) gaps[0] = [lo, start - 1n];
+        else gaps.shift();
       }
     } catch {
       // rate limited: keep what was read, carry on next refresh
     }
-    complete = back <= floor && to >= head - 5n;
-    writeCache(key, { to: to.toString(), back: back.toString(), txs: out });
+    complete = gaps.length === 0;
+    writeCache(key, { head: head.toString(), gaps: gaps.map(([a, b]) => [a.toString(), b.toString()] as [string, string]), txs: out });
   }
   // The hedge itself: the token's own fills on Hyperliquid, read fresh every time.
   try {
