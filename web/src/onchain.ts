@@ -2,7 +2,7 @@
 // does: create a basket (with a seed of the stocks), mint shares (paying in the stocks), redeem shares
 // (receiving the stocks). All in kind; buying with dollars needs the zap, which isn't built yet.
 import { createPublicClient, defineChain, maxUint256, parseAbi, parseEventLogs, type Address, type TransactionReceipt } from "viem";
-import { MULTICALL3, multicallBatch, rpcTransport } from "./rpc";
+import { MULTICALL3, multicallBatch, rpcTransport, retryRateLimit, txEnd, txStart } from "./rpc";
 import { CURRENT, DEPLOYMENT, LOCAL_FORK, TARGET } from "./chains";
 import { walletClient } from "./wallet";
 import { unpricedLegs, waitingMinShares } from "./zapLogic";
@@ -198,11 +198,14 @@ export async function run(
   const view: Step[] = steps.map((s) => ({ label: s.label, state: "todo" }));
   const show = () => onStep(view.map((s) => ({ ...s })));
   show();
+  txStart(); // the page's polling stands aside while this runs
+  try {
   for (let i = 0; i < steps.length; i++) {
     view[i].state = "busy";
     show();
     try {
-      const hash = await steps[i].go();
+      // a step refused for RPC load (before anything was sent) is tried again a few seconds later
+      const hash = await retryRateLimit(steps[i].go);
       let rc: TransactionReceipt | null = null;
       if (hash) {
         view[i].hash = hash;
@@ -218,6 +221,9 @@ export async function run(
       show();
       throw e;
     }
+  }
+  } finally {
+    txEnd();
   }
   return receipts;
 }

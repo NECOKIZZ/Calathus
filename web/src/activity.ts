@@ -8,6 +8,7 @@ import { DEPLOYMENT, IS_TESTNET } from "./chains";
 import { BASKETS, PREVIEW, seeded, type Basket } from "./data";
 import { client } from "./onchain";
 import { DESK } from "./desk";
+import { poll } from "./rpc";
 
 export type ActKind = "Buy" | "Redeem" | "Seed" | "Order" | "Cancel";
 export interface Act {
@@ -143,7 +144,7 @@ export function useActivity(): { acts: Act[]; example: boolean; loading: boolean
         (e) => on && (setLoading(false), setError(String(e?.shortMessage ?? e?.message ?? e))),
       );
     load();
-    const t = setInterval(load, 12_000);
+    const t = poll(load, 30_000);
     return () => ((on = false), clearInterval(t));
   }, [example]);
   return { acts, example, loading, error };

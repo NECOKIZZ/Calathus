@@ -1,3 +1,4 @@
+import { poll } from "../rpc";
 // Stocks have no tab of their own any more. They live as a tab on Markets (cards that turn over to
 // their iToken, or a list with both side by side), and every stock has its own page, like a token
 // page: #/stock/NVDA. The same page turns over to the stock's iToken: #/stock/iNVDA.
@@ -722,6 +723,7 @@ function ITokenBody({ v }: { v: ITokenView }) {
             {view === "price" ? (
               <span className="legend">
                 <i className="lg-solid" /> {v.symbol}
+                <i className="lg-stock" /> {t}
                 <i className="lg-dash" /> Exact −1× {t}
               </span>
             ) : (
@@ -733,13 +735,16 @@ function ITokenBody({ v }: { v: ITokenView }) {
           {view === "band" ? (
             <LeverageBand v={v} s={short.s} />
           ) : (
-            v.ideal.length > 1 && <TwoLines a={v.history} b={v.ideal} />
+            v.ideal.length > 1 && (
+              <TwoLines a={v.history} b={v.ideal} c={v.stockLine} />
+            )
           )}
           {!v.example && view === "price" && (
             <p className="dim" style={{ fontSize: 12, marginTop: 10 }}>
               {v.symbol}'s own line starts at today's price, the dot, and grows
-              from here. The dashed line is −1× {t}'s daily closes, ending at
-              today's price.
+              from here. The grey line is {t} itself and the dashed line is
+              exact −1× {t}, both from the same start, so they mirror each
+              other.
             </p>
           )}
         </div>
@@ -827,7 +832,7 @@ function useShort(v: ITokenView): {
         .catch(() => {})
         .finally(() => on && setLoading(false));
     read();
-    const id = setInterval(read, 15_000); // the band moves as the stock moves; keep it current
+    const id = poll(read, 30_000); // the band moves as the stock moves; keep it current
     return () => {
       on = false;
       clearInterval(id);
@@ -1010,9 +1015,17 @@ function LeverageBand({ v, s }: { v: ITokenView; s: Short | null }) {
   );
 }
 
-/** Two series on one scale: the token (solid) and exact −1× (dashed). */
-function TwoLines({ a, b }: { a: number[]; b: number[] }) {
-  const all = [...a, ...b];
+/** The token (solid), exact −1× (dashed) and the stock itself (thin grey), on one scale. */
+function TwoLines({
+  a,
+  b,
+  c = [],
+}: {
+  a: number[];
+  b: number[];
+  c?: number[];
+}) {
+  const all = [...a, ...b, ...c];
   const min = Math.min(...all);
   const max = Math.max(...all);
   const W = 760;
@@ -1027,7 +1040,7 @@ function TwoLines({ a, b }: { a: number[]; b: number[] }) {
           `${(((n - d.length + i) / (n - 1)) * W).toFixed(1)},${y(x).toFixed(1)}`,
       )
       .join(" ");
-  const n = Math.max(a.length, b.length);
+  const n = Math.max(a.length, b.length, c.length);
   return (
     <div style={{ position: "relative" }}>
       <svg
@@ -1036,6 +1049,17 @@ function TwoLines({ a, b }: { a: number[]; b: number[] }) {
         style={{ display: "block", width: "100%", height: H }}
         aria-hidden
       >
+        {c.length > 1 && (
+          <polyline
+            points={pts(c, n)}
+            fill="none"
+            stroke="var(--text-2)"
+            strokeOpacity={0.6}
+            strokeWidth={1.4}
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
         <polyline
           points={pts(b, n)}
           fill="none"
@@ -1178,7 +1202,7 @@ function BasketsAndActivity({ t, v }: { t: string; v: ITokenView }) {
         })
         .catch(() => on && setTxs((p) => p ?? []));
     read();
-    const id = setInterval(read, 20_000);
+    const id = poll(read, 60_000); // log scans are the RPC's most limited call
     return () => {
       on = false;
       clearInterval(id);
