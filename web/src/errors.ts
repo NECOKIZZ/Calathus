@@ -138,3 +138,35 @@ export function reasonOf(e: unknown, dollar?: string): string {
   // the first line of a library message carries its point; the rest is request detail
   return text.split("\n")[0].trim() || "Something went wrong and no reason was given.";
 }
+
+// A few words for a button that can't go ahead, so the reason is on the button itself and the full
+// sentence sits right above it.
+const SHORT: Record<string, string> = {
+  BasketTooSimilar: "Too close to an existing basket",
+  TooManyVariants: "Too many baskets of these stocks",
+  InverseNotLive: "An iToken here isn't live yet",
+  NotSeeded: "An iToken here isn't live yet",
+  HypePriceStale: "Paused until today's HYPE price",
+  NoPrice: "A holding has no price right now",
+  NotAllowed: "A holding isn't allowed here",
+  NoPool: "A stock has no dollar pool",
+  BadWeight: "A weight is out of range",
+  WeightsNotFull: "Weights must add up to 100%",
+  BadThesis: "Thesis must be 40 to 1,000 characters",
+  BadName: "Name or ticker isn't allowed",
+};
+
+/** The contract error's name, wherever it sits in the error chain (a raw selector is looked up). */
+export function errorNameOf(e: unknown): string | null {
+  const r = revertOf(e);
+  if (!r) return null;
+  if (r.selector) return ERROR_SELECTORS[r.selector]?.name ?? null;
+  return r.name ?? null;
+}
+
+/** A short button label for a failure, naming its cause where we know it. */
+export function shortReasonOf(e: unknown): string {
+  if (isRateLimit(e)) return "Network busy, try again";
+  const name = errorNameOf(e);
+  return (name && SHORT[name]) || "Can't start: the reason is above";
+}
