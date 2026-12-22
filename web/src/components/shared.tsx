@@ -258,7 +258,7 @@ export function Footer() {
 }
 
 // ------------------------------------------------------------------ data cells
-/** A stock's logo. An iToken (`inverse`, or a ticker like iTSLA) gets the same logo in a ring with a white −1× tag on top. */
+/** A stock's logo. An iToken (`inverse`, or a ticker like iTSLA) gets the same logo in a ring with a white, dark-edged −1× tag at its top-right corner. */
 export function StockLogo({ t, size = 28, inverse }: { t: string; size?: number; inverse?: boolean }) {
   const inv = inverse ?? /^i(?=[A-Z])/.test(t);
   const src = logoOf(t.replace(/^i(?=[A-Z])/, ""));
