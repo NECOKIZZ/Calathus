@@ -29,7 +29,7 @@
   --field: #0a1710;
   --accent: #d2e39a;
   --up: #d2e39a;
-  --down: #b9b4a6;
+  --down: #f87171;
   --nav-bg: rgba(7, 18, 12, 0.82);
 
   /* metal: the primary button, lit from above */
@@ -76,7 +76,7 @@
     --field: #ffffff;
     --accent: #123e2b;
     --up: #123e2b;
-    --down: #8a8c90;
+    --down: #dc2626;
     --nav-bg: rgba(250, 250, 247, 0.85);
     --metal: linear-gradient(180deg, #3a3b3d 0%, #18191b 55%, #050505 100%);
     --metal-ink: #ffffff;
@@ -108,7 +108,7 @@
   --field: #ffffff;
   --accent: #123e2b;
   --up: #123e2b;
-  --down: #8a8c90;
+  --down: #dc2626;
   --nav-bg: rgba(250, 250, 247, 0.85);
   --metal: linear-gradient(180deg, #3a3b3d 0%, #18191b 55%, #050505 100%);
   --metal-ink: #ffffff;
