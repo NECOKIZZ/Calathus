@@ -28,7 +28,7 @@ export const REASONS: Record<string, string> = {
   TooFewShares: "Prices moved more than your 1% limit before the mint landed. Nothing was spent; try again.",
   TooLittleOut: "Prices moved more than your 1% limit before the redeem landed. Nothing was redeemed; try again.",
   TokenUnavailable: "One of this basket's stocks is paused right now, so you can't redeem for dollars right now. Redeem for the stocks instead.",
-  NoPool: "One of these stocks has no dollar pool on the router yet, so it can't be bought with dollars. Mint with the stocks instead.",
+  NoPool: "One of these stocks has no dollar pool on the router yet, so dollars can't be swapped into it. Mint with the stocks instead.",
   InverseNotLive: "One of these iTokens hasn't finished its $200 seed yet. Only seeded iTokens can go into a basket.",
   HypePriceStale: "Basket creation is paused until today's HYPE price is posted. Try again soon.",
   NothingOwed: "Nothing is owed to this wallet here.",

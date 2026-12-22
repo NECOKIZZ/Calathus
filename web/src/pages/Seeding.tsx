@@ -135,14 +135,13 @@ export function Seeding({ embedded = false }: { embedded?: boolean }) {
   );
 }
 
-/** A seed's mark: the stock's logo for an iToken (with its −1× tag), the basket's token for a basket. */
+/** A seed's mark: the iToken's logo, the basket's token for a basket. */
 export function SeedMark({ seed, size = 40 }: { seed: Seed; size?: number }) {
   if (seed.kind === "itoken") {
     const t = seed.symbol.replace(/^i/, "");
     return (
       <span className="seed-mark-i" style={{ width: size, height: size }}>
-        <StockLogo t={t} size={size - 6} />
-        <span className="x-tag">−1×</span>
+        <StockLogo t={t} size={size - 6} inverse />
       </span>
     );
   }

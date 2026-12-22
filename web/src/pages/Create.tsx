@@ -333,7 +333,7 @@ export function Builder({ first }: { first?: string }) {
           {chosen.map((t) => (
             <div key={t} className="wrow">
               <span className="wrow-name">
-                <StockLogo t={t.replace(/^i(?=[A-Z])/, "")} size={22} />
+                <StockLogo t={t} size={22} />
                 <b>{t}</b>
               </span>
               <input
@@ -442,10 +442,10 @@ export function Builder({ first }: { first?: string }) {
             : USES_DESK
               ? `${pay === "HYPE" ? `${seedUsd || 0} HYPE is about ${usd(seedWorth, 2)}. ` : ""}Your ${pay} goes into an order; the stocks are delivered at your weights at the price feed, and the basket is created with you as its creator. Cancel any time before it fills. 1% seed fee, half of it back to you. At least ${usd(minSeed, 0)}${pay === "HYPE" && hype ? ` (${(minSeed / hype).toFixed(2)} HYPE)` : ""}.`
               : noRoute.length
-              ? `${noRoute.join(", ")} can't be bought with ${dollar} yet. Pick another.`
+              ? `${noRoute.join(", ")} can't be swapped from ${dollar} yet. Pick another.`
               : !minKnown
                 ? <Shimmer w={280} />
-              : `You need at least ${usd(minSeed, 0)} to make the basket live now. We buy the holdings at your weights with your ${dollar}. 1% seed fee, half of it back to you as the creator, plus pool costs.${sharedAvail && shared ? ` Or start with as little as ${usd(shared.minFirstUsd, 2)} and others can add the rest within 7 days; if it doesn't fill, everyone gets their money back.` : ""}`}
+              : `You need at least ${usd(minSeed, 0)} to make the basket live now. Your ${dollar} is swapped into the stocks at your weights. 1% seed fee, half of it back to you as the creator, plus pool costs.${sharedAvail && shared ? ` Or start with as little as ${usd(shared.minFirstUsd, 2)} and others can add the rest within 7 days; if it doesn't fill, everyone gets their money back.` : ""}`}
         </div>
         {sharedErr && (
           // the reason the seed can't start, in full and right above the button

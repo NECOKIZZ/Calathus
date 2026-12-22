@@ -2,7 +2,7 @@
 // (like Montra's market list): Baskets, Stocks (each with its iToken), Seeding and New. The figures
 // sit under the list. Each tab has its own address (#/markets/stocks) so a link can open it.
 import { useState, type ReactNode } from "react";
-import { ArrowUpRight, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { BASKETS, STOCKS, PRICES_AT, usd } from "../data";
 import { round } from "../league";
 import { BasketTable } from "../components/BasketTable";
@@ -106,9 +106,6 @@ export function Markets({ tab: tabIn }: { tab?: string }) {
         <Stat label="Stocks" value={Object.keys(STOCKS).length} sub={`with ${CURRENT.priceSource} prices`} />
         <Stat label="Prices" value={live ? "Live" : `${new Date(PRICES_AT).toUTCString().slice(17, 22)}`} sub={live ? `${pst.at ? `Read ${new Date(pst.at).toUTCString().slice(17, 22)} UTC` : `${CURRENT.priceSource} feeds`} · ${CURRENT.name}` : `UTC snapshot · ${CURRENT.name}`} />
       </div>
-      <a href="#/league" className="link-row" style={{ marginTop: 24 }}>
-        See the League table <ArrowUpRight size={16} />
-      </a>
 
       <div className="mk-head">
         <h2 className="display mk-title">Markets</h2>

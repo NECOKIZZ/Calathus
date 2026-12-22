@@ -5,7 +5,7 @@ import { CURRENT } from "../chains";
 import { LIVE, reloadBaskets, useBasketStatus } from "../baskets";
 import { ZAP, claimOwed, dollarBalance, readPositions, type Position, type Step } from "../onchain";
 import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "../wallet";
-import { BasketMark, Change, Stat, go, Shimmer } from "../components/shared";
+import { BasketMark, Change, Stat, go, Shimmer, StockLogo } from "../components/shared";
 import { Steps } from "../components/Steps";
 import { refreshITokens, useITokens } from "../itokenView";
 
@@ -141,12 +141,12 @@ export function Portfolio() {
 
           {iRows.length > 0 && (
             <section style={{ marginTop: 48 }}>
-              <div className="eyebrow">iTokens</div>
+              <div className="eyebrow"><span className="nocase">iTokens</span></div>
               {iRows
                 .sort((a, b) => b.value - a.value)
                 .map(({ x, sh, value, change }) => (
                   <div key={x.token} className="pf-row" onClick={() => go(`/stock/${x.symbol}`)}>
-                    <span />
+                    <StockLogo t={x.stock} size={36} inverse />
                     <div>
                       <div style={{ fontWeight: 500 }}>
                         {x.symbol} <span className="dim mono" style={{ fontSize: 12 }}>−1× {x.stock}</span>

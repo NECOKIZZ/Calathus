@@ -205,7 +205,7 @@ export function ITokenPanel({ t, me, onDone }: { t: IToken; me: `0x${string}` | 
       {waiting.length > 0 && (
         <div style={{ display: "grid", gap: 8, fontSize: 13, marginTop: 14 }}>
           <div className="eyebrow" style={{ fontSize: 10 }}>
-            Your {t.symbol} mints waiting to fill
+            Your <span className="nocase">{t.symbol}</span> mints waiting to fill
           </div>
           {waiting.map((q) => (
             <div key={String(q.id)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>

@@ -253,7 +253,7 @@ function InKindOrZap({ b, first, onDesk }: { b: Basket; first?: Side; onDesk?: (
       {waiting.length > 0 && (
         <div style={{ display: "grid", gap: 8, fontSize: 13, marginTop: 14 }}>
           <div className="eyebrow" style={{ fontSize: 10 }}>
-            Your mints waiting for an iToken
+            Your mints waiting for an <span className="nocase">iToken</span>
           </div>
           {waiting.map((q) => (
             <div key={String(q.id)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
@@ -294,7 +294,7 @@ function InKindOrZap({ b, first, onDesk }: { b: Basket; first?: Side; onDesk?: (
           </>
         ) : (
           <>
-            Each stock is bought in its own {dollar} pool, then the basket is minted with exactly what was bought.{" "}
+            Your {dollar} is swapped into each stock in its own pool, then the basket is minted with exactly those stocks.{" "}
             <button className="btn-text" style={{ fontSize: 12, height: "auto" }} onClick={() => (setKind(true), pick("Mint"))}>
               Pay with the stocks instead
             </button>

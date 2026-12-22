@@ -1048,10 +1048,10 @@ function ITokenTrade({ v }: { v: ITokenView }) {
   // the seed panel of a token that is already trading.
   if (v.status === "loading" || (!v.live && v.seed?.status === "seeded"))
     return (
-      <div className="plate plate-lit" style={{ padding: 22 }}>
-        <p className="dim" style={{ fontSize: 13.5, margin: 0 }}>
-          Reading {v.symbol} from {HYPER?.name ?? "the chain"}…
-        </p>
+      <div className="plate plate-lit" style={{ padding: 22, display: "grid", gap: 14 }} aria-busy="true">
+        <Shimmer w={90} h={30} style={{ borderRadius: 8 }} />
+        <Shimmer w="100%" h={52} style={{ borderRadius: 10 }} />
+        <Shimmer w="100%" h={44} style={{ borderRadius: 10 }} />
       </div>
     );
   return (

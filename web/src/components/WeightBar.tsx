@@ -15,7 +15,7 @@ export function WeightBar({ parts }: { parts: { t: string; w: number }[] }) {
       <div className="wbar-legend">
         {parts.map((p) => (
           <a key={p.t} href={`#/stock/${p.t}`} className="wbar-item">
-            <StockLogo t={p.t.replace(/^i(?=[A-Z])/, "")} size={18} />
+            <StockLogo t={p.t} size={18} />
             <b>{p.t}</b>
             <span className="dim num">{p.w}%</span>
           </a>

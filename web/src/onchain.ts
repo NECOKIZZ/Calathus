@@ -590,7 +590,7 @@ function createReason(e: unknown): string | null {
     case "NoPrice":
       return "One of the holdings has no fresh price right now. Try again in a minute.";
     case "NoPool":
-      return "One of the stocks has no dollar pool on this router yet, so the seed can't buy it.";
+      return "One of the stocks has no dollar pool on this router yet, so the seed can't be swapped into it.";
     case "NotSeeded":
       return "One of the iTokens hasn't finished its seed yet, so it can't go into a basket.";
     case "Frozen":

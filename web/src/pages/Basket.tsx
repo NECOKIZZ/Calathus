@@ -63,12 +63,20 @@ export function BasketPage({ id }: { id: string }) {
         <Shimmer w="100%" h={240} style={{ borderRadius: 16 }} />
       </div>
     );
+  if (!b && st.loading)
+    return (
+      <div className="wrap" style={{ padding: "80px 0", display: "grid", gap: 20 }}>
+        <Shimmer w={180} h={14} />
+        <Shimmer w="60%" h={48} />
+        <Shimmer w="100%" h={240} style={{ borderRadius: 16 }} />
+      </div>
+    );
   if (!b)
     return (
       <div className="wrap" style={{ padding: "120px 0" }}>
-        <div className="eyebrow">{st.loading ? "Reading the chain…" : "Not found"}</div>
+        <div className="eyebrow">Not found</div>
         <h1 className="display" style={{ fontSize: 48, marginTop: 16 }}>
-          {st.loading ? "Loading basket" : "No such basket on " + CHAIN.name}
+          {"No such basket on " + CHAIN.name}
         </h1>
         {st.error && <p className="muted">{st.error}</p>}
       </div>

@@ -329,7 +329,7 @@ function AppPreview() {
                 <div className="eyebrow">Inside</div>
                 {b.parts.map((p) => (
                   <div key={p.t} className="shot-part">
-                    <StockLogo t={p.t.replace(/^i(?=[A-Z])/, "")} size={22} />
+                    <StockLogo t={p.t} size={22} />
                     <span className="mono">{p.t}</span>
                     <span className="shot-w">
                       <span style={{ width: `${p.w * 2}%` }} />
