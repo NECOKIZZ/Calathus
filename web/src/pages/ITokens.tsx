@@ -6,6 +6,7 @@ import type { Step } from "../onchain";
 import { HYPER, HYPER_GAS, HYPE_BUYS, buyIToken, buyITokenWithHype, hyperHypeBalance, hyperUsdcBalance, reclaimMint, sellIToken, waitingMints, type IToken, type WaitingMint } from "../itokens";
 import { PAYS, hypeUsd, type Pay } from "../desk";
 import { friendly, openWallet, switchToChain, useWallet } from "../wallet";
+import { poll } from "../rpc";
 
 const SLIPPAGE = 0.01;
 const SETTLING_NOTE = "Settling, a few seconds. Money is moving between HyperEVM and Hyperliquid, so your buy waits and fills at the price once it lands.";
@@ -49,7 +50,7 @@ export function ITokenPanel({ t, me, onDone }: { t: IToken; me: `0x${string}` | 
     let stop = false;
     const load = () => waitingMints(t, me).then((x) => !stop && setWaiting(x), () => {});
     load();
-    const timer = setInterval(() => (load(), setNow(Math.floor(Date.now() / 1000))), 15_000);
+    const timer = poll(() => (load(), setNow(Math.floor(Date.now() / 1000))), 30_000);
     return () => ((stop = true), clearInterval(timer));
   }, [t.token, me, steps.length]);
 

@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from "react";
 import { createWalletClient, custom, type EIP1193Provider } from "viem";
 import { CURRENT, LOCAL_FORK, TARGET } from "./chains";
+import { isRateLimit } from "./rpc";
 
 export interface WalletInfo {
   id: string; //    rdns, e.g. io.metamask
@@ -163,14 +164,14 @@ export const onRightChain = (s: State) => s.chainId === TARGET.id;
 const REASONS: Record<string, string> = {
   BadName: "The name or ticker isn't allowed. Use 2–32 characters and a 2–8 letter ticker.",
   BadTokenCount: "A basket holds 2 to 10 stocks and iTokens.",
-  TooFewStocks: "A basket needs at least 3 stocks or funds.",
+  TooFewStocks: "A basket needs at least 2 stocks or funds.",
   BadWeight: "Each weight must be between 5% and 50%.",
   WeightsNotFull: "The weights must add up to 100%.",
   NotAllowed: "One of these stocks isn't allowed in baskets on this chain.",
   BasketTooSimilar: "A basket with these stocks and almost these weights already exists. Change a weight or a stock.",
   TooManyVariants: "There are already too many baskets of exactly these stocks.",
   NoPrice: "One of these stocks has no usable price right now (markets closed or paused). Try again later.",
-  SeedTooSmall: "The seed must be worth at least $10.",
+  SeedTooSmall: "The seed is under this basket's minimum. Raise it to the amount shown.",
   SeedOffWeights: "The seed doesn't match the weights at today's prices. Try again.",
   BadTransfer: "A token moved less than expected (a fee-on-transfer token?).",
   ZeroShares: "Enter more than zero shares.",
@@ -207,6 +208,7 @@ export function friendly(e: unknown): string {
   const name = err?.cause?.data?.errorName ?? Object.keys(REASONS).find((k) => (err?.shortMessage ?? err?.message ?? "").includes(k + "("));
   if (name && REASONS[name]) return REASONS[name];
   if (err?.code === -32002) return "Your wallet already has a request open. Check it.";
+  if (isRateLimit(e)) return "The network is busy right now. Wait a few seconds and try again.";
   const m = err?.shortMessage ?? err?.message ?? String(e);
   return m.length > 180 ? m.slice(0, 180) + "…" : m;
 }

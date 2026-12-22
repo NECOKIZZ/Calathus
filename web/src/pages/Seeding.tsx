@@ -1,3 +1,4 @@
+import { poll } from "../rpc";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { StockLogo } from "../components/shared";
@@ -53,7 +54,7 @@ export function Seeding({ embedded = false }: { embedded?: boolean }) {
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 20_000); // the bar moves as others seed
+    const t = poll(load, 30_000); // the bar moves as others seed
     return () => clearInterval(t);
   }, [load]);
 
@@ -365,7 +366,7 @@ export function SeedPage({ id }: { id: string }) {
   }, [me, id]);
   useEffect(() => {
     load();
-    const t = setInterval(load, 20_000);
+    const t = poll(load, 30_000);
     return () => clearInterval(t);
   }, [load]);
 

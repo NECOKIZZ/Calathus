@@ -9,6 +9,7 @@ import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "..
 import { Steps } from "./Steps";
 import { DeskPanel } from "./DeskPanel";
 import { USES_DESK } from "../desk";
+import { poll } from "../rpc";
 
 const SLIPPAGE = 0.01; // the zap reverts if it would give more than 1% less than the simulated amount
 const POOL_COST = 0.006; // a rough allowance for pool fees and impact, for the estimate before a live quote
@@ -67,7 +68,7 @@ function InKindOrZap({ b, first, onDesk }: { b: Basket; first?: Side; onDesk?: (
     let stop = false;
     const load = () => waitingBuys(w.address!, live.address).then((x) => !stop && setWaiting(x), () => {});
     load();
-    const t = setInterval(() => (load(), setNow(Math.floor(Date.now() / 1000))), 30_000);
+    const t = poll(() => (load(), setNow(Math.floor(Date.now() / 1000))), 30_000);
     return () => ((stop = true), clearInterval(t));
   }, [live, w.address, w.chainId, steps.length]);
 

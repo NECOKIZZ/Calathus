@@ -8,6 +8,7 @@ import type { Step } from "../onchain";
 import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "../wallet";
 import { Steps } from "./Steps";
 import type { Side } from "./TradePanel";
+import { poll } from "../rpc";
 
 const DISCOUNT = 0.005; // the most a fill may undercut the price adapter
 const MIN_SHARES_SLACK = 0.02; // the order fills only at no fewer than 98% of the estimate
@@ -43,7 +44,7 @@ export function DeskPanel({ b, onInKind }: { b: Basket; onInKind: (s: Side) => v
     let stop = false;
     const load = () => myOrders(w.address!).then((o) => !stop && setOrders(o.filter((x) => x.basket.toLowerCase() === live.address.toLowerCase())), () => {});
     load();
-    const t = setInterval(load, 10_000);
+    const t = poll(load, 15_000);
     return () => ((stop = true), clearInterval(t));
   }, [w.address, w.chainId, live, steps.length]);
 

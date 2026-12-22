@@ -126,6 +126,8 @@ export function Builder({ first }: { first?: string }) {
   const minSeed = USES_DESK ? Math.ceil(deskMinUsd) : Math.ceil(zapMinUsd);
   const seedWorth = USES_DESK ? payUsd(pay, seedUsd, hype) : seedUsd;
   const full = variants !== null && variants.nextSeedUsd === null;
+  // the minimum depends on the factory's own HYPE price: until it's read, don't show a guess
+  const minKnown = USES_DESK || PREVIEW || !usable || variants !== null;
   const [thesis, setThesis] = useState("");
   const thesisLen = new TextEncoder().encode(thesis.trim()).length;
   const thesisOk = thesisLen >= 40 && thesisLen <= 1000;
@@ -207,6 +209,8 @@ export function Builder({ first }: { first?: string }) {
                       ? `Put in at least ${usd(shared.minFirstUsd, 2)}`
                       : together && shared && seedUsd > shared.targetUsd
                         ? `At most ${usd(shared.targetUsd, 2)}`
+                        : !together && !minKnown
+                          ? "Checking the minimum…"
                         : !together && seedWorth < minSeed
                           ? `Seed at least ${usd(minSeed, 0)}`
                           : !w.address
@@ -220,7 +224,7 @@ export function Builder({ first }: { first?: string }) {
                                   : "Create basket";
   const sharedBad = together && (!shared || !!sharedErr || seedUsd < shared.minFirstUsd || seedUsd > shared.targetUsd);
   const disabled =
-    PREVIEW || !ok || !weightsOk || !named || !thesisOk || full || busy || !usable || (together ? sharedBad : !alone0 || seedUsd < minSeed || noRoute.length > 0);
+    PREVIEW || !ok || !weightsOk || !named || !thesisOk || full || busy || !usable || (together ? sharedBad : !alone0 || !minKnown || seedUsd < minSeed || noRoute.length > 0);
 
   // the basket as it will look: its token and its holdings
   const preview: Pick<Basket, "symbol" | "parts"> = { symbol: symbol || "NEW", parts: chosen.map((t) => ({ t, w: weights[t] ?? 0 })) };
@@ -411,6 +415,8 @@ export function Builder({ first }: { first?: string }) {
               ? `${pay === "HYPE" ? `${seedUsd || 0} HYPE is about ${usd(seedWorth, 2)}. ` : ""}Your ${pay} goes into an order; the stocks are delivered at your weights at the price feed, and the basket is created with you as its creator. Cancel any time before it fills. 1% seed fee, half of it back to you. At least ${usd(minSeed, 0)}${pay === "HYPE" && hype ? ` (${(minSeed / hype).toFixed(2)} HYPE)` : ""}.`
               : noRoute.length
               ? `${noRoute.join(", ")} can't be bought with ${dollar} yet. Pick another.`
+              : !minKnown
+                ? "Checking the minimum seed for these holdings…"
               : `You need at least ${usd(minSeed, 0)} to make the basket live. We buy the holdings at your weights with your ${dollar}. 1% seed fee, half of it back to you as the creator, plus pool costs.`}
         </div>
         <button className="btn btn-lime" disabled={disabled} onClick={create}>
