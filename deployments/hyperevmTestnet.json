@@ -216,15 +216,22 @@
  },
  "pricesAt": "2026-12-21T14:47:02.763Z",
  "stockAdapter": "0xe58278fd4c40e6d12891c0532ea42e16b7a82840",
- "factory": "0x8e79a4776aeaea2e4699e5d22cd9aab7de91334b",
- "zap": "0x6560d37f658c283a3f6a38de98ba47c2da41b073",
  "feeTo": "0x7Ef7e4b2a1F9dCA2411c42051074f0E3e976C976",
- "seeder": "0x1c541a8542c8289fa1ebaeba8c29a664e6fde05b",
- "league": "0x312dd4125c6f7e7ba84c3b5788423bbe4d16edfa",
  "leagueGenesis": 1798464600,
  "leagueKeeper": "0xa57971CCE2026f3C8ffE90DcBF6Df16Ae635D1D3",
  "keeper": "0xa57971CCE2026f3C8ffE90DcBF6Df16Ae635D1D3",
  "factoryOwner": "0xa57971CCE2026f3C8ffE90DcBF6Df16Ae635D1D3",
  "runnerAgent": "0xB7738152f6bb2Bd8Eeb570c81C8BFDD345433c2A",
- "quoter": "0x9eABDE2664c5C7Ad2b647dd112BCA5955f873f63"
+ "quoter": "0x9eABDE2664c5C7Ad2b647dd112BCA5955f873f63",
+ "retired": {
+  "factory": "0x8e79a4776aeaea2e4699e5d22cd9aab7de91334b",
+  "zap": "0x6560d37f658c283a3f6a38de98ba47c2da41b073",
+  "seeder": "0x1c541a8542c8289fa1ebaeba8c29a664e6fde05b",
+  "league": "0x312dd4125c6f7e7ba84c3b5788423bbe4d16edfa",
+  "why": "replaced 21 Dec 2026 by clone-based baskets (BasketVault minimal clones)"
+ },
+ "factory": "0x6a2189080d7a0bbe18b3e235a07f9b446e6b8078",
+ "zap": "0xd800681ad4790f7f7bdadae109f1557e132797cf",
+ "seeder": "0x1be293bbfc22e828ccea50e5d8db4f262070b2f0",
+ "league": "0x63bd22e944390ecd79269071151b3dac6d886bc5"
 }

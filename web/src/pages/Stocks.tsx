@@ -1082,7 +1082,9 @@ function ITokenTrade({ v }: { v: ITokenView }) {
     return (
       <ITokenPanel t={v.live} me={w.address} onDone={() => refreshITokens()} />
     );
-  if (v.status === "loading")
+  // Seeded but not read yet (no saved reading in this browser): wait for the read rather than show
+  // the seed panel of a token that is already trading.
+  if (v.status === "loading" || (!v.live && v.seed?.status === "seeded"))
     return (
       <div className="plate plate-lit" style={{ padding: 22 }}>
         <p className="dim" style={{ fontSize: 13.5, margin: 0 }}>

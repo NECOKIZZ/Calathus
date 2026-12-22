@@ -38,10 +38,15 @@ contract BasketVault is ERC20, ReentrancyGuard {
     uint256 public constant DEAD_SHARES = 1e15;
     address public constant DEAD = 0x000000000000000000000000000000000000dEaD;
 
-    address public immutable factory;
-    address public immutable creator;
-    Mode public immutable mode;
-    uint16 public immutable creatorFeeBps; // charged by the zap router on zaps in (0–50 bps)
+    // Each basket is a minimal clone (EIP-1167) of one implementation the factory deploys once, so
+    // creating a basket costs a few hundred thousand gas instead of deploying the whole vault: these
+    // are set once by `initialize`, not in a constructor.
+    address public factory;
+    address public creator;
+    Mode public mode;
+    uint16 public creatorFeeBps; // charged by the zap router on zaps in (0–50 bps)
+    string private _name;
+    string private _symbol;
     /// @notice The creator's case for this basket, in their own words, written once at creation.
     string public thesis;
 
@@ -71,23 +76,42 @@ contract BasketVault is ERC20, ReentrancyGuard {
     error BadTransfer(address token, uint256 expected, uint256 received);
     error NothingOwed();
 
-    constructor(
-        string memory name_,
-        string memory symbol_,
-        address[] memory tokens_,
-        uint16[] memory weights_,
+    error AlreadyInitialized();
+
+    /// The implementation itself can never be initialized: only its clones are baskets.
+    constructor() ERC20("", "") {
+        factory = address(this);
+    }
+
+    /// @notice Called once, by the factory, in the same transaction that clones this vault.
+    function initialize(
+        string calldata name_,
+        string calldata symbol_,
+        address[] calldata tokens_,
+        uint16[] calldata weights_,
         address creator_,
         uint16 creatorFeeBps_,
         Mode mode_,
-        string memory thesis_
-    ) ERC20(name_, symbol_) {
+        string calldata thesis_
+    ) external {
+        if (factory != address(0)) revert AlreadyInitialized();
         factory = msg.sender;
+        _name = name_;
+        _symbol = symbol_;
         thesis = thesis_;
         _tokens = tokens_;
         _weights = weights_;
         creator = creator_;
         creatorFeeBps = creatorFeeBps_;
         mode = mode_;
+    }
+
+    function name() public view override returns (string memory) {
+        return _name;
+    }
+
+    function symbol() public view override returns (string memory) {
+        return _symbol;
     }
 
     // ------------------------------------------------------------------ creation
