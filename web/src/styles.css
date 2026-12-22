@@ -1945,6 +1945,7 @@ img {
   gap: 20px;
 }
 .prim-flip-in {
+  transform: rotateY(var(--rot, 0deg));
   width: 240px;
   height: 316px;
   display: block;
@@ -1957,10 +1958,7 @@ img {
   justify-content: center;
 }
 .prim-flip:hover .prim-flip-in {
-  transform: translateY(-6px);
-}
-.prim-flip.is-flipped:hover .prim-flip-in {
-  transform: translateY(-6px) rotateY(180deg);
+  transform: translateY(-6px) rotateY(var(--rot, 0deg));
 }
 
 /* ------------------------------------------------------------ landing: inside the app */
@@ -2195,7 +2193,7 @@ img {
   }
 }
 
-/* the landing's flip card is a picture of the two tokens: no buy button on the iToken side */
+/* the landing's flip card is a picture of the three tokens: no buy button on the iToken side */
 .prim-flip-in button {
   display: none;
 }

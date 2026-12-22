@@ -10,7 +10,7 @@ import { parseUnits, type Address } from "viem";
 import { reloadBaskets } from "../baskets";
 import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "../wallet";
 import { Steps } from "../components/Steps";
-import { BasketCert, InverseCert, OutcomeFlip, StockCert, type OutcomeCardSide } from "../components/Cert";
+import { BasketCert, InverseCert, OutcomeCert, StockCert, type OutcomeCardSide } from "../components/Cert";
 import { BasketTable } from "../components/BasketTable";
 import { Line, Reveal, SectionHead, StockLogo, go } from "../components/shared";
 import { ABOUT } from "../stockInfo";
@@ -361,6 +361,7 @@ function AppPreview() {
 const FACES = [
   { name: "Baskets", eg: "NVDA · TSM · MU · AMD", body: "A token that holds 2 to 10 stocks. Let the weights drift with the market, or have them traded back to target. Redeem it any time for what's inside." },
   { name: "iTokens", eg: "iNVDA = −1× NVDA", body: "The other side of a stock: it goes up when the stock goes down. Each one holds its short in its own Hyperliquid account, and it can sit inside a basket like any stock." },
+  { name: "Outcomes", eg: "yNVDA150 · nNVDA150", body: "One side of a stock prediction market on Hyperliquid. It pays $1 if its side wins and $0 if not, so its price is the odds. Up to 10% of a basket." },
 ];
 
 type Prim = { name: string; eg: string; body: string };
@@ -374,24 +375,50 @@ const NEXT: Prim[] = [
   { name: "Price feed", eg: "one read call", body: "Any app can read a basket's value on-chain, so lenders and dashboards can use the tokens." },
 ];
 
-/** The basket on the front, an iToken on the back: tap the card or either description to turn it. */
-function TokenFlip({ flipped, set }: { flipped: boolean; set: (b: boolean) => void }) {
+// a made-up outcome market for the card: NVDA above 150 on 31 Dec, Yes at 62¢
+const SHOW_OUT: OutcomeCardSide = {
+  symbol: "yNVDA150-31DEC",
+  question: "NVDA above 150 at 21:00 UTC on 31 Dec?",
+  sideName: "Yes",
+  side: 0,
+  asset: "NVDA",
+  settleTime: Date.UTC(2026, 11, 31, 21) / 1000,
+  payout: null,
+};
+
+/** One card for the three tokens: tap it, or a description, and it turns over to the next.
+ *  Two faces take turns: the one turning into view gets the token being shown. */
+function TokenFlip({ at, set }: { at: number; set: (i: number) => void }) {
   const b = SHOW_BASKETS.find((x) => x.parts.some((p) => p.t === "NVDA")) ?? SHOW_BASKETS[0];
+  const face = (i: number) =>
+    i === 0 ? b && <BasketCert b={b} size="lg" /> : i === 1 ? <InverseCert t="NVDA" size="lg" /> : <OutcomeCert o={SHOW_OUT} chance={0.62} move={0.04} size="lg" />;
+  const [turn, setTurn] = useState({ n: 0, front: at, back: (at + 1) % FACES.length });
+  useEffect(() => {
+    setTurn((t) => {
+      const shown = t.n % 2 ? t.back : t.front;
+      if (shown === at) return t;
+      const n = t.n + 1;
+      return n % 2 ? { n, front: t.front, back: at } : { n, front: at, back: t.back };
+    });
+  }, [at]);
+  const next = () => set((at + 1) % FACES.length);
+  const backUp = turn.n % 2 === 1;
   return (
-    <div className={`flip prim-flip${flipped ? " is-flipped" : ""}`}>
+    <div className="flip prim-flip">
       <div
         className="flip-in prim-flip-in"
+        style={{ "--rot": `${turn.n * 180}deg` } as CSSProperties}
         role="button"
         tabIndex={0}
-        onClick={() => set(!flipped)}
-        onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), set(!flipped))}
-        aria-label={flipped ? "Turn over to the basket" : "Turn over to the iToken"}
+        onClick={next}
+        onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), next())}
+        aria-label={`Turn over to ${FACES[(at + 1) % FACES.length].name}`}
       >
-        <div className="flip-face prim-face" aria-hidden={flipped}>
-          {b && <BasketCert b={b} size="lg" />}
+        <div className="flip-face prim-face" aria-hidden={backUp}>
+          {face(turn.front)}
         </div>
-        <div className="flip-face flip-back prim-face" aria-hidden={!flipped}>
-          <InverseCert t="NVDA" size="lg" />
+        <div className="flip-face flip-back prim-face" aria-hidden={!backUp}>
+          {face(turn.back)}
         </div>
       </div>
     </div>
@@ -399,18 +426,18 @@ function TokenFlip({ flipped, set }: { flipped: boolean; set: (b: boolean) => vo
 }
 
 function Primitives() {
-  const [flipped, setFlipped] = useState(false);
+  const [at, setAt] = useState(0);
   return (
     <section id="primitives" className="wrap section">
       <div className="prim-grid">
         <Reveal>
           <div className="eyebrow">Core</div>
           <h2 className="display h3" style={{ marginTop: 16, maxWidth: 560 }}>
-            Two tokens underneath. <span className="serif">Everything else on top.</span>
+            Three tokens underneath. <span className="serif">Everything else on top.</span>
           </h2>
           <div className="prim-faces">
             {FACES.map((f, i) => (
-              <button key={f.name} className={`prim-face-text${(i === 1) === flipped ? " on" : ""}`} onClick={() => setFlipped(i === 1)} aria-pressed={(i === 1) === flipped}>
+              <button key={f.name} className={`prim-face-text${i === at ? " on" : ""}`} onClick={() => setAt(i)} aria-pressed={i === at}>
                 <span className="prim-name display">{f.name}</span>
                 <span className="prim-eg mono">{f.eg}</span>
                 <span className="muted prim-body">{f.body}</span>
@@ -419,7 +446,7 @@ function Primitives() {
           </div>
         </Reveal>
         <Reveal delay={120} className="prim-card-col">
-          <TokenFlip flipped={flipped} set={setFlipped} />
+          <TokenFlip at={at} set={setAt} />
         </Reveal>
       </div>
       <div className="eyebrow" style={{ margin: "88px 0 8px" }}>
@@ -433,52 +460,6 @@ function Primitives() {
             <span className="muted">{p.body}</span>
           </div>
         ))}
-      </div>
-    </section>
-  );
-}
-
-// ------------------------------------------------------------------ outcomes: a made-up market, Yes on the front
-const SHOW_SETTLE = Date.UTC(2026, 11, 31, 21) / 1000;
-const SHOW_OUT: OutcomeCardSide[] = [0, 1].map((side) => ({
-  symbol: `${side ? "n" : "y"}NVDA150-31DEC`,
-  question: "NVDA above 150 at 21:00 UTC on 31 Dec?",
-  sideName: side ? "No" : "Yes",
-  side,
-  asset: "NVDA",
-  settleTime: SHOW_SETTLE,
-  payout: null,
-}));
-const OUT_FACTS: [string, string][] = [
-  ["Pays", "$1 if its side wins. $0 if not."],
-  ["Price", "The market's odds, in cents."],
-  ["Pairs", "yNVDA150 and nNVDA150, like NVDA and iNVDA."],
-  ["In baskets", "Up to 10%, 5% each."],
-];
-
-function Outcomes() {
-  const [flipped, setFlipped] = useState(false);
-  return (
-    <section id="outcomes" className="wrap section">
-      <div className="prim-grid">
-        <Reveal>
-          <div className="eyebrow">Outcomes</div>
-          <h2 className="display h3" style={{ marginTop: 16, maxWidth: 560 }}>
-            Yes or No. <span className="serif">$1 or $0.</span>
-          </h2>
-          <p className="muted" style={{ marginTop: 16, maxWidth: 480 }}>Each side of a stock prediction market on Hyperliquid, as a token.</p>
-          <div className="prim-next" style={{ marginTop: 28 }}>
-            {OUT_FACTS.map(([k, v]) => (
-              <div key={k} className="prim-row" style={{ gridTemplateColumns: "120px 1fr", padding: "14px 0" }}>
-                <span className="prim-row-name">{k}</span>
-                <span className="muted">{v}</span>
-              </div>
-            ))}
-          </div>
-        </Reveal>
-        <Reveal delay={120} className="prim-card-col">
-          <OutcomeFlip yes={SHOW_OUT[0]} no={SHOW_OUT[1]} chance={(o) => (o.side ? 0.38 : 0.62)} move={(o) => (o.side ? -0.04 : 0.04)} size="lg" flipped={flipped} onFlip={setFlipped} open={false} />
-        </Reveal>
       </div>
     </section>
   );
@@ -528,7 +509,6 @@ export function Home() {
       <AppPreview />
       <Statement />
       <Primitives />
-      <Outcomes />
       <Faq />
     </Showcase.Provider>
   );
