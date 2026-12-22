@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
-import { Plus, Minus, X, ArrowRight } from "lucide-react";
-import { BASKETS, PREVIEW, STOCKS, usd } from "../data";
+import { Plus, Minus, X, ArrowRight, Lock } from "lucide-react";
+import { usd } from "../data";
+import { SHOW_BASKETS, SHOW_STOCKS, Showcase } from "../showcase";
 import { CURRENT } from "../chains";
 import { ZAP, createBasket, unzappable, variantsOf, zapCreate, type Leg, type Step } from "../onchain";
 import { CREATOR_MIN_SHARE, canSeedTogether, liveInverseTokens, openBasketSeed, sharedSeedTarget, type LiveInverse } from "../seeding";
@@ -18,7 +19,7 @@ import { ABOUT } from "../stockInfo";
 // Kickoff's deck: cards fanned 7° apart, each dropping a little further out. Hover a card and it lifts,
 // straightens and comes to the front, and a read-out types itself out above it.
 // the hero's hand: these five where the chain has them, topped up with its most liquid stocks
-const HAND = ["NVDA", "MSFT", "TSLA", "GOOGL", "SPY"].filter((t) => STOCKS[t]).concat(Object.keys(STOCKS)).filter((t, i, a) => a.indexOf(t) === i).slice(0, 5);
+const HAND = ["NVDA", "MSFT", "TSLA", "GOOGL", "SPY"].filter((t) => SHOW_STOCKS[t]).concat(Object.keys(SHOW_STOCKS)).filter((t, i, a) => a.indexOf(t) === i).slice(0, 5);
 
 function useTypewriter(text: string, speed: number, run: boolean) {
   const [n, setN] = useState(0);
@@ -34,7 +35,7 @@ function useTypewriter(text: string, speed: number, run: boolean) {
 /** The read-out: a small square panel over the card, a leader line down to it, text typed in.
     It stays mounted so it can fade out as smoothly as it fades in. */
 function Readout({ t, tilt, active }: { t: string; tilt: number; active: boolean }) {
-  const s = STOCKS[t];
+  const s = SHOW_STOCKS[t];
   const head = `${t} · ${usd(s.price)} · ${s.change24h >= 0 ? "▲" : "▼"} ${Math.abs(s.change24h).toFixed(2)}%`;
   const body = ABOUT[t] ?? s.name;
   const typedHead = useTypewriter(head, 14, active);
@@ -108,7 +109,7 @@ function BasketStage() {
       <div className="basket-stage-weave">
         <div />
       </div>
-      {["NVDA", "GOOGL", "MSFT"].filter((t) => STOCKS[t]).map((t, i) => (
+      {["NVDA", "GOOGL", "MSFT"].filter((t) => SHOW_STOCKS[t]).map((t, i) => (
         <div key={t} className="basket-stage-card" style={{ transform: `translate(calc(-50% + ${(i - 1) * 64}px * var(--s)), -50%) rotate(${(i - 1) * 9}deg)`, zIndex: i === 1 ? 3 : 2 }}>
           <StockCert t={t} size="md" plain />
         </div>
@@ -191,7 +192,7 @@ function DeckRow({ items, rev }: { items: string[]; rev?: boolean }) {
 }
 
 function Deck() {
-  const all = Object.keys(STOCKS);
+  const all = Object.keys(SHOW_STOCKS);
   const a = all.filter((_, i) => i % 2 === 0);
   const b = all.filter((_, i) => i % 2 === 1);
   return (
@@ -283,7 +284,7 @@ function HowItWorks() {
 }
 
 // ------------------------------------------------------------------ inside the app: two screens, as pictures
-// Real data in the app's own components, framed as windows. They are pictures of the app, not ways into it:
+// A made-up market in the app's own components, framed as windows. They are pictures of the app, not ways into it:
 // nothing in them can be pressed.
 function Shot({ title, className = "", children }: { title: string; className?: string; children: React.ReactNode }) {
   return (
@@ -294,7 +295,11 @@ function Shot({ title, className = "", children }: { title: string; className?: 
           <i />
           <i />
         </span>
-        <span className="shot-title mono">{title}</span>
+        <span className="shot-title mono">
+          <Lock size={10} />
+          Calathus · {title}
+        </span>
+        <span />
       </div>
       <div className="shot-body">{children}</div>
     </div>
@@ -302,7 +307,7 @@ function Shot({ title, className = "", children }: { title: string; className?: 
 }
 
 function AppPreview() {
-  const b = BASKETS[0];
+  const b = SHOW_BASKETS[0];
   if (!b) return null;
   return (
     <section className="wrap section">
@@ -318,7 +323,7 @@ function AppPreview() {
       <div className="shots" aria-hidden>
         <Reveal className="shot-wrap-a">
           <Shot title="Markets" className="shot-a">
-            <BasketTable rows={BASKETS.slice(0, 5)} compact />
+            <BasketTable rows={SHOW_BASKETS.slice(0, 5)} compact />
           </Shot>
         </Reveal>
         <Reveal delay={140} className="shot-wrap-b">
@@ -371,7 +376,7 @@ const NEXT: Prim[] = [
 
 /** The basket on the front, an iToken on the back: tap the card or either description to turn it. */
 function TokenFlip({ flipped, set }: { flipped: boolean; set: (b: boolean) => void }) {
-  const b = BASKETS.find((x) => x.parts.some((p) => p.t === "NVDA")) ?? BASKETS[0];
+  const b = SHOW_BASKETS.find((x) => x.parts.some((p) => p.t === "NVDA")) ?? SHOW_BASKETS[0];
   return (
     <div className={`flip prim-flip${flipped ? " is-flipped" : ""}`}>
       <div
@@ -467,8 +472,9 @@ export function Faq() {
 
 /** The landing page sells the idea: no live numbers, no markets and no ways into the app beyond the hero's two buttons. */
 export function Home() {
+  // the landing page shows a made-up market (showcase.ts), never the chain's
   return (
-    <>
+    <Showcase.Provider value={true}>
       <Hero />
       <Deck />
       <HowItWorks />
@@ -476,6 +482,6 @@ export function Home() {
       <Statement />
       <Primitives />
       <Faq />
-    </>
+    </Showcase.Provider>
   );
 }

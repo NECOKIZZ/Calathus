@@ -163,7 +163,7 @@ function makeBasket(b: Omit<Basket, "price" | "change24h" | "week" | "history">,
   return { ...b, price, change24h: (price / history[history.length - 2] - 1) * 100, week: [...week, 0, 0], history };
 }
 
-const DEMO_BASKETS: Basket[] = [
+export const DEMO_BASKETS: Basket[] = [
   makeBasket(
     {
       id: "ai-kings",

@@ -8,6 +8,7 @@ import { hasIToken, iTokenOf, isIToken, useITokens } from "../itokenView";
 import { Mark, go, Shimmer } from "./shared";
 import { BRAND_COLOR } from "../brandColors";
 import { CARD_COLOR } from "../cardColors";
+import { SHOW_STOCKS, showIToken, showThemeIndex, useShowcase } from "../showcase";
 
 /** IndX's card themes: gradient stops and the ink that reads on them. */
 export const CARD_THEMES = [
@@ -18,7 +19,10 @@ export const CARD_THEMES = [
   { stops: ["#9FD3C7", "#3E8A7B", "#142A26"], ink: "#0B0C0E" },
 ] as const;
 
-export const basketThemeIndex = (b: Basket) => BASKETS.indexOf(b) % CARD_THEMES.length;
+export const basketThemeIndex = (b: Basket) => {
+  const i = BASKETS.indexOf(b);
+  return (i >= 0 ? i : showThemeIndex(b)) % CARD_THEMES.length;
+};
 
 type CardTheme = { stops: readonly [string, string, string] | readonly string[]; ink: string };
 
@@ -161,7 +165,8 @@ const arrow = (v: number) => `${v >= 0 ? "▲" : "▼"} ${Math.abs(v).toFixed(2)
  *  The + starts a basket with this stock (`plus` shows it on the medium card too). `plain`: no + at all,
  *  for cards on the landing page, which only show the product. */
 export function StockCert({ t, size = "md", weight, style, onClick, plain, plus }: { t: string; size?: Size; weight?: number; style?: CSSProperties; onClick?: () => void; plain?: boolean; plus?: boolean }) {
-  const s = STOCKS[t];
+  const show = useShowcase();
+  const s = show ? SHOW_STOCKS[t] : STOCKS[t];
   if (!s) return null;
   const d = SC[size];
   const col = CARD_COLOR[t] ?? { c: "#4FAE12", l: "#EBF7E2" };
@@ -243,8 +248,9 @@ function fitTicker(sym: string, size: Size) {
  *  on the stock's card. `t` is the stock's ticker (NVDA for iNVDA). */
 export function InverseCert({ t, size = "md", weight, style, onClick, plus }: { t: string; size?: Size; weight?: number; style?: CSSProperties; onClick?: () => void; plus?: boolean }) {
   useITokens();
-  const s = STOCKS[t];
-  const v = iTokenOf(t);
+  const show = useShowcase();
+  const s = show ? SHOW_STOCKS[t] : STOCKS[t];
+  const v = show ? showIToken(t) : iTokenOf(t);
   if (!s || !v) return null;
   const d = SC[size];
   const col = CARD_COLOR[t] ?? { c: "#4FAE12", l: "#EBF7E2" };
@@ -333,8 +339,9 @@ export function FlipCert({ t, size = "md", flipped, onFlip, plus, open = true }:
   const f = flipped ?? own;
   const d = SC[size];
   const set = (b: boolean) => (onFlip ? onFlip(b) : setOwn(b));
+  const show = useShowcase();
   // no short market on Hyperliquid: no iToken to turn over to
-  if (!hasIToken(t)) {
+  if (!(show ? !!SHOW_STOCKS[t] : hasIToken(t))) {
     return (
       <div className="flip" style={{ width: d.w }}>
         <StockCert t={t} size={size} plus={plus} onClick={open ? () => go(`/stock/${t}`) : undefined} />
