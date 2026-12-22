@@ -18,7 +18,18 @@ interface Hip4Deployment {
   chainId: number;
   factory: Address;
   usdc: Address;
-  vaults: { address: Address; outcome: number; side: number; settleTime: number; name: string; symbol: string; about?: string }[];
+  vaults: {
+    address: Address;
+    outcome: number;
+    side: number;
+    settleTime: number;
+    name: string;
+    symbol: string;
+    about?: string;
+    asset?: string; //    BTC, NVDA: the logo on its card (outcomeNames.ts)
+    question?: string; // "BTC above 44,800 at 17:30 UTC on 23 Dec?"
+    sideName?: string; // "Yes", "No", a team's short name
+  }[];
 }
 
 const files = import.meta.glob("../../deployments/hip4*.json", { eager: true, import: "default" }) as Record<string, Hip4Deployment>;
@@ -87,6 +98,11 @@ export interface OutcomeSide {
   side: number;
   name: string;
   symbol: string;
+  asset: string | null;
+  question: string;
+  sideName: string;
+  /** The market's other side, when it's listed too: its address and symbol. */
+  other: { address: Address; symbol: string } | null;
   about: string;
   settleTime: number; // unix seconds
   status: OutcomeStatus;
@@ -107,6 +123,25 @@ export interface MyRequest {
 }
 
 const coin = (o: { outcome: number; side: number }) => `#${o.outcome * 10 + o.side}`;
+
+function otherOf(v: { outcome: number; side: number }) {
+  const o = HIP4?.vaults.find((x) => x.outcome === v.outcome && x.side !== v.side);
+  return o ? { address: o.address, symbol: o.symbol } : null;
+}
+
+/** The book's middle, as the market's chance for this side (0 to 1); the one price when one side is empty. */
+export function chanceOf(b: Book | null | undefined): number | null {
+  if (!b) return null;
+  if (b.bid != null && b.ask != null) return (b.bid + b.ask) / 2;
+  return b.bid ?? b.ask ?? null;
+}
+
+/** Markets: the listed sides grouped by outcome, Yes (side 0) first. */
+export function marketsOf(list: OutcomeSide[]): OutcomeSide[][] {
+  const by = new Map<number, OutcomeSide[]>();
+  for (const o of list) by.set(o.outcome, [...(by.get(o.outcome) ?? []), o]);
+  return [...by.values()].map((g) => g.sort((a, b) => a.side - b.side));
+}
 
 /** Every listed side's state. A side whose reads fail is left out until they succeed. */
 export async function readOutcomes(me?: Address | null): Promise<OutcomeSide[]> {
@@ -142,6 +177,10 @@ export async function readOutcomes(me?: Address | null): Promise<OutcomeSide[]> 
           side: v.side,
           name: v.name,
           symbol: v.symbol,
+          asset: v.asset ?? null,
+          question: v.question ?? v.name.replace(/:\s*[^:]+$/, "?"),
+          sideName: v.sideName ?? v.name.split(":").pop()!.trim(),
+          other: otherOf(v),
           about: v.about ?? "",
           settleTime: v.settleTime,
           status,

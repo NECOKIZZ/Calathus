@@ -4,6 +4,9 @@
 //
 //   Testnet:   DEPLOYER_KEY=0x… [TREASURY=0x…] node scripts/deploy-hip4.mjs
 //   One side:  DEPLOYER_KEY=0x… node scripts/deploy-hip4.mjs --list <outcome> <side> <settleTime> <capUsd> "<name>" <SYMBOL> ["about"]
+//   A market:  DEPLOYER_KEY=0x… node scripts/deploy-hip4.mjs --market <outcome> <capUsd> ["about"]
+//              lists both sides, named from Hyperliquid's outcomeMeta by web/src/outcomeNames.ts
+//              (yBTC44.8K-23DEC and nBTC44.8K-23DEC), settleTime from the market's own description
 //   Mainnet:   add --mainnet (only after the legal check in the spec's build order)
 //   Rehearsal: --rehearse against a local fork (`npx hardhat node --fork <rpc>`): no HyperCore
 //              precompiles there, so listing is skipped and only the contracts deploy.
@@ -15,6 +18,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { getAddress } from "viem";
 import { ROOT, artifact, connect } from "./lib/deployer.mjs";
+import { outcomeNames } from "../web/src/outcomeNames.ts";
 
 const argv = process.argv.slice(2);
 const MAINNET = argv.includes("--mainnet");
@@ -31,6 +35,21 @@ const li = argv.indexOf("--list");
 if (li >= 0) {
   const [outcome, side, settleTime, capUsd, name, symbol, about] = argv.slice(li + 1);
   sides = [{ outcome: Number(outcome), side: Number(side), settleTime: Number(settleTime), capUsd: Number(capUsd), name, symbol, about }];
+}
+const mi = argv.indexOf("--market");
+if (mi >= 0) {
+  const [outcome, capUsd, about] = argv.slice(mi + 1);
+  const info = MAINNET ? "https://api.hyperliquid.xyz/info" : "https://api.hyperliquid-testnet.xyz/info";
+  const meta = await (await fetch(info, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "outcomeMeta" }) })).json();
+  const spec = meta.outcomes.find((o) => o.outcome === Number(outcome));
+  if (!spec) throw new Error(`outcome ${outcome} isn't in outcomeMeta`);
+  const prev = existsSync(OUT) ? JSON.parse(readFileSync(OUT, "utf8")).vaults.map((v) => v.symbol) : [];
+  sides = spec.sideSpecs.map((_, side) => {
+    const n = outcomeNames(spec, side, prev);
+    if (!n.settleTime) throw new Error(`outcome ${outcome} has no settlement time in its description`);
+    return { outcome: Number(outcome), side, settleTime: n.settleTime, capUsd: Number(capUsd), name: n.name, symbol: n.symbol, about, asset: n.asset, question: n.question, sideName: n.side };
+  });
+  console.log(sides.map((x) => `  ${x.symbol}: ${x.name}`).join("\n"));
 }
 
 const Reader = artifact("hip4/HyperEvmOutcomeReader.sol", "HyperEvmOutcomeReader");
@@ -67,7 +86,7 @@ for (const s of REHEARSE ? [] : sides) {
   });
   const vault = await pub.readContract({ address: dep.factory, abi: Factory.abi, functionName: "vaultOf", args: [s.outcome * 10 + s.side] });
   await send(`price ${s.symbol} at the bid`, { address: dep.adapter, abi: Adapter.abi, functionName: "setOutcome", args: [vault, true] });
-  dep.vaults.push({ address: getAddress(vault), outcome: s.outcome, side: s.side, settleTime: s.settleTime, name: s.name, symbol: s.symbol, about: s.about ?? "", listBlock: Number(rc.blockNumber) });
+  dep.vaults.push({ address: getAddress(vault), outcome: s.outcome, side: s.side, settleTime: s.settleTime, name: s.name, symbol: s.symbol, about: s.about ?? "", ...(s.asset ? { asset: s.asset, question: s.question, sideName: s.sideName } : {}), listBlock: Number(rc.blockNumber) });
 }
 
 if (process.env.OWNER && !REHEARSE) {

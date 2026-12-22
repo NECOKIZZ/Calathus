@@ -291,6 +291,55 @@ contract BasketTest is Test {
         create(params(t3, w3, 100e18));
     }
 
+    function test_rules_outcome_slice_5_each_10_together_rebalancer_only() public {
+        MockStock yes = stock("BTC above 44,800: Yes", "yBTC", 6, 0.5e18, BasketFactory.Kind.OUTCOME);
+        MockStock no = stock("BTC above 44,800: No", "nBTC", 6, 0.5e18, BasketFactory.Kind.OUTCOME);
+        MockStock third = stock("ETH above 4,000: Yes", "yETH", 6, 0.4e18, BasketFactory.Kind.OUTCOME);
+        factory.setRebalancerLive(true);
+
+        MockStock[] memory ts = new MockStock[](4);
+        uint16[] memory ws = new uint16[](4);
+        BasketFactory.NewBasket memory q;
+
+        // a Rider basket can't hold one: nothing would buy or roll it
+        (ts[0], ts[1], ts[2], ts[3]) = (nvda, msft, avgo, yes);
+        (ws[0], ws[1], ws[2], ws[3]) = (4000, 3000, 2500, 500);
+        q = params(ts, ws, 300e18);
+        vm.prank(kemi);
+        vm.expectRevert(abi.encodeWithSelector(BasketFactory.OutcomeNeedsRebalancer.selector, address(yes)));
+        factory.createBasket(q);
+
+        // more than 5% in one outcome
+        (ts[0], ts[1], ts[2], ts[3]) = (nvda, msft, avgo, yes);
+        (ws[0], ws[1], ws[2], ws[3]) = (4000, 3000, 2400, 600);
+        q = params(ts, ws, 300e18);
+        q.mode = BasketVault.Mode.REBALANCER;
+        uint256 at;
+        for (uint256 i; i < 4; ++i) if (q.tokens[i] == address(yes)) at = i;
+        vm.prank(kemi);
+        vm.expectRevert(abi.encodeWithSelector(BasketFactory.BadWeight.selector, at, uint16(600)));
+        factory.createBasket(q);
+
+        // three outcomes at 5% is 15% together
+        MockStock[] memory t5 = new MockStock[](5);
+        uint16[] memory w5 = new uint16[](5);
+        (t5[0], t5[1], t5[2], t5[3], t5[4]) = (nvda, msft, yes, no, third);
+        (w5[0], w5[1], w5[2], w5[3], w5[4]) = (4500, 4000, 500, 500, 500);
+        q = params(t5, w5, 300e18);
+        q.mode = BasketVault.Mode.REBALANCER;
+        vm.prank(kemi);
+        vm.expectRevert(abi.encodeWithSelector(BasketFactory.TooMuchOutcome.selector, 1500));
+        factory.createBasket(q);
+
+        // two at 5% each in a Rebalancer basket: allowed
+        (ts[0], ts[1], ts[2], ts[3]) = (nvda, msft, yes, no);
+        (ws[0], ws[1], ws[2], ws[3]) = (5000, 4000, 500, 500);
+        q = params(ts, ws, 300e18);
+        q.mode = BasketVault.Mode.REBALANCER;
+        BasketVault v = create(q);
+        assertEq(v.tokens().length, 4);
+    }
+
     function test_rules_fund_with_6_decimals_counts_as_a_stock() public {
         MockStock[] memory ts = new MockStock[](3);
         (ts[0], ts[1], ts[2]) = (nvda, msft, spy);

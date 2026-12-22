@@ -379,3 +379,20 @@ export function Stat({ label, value, sub, size = 40 }: { label: string; value: R
     </div>
   );
 }
+
+/** An outcome token's logo: its asset's (BTC for a BTC price market), with its side as a tag: Y, N, or a
+ *  team's first letters. Paper tag for No, ink for Yes, as on its card. */
+export function OutcomeLogo({ asset, side, sideName, size = 28 }: { asset: string | null; side: number; sideName: string; size?: number }) {
+  const src = asset ? logoOf(asset) : undefined;
+  const tag = /^(yes|no)$/i.test(sideName) ? sideName[0].toUpperCase() : sideName.slice(0, 3).toUpperCase();
+  return (
+    <span className="logo-i" style={{ width: size, height: size }}>
+      <span style={{ width: size, height: size, borderRadius: "50%", overflow: "hidden", background: "#fff", flex: "none", display: "inline-grid", placeItems: "center", boxShadow: "0 0 0 2px var(--bg)" }}>
+        {src ? <img src={src} alt={asset ?? ""} width={size} height={size} /> : <span style={{ fontSize: size * 0.42, fontWeight: 700, color: "#0b0c0e" }}>?</span>}
+      </span>
+      <span className={`logo-o-tag${side !== 0 ? " no" : ""}`} style={{ fontSize: Math.max(7, Math.round(size * 0.24)) }}>
+        {tag}
+      </span>
+    </span>
+  );
+}

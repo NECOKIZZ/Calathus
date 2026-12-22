@@ -69,7 +69,19 @@ Once 0x814 reads 2 or 3, the settlement time has passed and the vault's shares a
 
 - **One HyperCore account per side, not per market.** HyperEVM can't read what an outcome settled at, and an account holding both sides receives one lump of USDC at settlement that can't be split between them. With one account per side the vault's own balance change is the payout. This is also Resolve's layout ("one account per market side").
 - **No merge of complete sets yet.** Merging needs both sides in one account. The spec itself notes that on HIP-4's merged book a merge costs the same as a sale, so it adds no liquidity; the ladder is net at mid, sell to the bid, hold to settlement.
-- **Rolling tokens and the basket slice are next**, not in this change. Baskets can only hold outcome tokens in a Rebalancer basket (spec), and the Rebalancer isn't built yet.
+- **Rolling tokens are next.** The basket slice is in the factory: `Kind.OUTCOME`, 5% each, 10% together, Rebalancer baskets only, never counted as a stock. No basket can hold one yet: Rebalancer baskets aren't open, and a dollar seed can't buy an outcome leg at once (each mint fills in the next batch), so creating one needs a router that takes outcome legs in kind. The testnet factory and router predate this rule and would need redeploying.
+
+## Names
+
+Resolve uses no tickers: a market is its question ("BTC above 44,784 at 06:00 UTC on 23 Dec?") and its sides are Yes and No, or team codes for games. Calathus tokens need a symbol, so `web/src/outcomeNames.ts` builds one from outcomeMeta, paired the way NVDA pairs with iNVDA:
+
+- **Price:** `yBTC44.8K-23DEC` and `nBTC44.8K-23DEC`. Strikes under 10,000 stay whole (`yNVDA200-8JAN`).
+- **Range:** `upBTC42-43K-23DEC` and `dnBTC42-43K-23DEC` (Long and Short; pays $0 to $1 by where it lands).
+- **Game:** `BUFvDEN-25DEC` (Buffalo wins) and `DENvBUF-25DEC`; a draw is `DRAW-BUFvDEN`.
+- **Clash:** the UTC hour is added only when the plain symbol is taken (`yBTC44.8K-23DEC17`).
+- **Name:** the question and the side, Resolve's way: "BTC above 44,800 at 17:30 UTC on 23 Dec: Yes".
+
+`scripts/deploy-hip4.mjs --market <outcome> <capUsd>` lists both sides under these names. The first testnet pair (BTC448-Y and BTC448-N) predates them.
 
 ## Testnet caveats
 

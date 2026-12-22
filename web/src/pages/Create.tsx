@@ -1,4 +1,4 @@
-// Create a basket: pick stocks and iTokens, set each weight with a slider, choose Wild or Balanced, and
+// Create a basket: pick stocks, iTokens and outcome tokens, set each weight with a slider, choose Wild or Balanced, and
 // seed it in the chain's dollar (USDG on Robinhood Chain, USDC elsewhere), alone or with others.
 // Laid out after kickoffstocks' create flow: picks on the left, the basket taking shape on the right.
 import { useEffect, useState } from "react";
@@ -6,30 +6,40 @@ import { X } from "lucide-react";
 import { parseUnits, type Address } from "viem";
 import { MODE_LABEL, MODE_NOTE, PREVIEW, STOCKS, usd, type Basket } from "../data";
 import { CURRENT } from "../chains";
-import { ZAP, dollarBalance, rebalancerLive, unzappable, variantsOf, zapCreate, type Leg, type Step } from "../onchain";
+import { ZAP, dollarBalance, factoryTakes, rebalancerLive, unzappable, variantsOf, zapCreate, type Leg, type Step } from "../onchain";
 import { CREATOR_MIN_SHARE, canSeedTogether, liveInverseTokens, openBasketSeed, sharedSeedTarget, type LiveInverse } from "../seeding";
 import { reloadBaskets } from "../baskets";
 import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "../wallet";
 import { shortReasonOf } from "../errors";
 import { retryRateLimit } from "../rpc";
 import { Steps } from "../components/Steps";
-import { InverseCert, StockCert } from "../components/Cert";
+import { InverseCert, OutcomeCert, StockCert } from "../components/Cert";
 import { BasketToken } from "../components/BasketToken";
 import { hasIToken, isIToken } from "../itokenView";
-import { StockLogo, go, Shimmer } from "../components/shared";
+import { OutcomeLogo, StockLogo, go, Shimmer } from "../components/shared";
+import { HIP4, chanceOf, readBook, readOutcomes, type OutcomeSide } from "../outcomes";
+import { HYPER } from "../itokens";
 import { DESK, PAYS, USES_DESK, cancelOrder, deskSeed, elysiumSeedTarget, hypeUsd, payUsd, SEED_FEE, type Pay } from "../desk";
 
 const PICKS = ["NVDA", "MSFT", "COIN", "AMZN", "GOOGL", "META", "TSM", "AMD", "TSLA", "SPY", "QQQ", "MU", "AAPL", "SKHY", "SPCX", "PLTR"];
 const MIN_W = 5; //  each holding, in % (the factory's limits)
 const MAX_W = 50;
 const MAX_PICKS = 10;
+// Outcome tokens (HIP-4): a small slice, 5% each and 10% together (the factory's limits), so at most two
+const OUT_W = 5;
+const MAX_OUTCOMES = 2;
+// Outcome tokens live on HyperEVM, so only a basket on the same chain can hold them
+const OUTCOMES_HERE = !!HIP4 && !!HYPER && (PREVIEW || HIP4.chainId === CURRENT.id);
 
-/** Even weights in whole percent, the remainder on the first: 3 picks = 34/33/33. */
-function even(list: string[]): Record<string, number> {
-  const n = list.length;
-  if (!n) return {};
-  const base = Math.floor(100 / n);
-  return Object.fromEntries(list.map((t, i) => [t, base + (i === 0 ? 100 - base * n : 0)]));
+/** Even weights in whole percent, the remainder on the first: 3 picks = 34/33/33. Outcome tokens
+ *  (`fixed`) stay at 5% and the rest share what's left. */
+function even(list: string[], fixed: (t: string) => boolean = () => false): Record<string, number> {
+  const out = list.filter(fixed);
+  const rest = list.filter((t) => !fixed(t));
+  const room = 100 - OUT_W * out.length;
+  const n = rest.length;
+  const base = n ? Math.floor(room / n) : 0;
+  return Object.fromEntries([...out.map((t) => [t, OUT_W] as const), ...rest.map((t, i) => [t, base + (i === 0 ? room - base * n : 0)] as const)]);
 }
 
 const isI = (t: string) => /^i[A-Z0-9]+$/.test(t) && !!STOCKS[t.slice(1)];
@@ -37,15 +47,43 @@ const isI = (t: string) => /^i[A-Z0-9]+$/.test(t) && !!STOCKS[t.slice(1)];
 /** The basket builder. `first`: a stock or iToken to start with (the + on its card), placed first. */
 export function Builder({ first }: { first?: string }) {
   const here = PICKS.filter((t) => STOCKS[t]).concat(Object.keys(STOCKS).filter((t) => !PICKS.includes(t)));
-  const [tab, setTab] = useState<"Stocks" | "iTokens">(first && isI(first) ? "iTokens" : "Stocks");
+  const [tab, setTab] = useState<"Stocks" | "iTokens" | "Outcomes">(first && isI(first) ? "iTokens" : "Stocks");
+  // outcome tokens on this chain, and which of them the factory takes
+  const [outs, setOuts] = useState<OutcomeSide[]>([]);
+  const [outChance, setOutChance] = useState<Record<string, number | null>>({});
+  const [outTaken, setOutTaken] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    if (!OUTCOMES_HERE) return;
+    let on = true;
+    readOutcomes().then((l) => {
+      if (!on) return;
+      const open = l.filter((o) => o.status === "open");
+      setOuts(open);
+      Promise.all(open.map((o) => readBook(o).then((b) => [o.address, chanceOf(b)] as const))).then((x) => on && setOutChance(Object.fromEntries(x)));
+      if (!PREVIEW) factoryTakes(open.map((o) => o.address)).then((m) => on && setOutTaken(m), () => undefined);
+    }, () => undefined);
+    return () => {
+      on = false;
+    };
+  }, []);
+  const outOf = (t: string) => outs.find((o) => o.symbol === t);
+  const isOut = (t: string) => !!outOf(t);
   const start = first && (STOCKS[first] || (PREVIEW && isI(first))) ? [first] : here.slice(0, 3);
   const [chosen, setChosen] = useState<string[]>(start);
   const [weights, setWeights] = useState<Record<string, number>>(() => even(start));
   const setPicks = (next: string[]) => {
     setChosen(next);
-    setWeights(even(next));
+    setWeights(even(next, isOut));
   };
-  const toggle = (t: string) => setPicks(chosen.includes(t) ? chosen.filter((x) => x !== t) : chosen.length >= MAX_PICKS ? chosen : [...chosen, t]);
+  const nOut = chosen.filter(isOut).length;
+  const toggle = (t: string) =>
+    setPicks(
+      chosen.includes(t)
+        ? chosen.filter((x) => x !== t)
+        : chosen.length >= MAX_PICKS || (isOut(t) && nOut >= MAX_OUTCOMES)
+          ? chosen
+          : [...chosen, t],
+    );
 
   // iTokens a basket may hold: on a live chain only those whose own $200 seed has filled (the factory
   // refuses the rest); on a preview chain every stock's, as examples.
@@ -72,12 +110,30 @@ export function Builder({ first }: { first?: string }) {
     rebalancerLive().then(setBalancedOpen, () => undefined);
   }, []);
 
+  // an outcome token needs a Balanced basket: its keeper buys it and rolls it at settlement
+  useEffect(() => {
+    if (nOut > 0) setMode(1);
+  }, [nOut]);
+
   const total = chosen.reduce((s, t) => s + (weights[t] ?? 0), 0);
-  const weightsOk = total === 100 && chosen.every((t) => (weights[t] ?? 0) >= MIN_W && (weights[t] ?? 0) <= MAX_W);
+  const weightsOk = total === 100 && chosen.every((t) => (isOut(t) ? (weights[t] ?? 0) === OUT_W : (weights[t] ?? 0) >= MIN_W && (weights[t] ?? 0) <= MAX_W));
   const ok = chosen.length >= 2;
-  const tokenOf = (t: string): Address => STOCKS[t]?.token ?? inv(t)!.token;
+  const tokenOf = (t: string): Address => STOCKS[t]?.token ?? outOf(t)?.address ?? inv(t)!.token;
   const legs = (): Leg[] => chosen.map((t) => ({ token: tokenOf(t), symbol: STOCKS[t]?.symbol ?? t, weightBps: (weights[t] ?? 0) * 100 }));
-  const usable = chosen.every((t) => STOCKS[t] || inv(t));
+  const usable = chosen.every((t) => STOCKS[t] || inv(t) || isOut(t));
+  // why a basket with outcome tokens can't be made yet, if it can't. A zap can't buy an outcome token at
+  // once (each mint fills in Hyperliquid's next batch), so these baskets wait on two things: Balanced
+  // baskets turned on, and the creator bringing the outcome tokens from their wallet (a later router).
+  const outBlock =
+    nOut === 0
+      ? null
+      : PREVIEW
+        ? null
+        : !balancedOpen
+          ? { short: "Outcomes need Balanced baskets", text: "Outcomes go in Balanced baskets only, and those aren't open yet. Remove them to make a Wild basket now." }
+          : chosen.some((t) => isOut(t) && !outTaken[outOf(t)!.address.toLowerCase()])
+            ? { short: "An outcome isn't listed for baskets", text: "This outcome isn't listed for baskets yet." }
+            : { short: "Outcomes can't be seeded in dollars yet", text: "Outcomes fill in about a minute, so a dollar seed can't buy them yet. Coming with the next router." };
 
   const w = useWallet();
   const [name, setName] = useState("");
@@ -215,6 +271,8 @@ export function Builder({ first }: { first?: string }) {
         ? total !== 100
           ? `Weights add up to ${total}%`
           : `Each between ${MIN_W}% and ${MAX_W}%`
+        : outBlock
+          ? outBlock.short
         : !named
           ? "Name it first"
           : !thesisOk
@@ -250,21 +308,22 @@ export function Builder({ first }: { first?: string }) {
   // a factory rule that fails blocks either path; a busy network only asks for another check
   const ruleErr = !!sharedErr && !/busy/i.test(sharedErr.short);
   const disabled =
-    PREVIEW || !ok || !weightsOk || !named || !thesisOk || full || busy || !usable || short || ruleErr || (together ? sharedBad : !alone0 || !minKnown || seedUsd < minSeed || noRoute.length > 0);
+    PREVIEW || !!outBlock || !ok || !weightsOk || !named || !thesisOk || full || busy || !usable || short || ruleErr || (together ? sharedBad : !alone0 || !minKnown || seedUsd < minSeed || noRoute.length > 0);
 
   // the basket as it will look: its token and its holdings
   const preview: Pick<Basket, "symbol" | "parts"> = { symbol: symbol || "NEW", parts: chosen.map((t) => ({ t, w: weights[t] ?? 0 })) };
   // only stocks Hyperliquid can short have an iToken
   const iList = here.filter(hasIToken).map((t) => `i${t}`);
-  const nStocks = chosen.filter((t) => !isIToken(t)).length;
-  const nI = chosen.length - nStocks;
+  const nStocks = chosen.filter((t) => !isIToken(t) && !isOut(t)).length;
+  const nI = chosen.length - nStocks - nOut;
+  const TABS = OUTCOMES_HERE ? (["Stocks", "iTokens", "Outcomes"] as const) : (["Stocks", "iTokens"] as const);
 
   return (
     <div className="builder">
       <div className="builder-picks">
         <div className="tabs" role="tablist" aria-label="Pick from">
-          {(["Stocks", "iTokens"] as const).map((x) => {
-            const c = x === "Stocks" ? nStocks : nI;
+          {TABS.map((x) => {
+            const c = x === "Stocks" ? nStocks : x === "iTokens" ? nI : nOut;
             return (
               <button key={x} role="tab" aria-selected={tab === x} className={tab === x ? "on" : undefined} onClick={() => setTab(x)}>
                 {x}
@@ -278,7 +337,7 @@ export function Builder({ first }: { first?: string }) {
           <div className="pick-tray" aria-label="Your picks">
             {chosen.map((t) => (
               <button key={t} className="pick-chip" onClick={() => toggle(t)} title={`Remove ${t}`}>
-                <StockLogo t={t} size={18} inverse={isIToken(t)} />
+                {isOut(t) ? <OutcomeLogo asset={outOf(t)!.asset} side={outOf(t)!.side} sideName={outOf(t)!.sideName} size={18} /> : <StockLogo t={t} size={18} inverse={isIToken(t)} />}
                 <span className="nocase">{t}</span>
                 <span className="dim">{weights[t] ?? 0}%</span>
                 <X size={12} />
@@ -289,10 +348,34 @@ export function Builder({ first }: { first?: string }) {
         <p className="dim" style={{ fontSize: 13, margin: "14px 0 18px", lineHeight: 1.5 }}>
           {tab === "Stocks"
             ? `Pick 2 to ${MAX_PICKS} holdings on ${CURRENT.name}. Tap a card to add or remove it.`
+            : tab === "Outcomes"
+              ? `Pays $1 if its side wins, $0 if not. Up to ${MAX_OUTCOMES}, ${OUT_W}% each. Balanced baskets only.`
             : PREVIEW
               ? "Each iToken goes up when its stock goes down. Add one to hedge a holding, or to bet against a stock. Examples on this preview."
               : "Each iToken goes up when its stock goes down. Only iTokens whose own $200 seed is full can go in a basket."}
         </p>
+        {tab === "Outcomes" ? (
+          <div className="builder-grid">
+            {outs.length === 0 && <span className="dim" style={{ fontSize: 13 }}>No outcome markets are open right now.</span>}
+            {outs.map((o) => {
+              const on = chosen.includes(o.symbol);
+              const full = !on && nOut >= MAX_OUTCOMES;
+              return (
+                <button
+                  key={o.address}
+                  onClick={() => !full && toggle(o.symbol)}
+                  aria-pressed={on}
+                  disabled={full}
+                  title={full ? `At most ${MAX_OUTCOMES} outcome tokens in a basket` : `${o.question} ${o.sideName}`}
+                  className={`pick${on ? " on" : ""}${full ? " off" : ""}`}
+                >
+                  <OutcomeCert o={o} chance={outChance[o.address]} size="sm" />
+                  {on && <span className="pick-w">{OUT_W}%</span>}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
         <div className="builder-grid">
           {(tab === "Stocks" ? here : iList).map((t) => {
             const on = chosen.includes(t);
@@ -312,6 +395,7 @@ export function Builder({ first }: { first?: string }) {
             );
           })}
         </div>
+        )}
       </div>
 
       <div className="builder-side">
@@ -333,9 +417,15 @@ export function Builder({ first }: { first?: string }) {
           {chosen.map((t) => (
             <div key={t} className="wrow">
               <span className="wrow-name">
-                <StockLogo t={t} size={22} />
-                <b>{t}</b>
+                {isOut(t) ? <OutcomeLogo asset={outOf(t)!.asset} side={outOf(t)!.side} sideName={outOf(t)!.sideName} size={22} /> : <StockLogo t={t} size={22} />}
+                <b className="nocase">{t}</b>
               </span>
+              {isOut(t) ? (
+                <span className="dim mono" style={{ fontSize: 12, gridColumn: "span 2", textAlign: "right" }}>
+                  {OUT_W}% fixed
+                </span>
+              ) : (
+              <>
               <input
                 type="range"
                 min={MIN_W}
@@ -352,6 +442,8 @@ export function Builder({ first }: { first?: string }) {
                 onChange={(e) => setWeights((m) => ({ ...m, [t]: Math.min(MAX_W, Number(e.target.value.replace(/\D/g, "")) || 0) }))}
                 aria-label={`${t} weight in percent`}
               />
+              </>
+              )}
               <button onClick={() => toggle(t)} aria-label={`Remove ${t}`} className="dim">
                 <X size={15} />
               </button>
@@ -360,7 +452,7 @@ export function Builder({ first }: { first?: string }) {
           {!chosen.length && <span className="dim">Pick at least 3.</span>}
         </div>
         {chosen.length > 1 && total !== 100 && (
-          <button className="btn-text link-u" style={{ height: "auto", fontSize: 13, marginTop: 10 }} onClick={() => setWeights(even(chosen))}>
+          <button className="btn-text link-u" style={{ height: "auto", fontSize: 13, marginTop: 10 }} onClick={() => setWeights(even(chosen, isOut))}>
             Split evenly
           </button>
         )}
@@ -371,11 +463,11 @@ export function Builder({ first }: { first?: string }) {
         <div className="mode-pick" role="radiogroup" aria-label="Kind of basket">
           {([0, 1] as const).map((m) => {
             const key = m === 0 ? "Rider" : "Rebalancer";
-            const can = m === 0 || balancedOpen;
+            const can = m === 0 ? nOut === 0 : balancedOpen;
             return (
               <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? "on" : undefined} disabled={!can} onClick={() => setMode(m)}>
                 <b>{MODE_LABEL[key]}</b>
-                <span>{can ? MODE_NOTE[key] : "Not open yet. The contracts take Balanced baskets once Calathus turns it on."}</span>
+                <span>{can ? MODE_NOTE[key] : m === 0 ? "Not with outcomes." : "Not open yet. The contracts take Balanced baskets once Calathus turns it on."}</span>
               </button>
             );
           })}
@@ -457,6 +549,11 @@ export function Builder({ first }: { first?: string }) {
               </button>
             )}
           </div>
+        )}
+        {outBlock && (
+          <p className="dim" role="status" style={{ fontSize: 13, margin: "0 0 12px", lineHeight: 1.5 }}>
+            {outBlock.text}
+          </p>
         )}
         <button className="btn btn-lime" disabled={disabled} onClick={create}>
           {label}

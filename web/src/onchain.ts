@@ -50,6 +50,8 @@ export const factoryAbi = parseAbi([
   "error SeedOffWeights(uint256 index, uint256 actualBps, uint16 declaredBps)",
   "error BadTransfer(address token, uint256 expected, uint256 received)",
   "error InverseNotLive(address token)",
+  "error TooMuchOutcome(uint256 outcomeBps)",
+  "error OutcomeNeedsRebalancer(address token)",
   "error HypePriceStale()",
   "function inverseLive(address token) view returns (bool)",
   "function rebalancer() view returns (address)",
@@ -772,6 +774,15 @@ export async function leagueUnstake(id: bigint, onStep: OnStep) {
 
 /** Whether this chain's factory takes Balanced baskets (BasketVault.Mode.REBALANCER). Its owner turns
  *  this on; until then the factory refuses them, so the builder only offers Wild. */
+/** Which of these tokens the basket factory takes (listed and not paused). Outcome tokens are listed
+ *  one by one by the factory's owner, as Kind.OUTCOME. */
+export async function factoryTakes(tokens: Address[]): Promise<Record<string, boolean>> {
+  if (!DEPLOYMENT || !tokens.length) return {};
+  const dep = DEPLOYMENT;
+  const ok = await Promise.all(tokens.map((t) => client.readContract({ address: dep.factory, abi: factoryAbi, functionName: "mintable", args: [t] }).catch(() => false)));
+  return Object.fromEntries(tokens.map((t, i) => [t.toLowerCase(), ok[i]]));
+}
+
 export async function rebalancerLive(): Promise<boolean> {
   if (!DEPLOYMENT) return false;
   // Balanced baskets are on once the factory names its rebalancer (BasketRebalancer)
