@@ -72,6 +72,18 @@ function useMoves(list: OutcomeSide[] | null) {
   return moves;
 }
 
+/** Shown while no stock outcome market is open, so people still know the tab is there. */
+function NoneOpen() {
+  return (
+    <div className="empty">
+      <div>
+        <p className="muted" style={{ margin: 0 }}>No stock outcome markets open right now.</p>
+        <p className="dim" style={{ margin: "6px 0 0", fontSize: 13 }}>Yes or No on a stock's price. Pays $1 or $0.</p>
+      </div>
+    </div>
+  );
+}
+
 /** The Outcomes tab on Markets: a card per market, or a row per side. */
 export function OutcomesTab() {
   const w = useWallet();
@@ -82,12 +94,7 @@ export function OutcomesTab() {
   const [view, setView] = useState<"Cards" | "List">("Cards");
   const [allNo, setAllNo] = useState(false);
 
-  if (!HIP4 || !HAS_OUTCOMES)
-    return (
-      <div className="empty">
-        <p className="muted" style={{ margin: 0 }}>No stock outcome markets on {HYPER?.name ?? "HyperEVM"} yet.</p>
-      </div>
-    );
+  if (!HIP4 || !HAS_OUTCOMES) return <NoneOpen />;
   if (err && !list)
     return (
       <div className="empty">
@@ -102,7 +109,10 @@ export function OutcomesTab() {
         ))}
       </div>
     );
-  const markets = marketsOf(list);
+  // open markets only: a closed or settled side still has its own page, by link
+  const open = list.filter((o) => o.status === "open");
+  if (!open.length) return <NoneOpen />;
+  const markets = marketsOf(open);
   const chance = (o: { symbol: string }) => {
     const x = list.find((y) => y.symbol === o.symbol);
     return x ? (books[x.address] === undefined ? undefined : chanceOf(books[x.address])) : null;
@@ -136,7 +146,7 @@ export function OutcomesTab() {
         </div>
       ) : (
         <div style={{ marginTop: 8, display: "grid", gap: 2 }}>
-          {list.map((o) => {
+          {open.map((o) => {
             const b = books[o.address];
             const r = riskOf(o, b ?? null);
             return (
