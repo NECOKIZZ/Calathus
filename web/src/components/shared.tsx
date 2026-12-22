@@ -149,7 +149,12 @@ export function Nav({ route }: { route: string[] }) {
 /** The landing page's bar: the name in the middle, a way to read on at the left and Launch app at the right.
     The app's own links, the network, the wallet and the light/dark switch live inside the app. */
 export function LandingNav() {
-  useTheme(); // no switch here, but a choice made in the app still applies
+  const [theme, toggle] = useTheme();
+  const themeBtn = (cls: string) => (
+    <button className={`icon-btn ${cls}`} onClick={toggle} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}>
+      {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+    </button>
+  );
   const toHow = (e: React.MouseEvent) => {
     // the app routes on the hash, so scroll instead of changing it
     e.preventDefault();
@@ -163,9 +168,12 @@ export function LandingNav() {
             How it works
           </a>
           <a href="#/learn">Docs</a>
+          {/* on phones the switch sits on the left, so both sides stay the same width and the logo stays centred */}
+          {themeBtn("theme-sm")}
         </nav>
         <Logo />
         <div className="nav-side nav-side-r">
+          {themeBtn("theme-lg")}
           <a href="#/markets" className="btn btn-white btn-sm">
             Launch app
           </a>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
 import { Plus, Minus, X, ArrowRight } from "lucide-react";
 import { BASKETS, PREVIEW, STOCKS, usd } from "../data";
@@ -154,6 +154,42 @@ function Hero() {
 }
 
 // ------------------------------------------------------------------ every stock is a certificate
+// One marquee row: enough copies of the set to cover a wide screen, stepping by exactly one set (measured,
+// gap included) so the loop never jumps, at a steady speed, and picking up from the clock so a refresh
+// doesn't restart it from the first card.
+const PER_CARD = 3.4; // seconds for one card to pass
+function DeckRow({ items, rev }: { items: string[]; rev?: boolean }) {
+  const track = useRef<HTMLDivElement>(null);
+  const [shift, setShift] = useState(items.length * 170);
+  useEffect(() => {
+    const measure = () => {
+      const k = track.current?.children;
+      if (k && k.length > items.length) setShift((k[items.length] as HTMLElement).offsetLeft - (k[0] as HTMLElement).offsetLeft);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [items.length]);
+  const reps = Math.max(2, Math.ceil(3400 / (items.length * 170)) + 1);
+  const dur = items.length * PER_CARD;
+  const [delay] = useState(() => -((Date.now() / 1000) % dur));
+  return (
+    <div className={`deck${rev ? " deck-2" : ""}`}>
+      <div
+        ref={track}
+        className={`deck-track${rev ? " rev" : ""}`}
+        style={{ ["--shift" as string]: `${shift}px`, animationDuration: `${dur}s`, animationDelay: `${delay}s` } as CSSProperties}
+      >
+        {Array.from({ length: reps }, () => items)
+          .flat()
+          .map((t, i) => (
+            <StockCert key={t + i} t={t} size="md" />
+          ))}
+      </div>
+    </div>
+  );
+}
+
 function Deck() {
   const all = Object.keys(STOCKS);
   const a = all.filter((_, i) => i % 2 === 0);
@@ -171,20 +207,8 @@ function Deck() {
         />
       </div>
       {/* each row is clipped on its own, with room below for the card shadows, so no hard edge cuts between them */}
-      <div className="deck">
-        <div className="deck-track">
-          {[...a, ...a].map((t, i) => (
-            <StockCert key={t + i} t={t} size="md" />
-          ))}
-        </div>
-      </div>
-      <div className="deck deck-2">
-        <div className="deck-track rev">
-          {[...b, ...b].map((t, i) => (
-            <StockCert key={t + i} t={t} size="md" />
-          ))}
-        </div>
-      </div>
+      <DeckRow items={a} />
+      <DeckRow items={b} rev />
     </section>
   );
 }

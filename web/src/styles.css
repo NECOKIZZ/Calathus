@@ -1172,7 +1172,14 @@ img {
   width: max-content;
   /* room under the cards for their whole shadow, so the clip never draws a line between the rows */
   padding: 20px 0 76px;
-  animation: tape 90s linear infinite;
+  /* one step is exactly one set of cards (measured, gap included), so the loop has no jump */
+  animation: deck-loop 40s linear infinite;
+}
+
+@keyframes deck-loop {
+  to {
+    transform: translateX(calc(-1 * var(--shift, 50%)));
+  }
 }
 
 .deck-2 {
@@ -1270,12 +1277,14 @@ img {
   flex-wrap: wrap;
 }
 .hero-fan {
+  /* no transform here: a transform would make the fan its own layer, and a hovered card could then never
+     rise above the veils (z 30). Spanning the hero and centring gives the same position. */
   position: absolute;
   right: 32px;
-  top: 50%;
-  transform: translateY(-50%);
+  top: 0;
+  bottom: 0;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
   padding: 120px 44px 170px;
 }
@@ -1828,6 +1837,22 @@ img {
 }
 .nav-side-r {
   justify-content: flex-end;
+  gap: 12px;
+}
+.nav-landing .icon-btn {
+  width: 36px;
+  height: 36px;
+}
+.theme-sm {
+  display: none !important;
+}
+@media (max-width: 560px) {
+  .theme-sm {
+    display: inline-grid !important;
+  }
+  .theme-lg {
+    display: none !important;
+  }
 }
 
 /* ------------------------------------------------------------ landing: how it works */
