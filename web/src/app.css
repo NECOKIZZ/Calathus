@@ -1044,14 +1044,16 @@
 .logo-inv { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text); }
 .logo-i { position: relative; display: inline-flex; flex: none; vertical-align: middle; }
 .logo-i-tag {
+  /* on the ring at 45°, top right: cos 45° puts it 85.4% across and 14.6% down */
   position: absolute;
-  top: 0;
-  left: 50%;
+  top: 14.6%;
+  left: 85.4%;
   transform: translate(-50%, -50%);
   padding: 0.25em 0.45em;
   border-radius: 999px;
   background: #fff;
   color: #0b0c0e;
+  border: 1.5px solid #0b0c0e;
   box-shadow: 0 0 0 1.5px var(--bg);
   font-family: var(--f-mono);
   font-weight: 700;
