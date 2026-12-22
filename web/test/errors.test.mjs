@@ -39,3 +39,12 @@ test("declines, busy wallets and long library text", () => {
   assert.equal(reasonOf({ code: -32002, message: "x" }), "Your wallet already has a request open. Check it.");
   assert.equal(reasonOf(new Error("First line.\nRequest body: {…}")), "First line.");
 });
+
+test("raw revert data from a replayed call: a require message and a panic are read out", () => {
+  const msg = Buffer.from("ERC20: transfer amount exceeds balance").toString("hex").padEnd(128, "0");
+  const raw = "0x08c379a0" + "0".repeat(62) + "20" + "0".repeat(62) + "26" + msg;
+  assert.match(reasonOf({ cause: { data: raw } }, "USDC"), /doesn't hold enough USDC/);
+  const panic = "0x4e487b71" + "0".repeat(62) + "11";
+  assert.match(reasonOf({ cause: { data: panic } }), /internal check \(panic 17\)/);
+  assert.match(reasonOf({ cause: { data: "0x19abf40e" } }), /prices haven't been updated/);
+});
