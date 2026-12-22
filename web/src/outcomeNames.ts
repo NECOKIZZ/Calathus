@@ -19,6 +19,26 @@ export interface OutcomeSpec {
   sideSpecs: { name: string }[];
 }
 
+/** Markets on Hyperliquid's xyz dex that track something other than one company's stock. */
+const NOT_STOCKS = new Set(["XYZ100", "SP500", "GOLD", "SILVER", "CL", "BRENTOIL", "NATGAS", "COPPER", "PLATINUM", "PALLADIUM", "URANIUM", "EUR", "JPY", "GBP", "DXY"]);
+
+export type OutcomeKind = "stock" | "index" | "commodity" | "crypto" | "sports" | "other";
+
+/** What an outcome is about. Calathus lists only `stock`: a price market on one stock (xyz:NVDA). */
+export function outcomeKind(spec: OutcomeSpec): OutcomeKind {
+  const f = fields(spec.description);
+  const perp = f.perp ?? f.underlying ?? "";
+  const m = /^xyz:(.+)$/i.exec(perp);
+  if (m) {
+    const t = m[1].toUpperCase();
+    if (t === "XYZ100" || t === "SP500") return "index";
+    return NOT_STOCKS.has(t) ? "commodity" : "stock";
+  }
+  if (perp) return "crypto";
+  if (f.participantA || f.participant || /sports/i.test(spec.name)) return "sports";
+  return "other";
+}
+
 export interface OutcomeNames {
   symbol: string;
   name: string;
@@ -89,13 +109,14 @@ export function outcomeNames(spec: OutcomeSpec, side: number, taken: string[] = 
   // y/n for Yes and No; up/dn for a range market's Long and Short, which pay $0 to $1 by where the
   // price lands in the range
   const yn = ({ yes: "y", no: "n", long: "up", short: "dn" } as Record<string, string>)[sideName.toLowerCase()] ?? "";
-  const time = parseTime(f.time ?? f.scheduledStart ?? f.resolutionDeadline);
+  const time = parseTime(f.time ?? f.expiry ?? f.scheduledStart ?? f.resolutionDeadline);
   const asset = f.perp ? ticker(f.perp) : f.shortName ? ticker(f.shortName.split("-")[0]) : f.underlying ? ticker(f.underlying) : null;
   let core: string;
   let question: string;
 
-  if (f.threshold && asset) {
-    const k = Number(f.threshold);
+  const strike = f.threshold ?? f.target ?? f.targetPrice;
+  if (strike && asset) {
+    const k = Number(strike);
     core = `${asset}${compactStrike(k)}`;
     question = `${asset} above ${grouped(k)}${time ? ` at ${clock(time)} UTC on ${dayWords(time)}` : ""}?`;
   } else if (f.low && f.high && asset) {

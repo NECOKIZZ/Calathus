@@ -76,6 +76,10 @@ Once 0x814 reads 2 or 3, the settlement time has passed and the vault's shares a
 - **In a basket:** anyone calls `BasketVault.settleOutcome(token)` once the outcome has settled. A winner is redeemed for USDC, which stays in the basket as `cash` at weight 0 until the next rebalance spreads it; a loser pays nothing and leaves the holdings. Either way mints and redeems stop carrying a token with no market left. Outcome tokens set aside for a holder at redemption stay theirs to claim.
 - **In a wallet:** the side's page shows "Claim $X" (`redeemSettled`). Nothing is pushed to holders.
 
+## Stock markets only
+
+The app shows stock outcome markets only: price markets on one company's stock on Hyperliquid's xyz dex (`perp:xyz:NVDA`). Crypto (BTC), indexes (SP500, XYZ100), commodities (GOLD, CL) and sports stay out of Markets, Create, baskets and the landing page. `outcomeKind` in `web/src/outcomeNames.ts` decides; each listed side carries its `kind` in the deployment file, and `deploy-hip4.mjs --market` refuses anything but a stock market unless given `--any`. On 22 Dec 2026 testnet had no open stock markets (its xyz:AAPL and xyz:SKHX markets ended in August), so the testnet app shows none; the BTC pairs listed there for testing stay deployed but hidden. Mainnet had NVDA, MU, SNDK, SKHX, SPCX, RBLX, ANT and DRAM markets.
+
 ## Names
 
 Resolve uses no tickers: a market is its question ("BTC above 44,784 at 06:00 UTC on 23 Dec?") and its sides are Yes and No, or team codes for games. Calathus tokens need a symbol, so `web/src/outcomeNames.ts` builds one from outcomeMeta, paired the way NVDA pairs with iNVDA:

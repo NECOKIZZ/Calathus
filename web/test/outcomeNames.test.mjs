@@ -1,7 +1,7 @@
 // The naming convention for HIP-4 outcome tokens (src/outcomeNames.ts), on real outcomeMeta entries.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compactStrike, outcomeNames } from "../src/outcomeNames.ts";
+import { compactStrike, outcomeKind, outcomeNames } from "../src/outcomeNames.ts";
 
 const btc = {
   outcome: 29676,
@@ -52,4 +52,19 @@ test("strikes", () => {
   assert.equal(compactStrike(6050), "6050");
   assert.equal(compactStrike(1250000), "1.25M");
   assert.equal(compactStrike(0.041391), "0.0414");
+});
+
+test("only stock markets count as stocks (mainnet outcomeMeta, 22 Dec 2026)", () => {
+  const k = (description, name = "template:binaryPrice6") => outcomeKind({ outcome: 1, name, description, sideSpecs: [] });
+  assert.equal(k("perp:xyz:NVDA|threshold:135|time:20261225-2100"), "stock");
+  assert.equal(k("perp:xyz:MU|threshold:801.96|time:20261222-2100"), "stock");
+  assert.equal(k("perp:xyz:SP500|threshold:7040|time:20261223-2100"), "index");
+  assert.equal(k("perp:xyz:GOLD|target:3700|time:20270101-0000"), "commodity");
+  assert.equal(k("perp:BTC|threshold:44800|time:20261223-1730"), "crypto");
+  assert.equal(k("competition:NFL|participantA:Buffalo Bills|participantB:Denver Broncos", "template:sportsContestWinner7"), "sports");
+});
+
+test("a target market is named like a threshold market", () => {
+  const s = { outcome: 2, name: "template:binaryPrice", description: "perp:xyz:NVDA|target:150|time:20270101-0000", sideSpecs: [{ name: "template:Yes" }, { name: "template:No" }] };
+  assert.equal(outcomeNames(s, 0).symbol, "yNVDA150-1JAN");
 });

@@ -29,6 +29,7 @@ interface Hip4Deployment {
     asset?: string; //    BTC, NVDA: the logo on its card (outcomeNames.ts)
     question?: string; // "BTC above 44,800 at 17:30 UTC on 23 Dec?"
     sideName?: string; // "Yes", "No", a team's short name
+    kind?: string; //     outcomeNames.ts `outcomeKind`: the app shows "stock" only
   }[];
 }
 
@@ -41,6 +42,11 @@ export const HIP4: Hip4Deployment | null = LOCAL_FORK
   : HYPER?.id === 999
     ? pick("hip4")
     : pick("hip4.testnet");
+
+/** The sides the app shows: stock markets only (xyz:NVDA), never crypto, an index, a commodity or
+ *  sports, even where the deployment lists one for testing. */
+export const STOCK_SIDES = HIP4?.vaults.filter((v) => v.kind === "stock") ?? [];
+export const HAS_OUTCOMES = STOCK_SIDES.length > 0;
 
 const HL_INFO = HYPER?.id === 999 ? "https://api.hyperliquid.xyz/info" : "https://api.hyperliquid-testnet.xyz/info";
 
@@ -125,7 +131,7 @@ export interface MyRequest {
 const coin = (o: { outcome: number; side: number }) => `#${o.outcome * 10 + o.side}`;
 
 function otherOf(v: { outcome: number; side: number }) {
-  const o = HIP4?.vaults.find((x) => x.outcome === v.outcome && x.side !== v.side);
+  const o = STOCK_SIDES.find((x) => x.outcome === v.outcome && x.side !== v.side);
   return o ? { address: o.address, symbol: o.symbol } : null;
 }
 
@@ -168,7 +174,7 @@ export async function readOutcomes(me?: Address | null): Promise<OutcomeSide[]> 
   const h = hyper;
   const now = Date.now() / 1000;
   const got = await Promise.all(
-    HIP4.vaults.map(async (v) => {
+    STOCK_SIDES.map(async (v) => {
       const c = { address: v.address, abi: outcomeAbi } as const;
       try {
         const [supply, cap, paused, settled, settling, escrow, payout, held] = await Promise.all([

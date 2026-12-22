@@ -17,7 +17,7 @@ import { InverseCert, OutcomeCert, StockCert } from "../components/Cert";
 import { BasketToken } from "../components/BasketToken";
 import { hasIToken, isIToken } from "../itokenView";
 import { OutcomeLogo, StockLogo, go, Shimmer } from "../components/shared";
-import { HIP4, chanceOf, readBook, readOutcomes, type OutcomeSide } from "../outcomes";
+import { HAS_OUTCOMES, HIP4, chanceOf, readBook, readOutcomes, type OutcomeSide } from "../outcomes";
 import { HYPER } from "../itokens";
 import { DESK, PAYS, USES_DESK, cancelOrder, deskSeed, elysiumSeedTarget, hypeUsd, payUsd, SEED_FEE, type Pay } from "../desk";
 
@@ -29,7 +29,7 @@ const MAX_PICKS = 10;
 const OUT_W = 5;
 const MAX_OUTCOMES = 2;
 // Outcome tokens live on HyperEVM, so only a basket on the same chain can hold them
-const OUTCOMES_HERE = !!HIP4 && !!HYPER && (PREVIEW || HIP4.chainId === CURRENT.id);
+const OUTCOMES_HERE = HAS_OUTCOMES && !!HIP4 && !!HYPER && (PREVIEW || HIP4.chainId === CURRENT.id);
 
 /** Even weights in whole percent, the remainder on the first: 3 picks = 34/33/33. Outcome tokens
  *  (`fixed`) stay at 5% and the rest share what's left. */

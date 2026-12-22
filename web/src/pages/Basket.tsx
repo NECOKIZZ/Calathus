@@ -10,7 +10,7 @@ import { CopyAddress } from "./Stocks";
 import { WeightBar } from "../components/WeightBar";
 import { Steps } from "../components/Steps";
 import { basketTokens, settleBasketOutcome, type Step } from "../onchain";
-import { HIP4, readOutcomes, type OutcomeSide } from "../outcomes";
+import { HAS_OUTCOMES, readOutcomes, type OutcomeSide } from "../outcomes";
 import { friendly } from "../wallet";
 
 
@@ -128,7 +128,7 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
         </span>
       </div>
       <WeightBar parts={b.parts} />
-      {b.address && HIP4 && <SettleOutcomes basket={b.address as `0x${string}`} />}
+      {b.address && HAS_OUTCOMES && <SettleOutcomes basket={b.address as `0x${string}`} />}
       <div style={{ display: "flex", alignItems: "baseline", gap: 16, marginTop: 36, flexWrap: "wrap" }}>
         <span className="figure" style={{ fontSize: 64 }}>
           {usd(price)}

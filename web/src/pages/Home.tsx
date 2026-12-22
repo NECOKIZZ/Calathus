@@ -439,20 +439,20 @@ function Primitives() {
 }
 
 // ------------------------------------------------------------------ outcomes: a made-up market, Yes on the front
-const SHOW_SETTLE = Date.UTC(2026, 11, 31, 17) / 1000;
+const SHOW_SETTLE = Date.UTC(2026, 11, 31, 21) / 1000;
 const SHOW_OUT: OutcomeCardSide[] = [0, 1].map((side) => ({
-  symbol: `${side ? "n" : "y"}BTC100K-31DEC`,
-  question: "BTC above 100,000 at 17:00 UTC on 31 Dec?",
+  symbol: `${side ? "n" : "y"}NVDA150-31DEC`,
+  question: "NVDA above 150 at 21:00 UTC on 31 Dec?",
   sideName: side ? "No" : "Yes",
   side,
-  asset: "BTC",
+  asset: "NVDA",
   settleTime: SHOW_SETTLE,
   payout: null,
 }));
 const OUT_FACTS: [string, string][] = [
   ["Pays", "$1 if its side wins. $0 if not."],
   ["Price", "The market's odds, in cents."],
-  ["Pairs", "yBTC100K-31DEC and nBTC100K-31DEC, like NVDA and iNVDA."],
+  ["Pairs", "yNVDA150 and nNVDA150, like NVDA and iNVDA."],
   ["In baskets", "Up to 10%, 5% each."],
 ];
 
@@ -466,7 +466,7 @@ function Outcomes() {
           <h2 className="display h3" style={{ marginTop: 16, maxWidth: 560 }}>
             Yes or No. <span className="serif">$1 or $0.</span>
           </h2>
-          <p className="muted" style={{ marginTop: 16, maxWidth: 480 }}>Each side of a Hyperliquid prediction market, as a token.</p>
+          <p className="muted" style={{ marginTop: 16, maxWidth: 480 }}>Each side of a stock prediction market on Hyperliquid, as a token.</p>
           <div className="prim-next" style={{ marginTop: 28 }}>
             {OUT_FACTS.map(([k, v]) => (
               <div key={k} className="prim-row" style={{ gridTemplateColumns: "120px 1fr", padding: "14px 0" }}>
@@ -489,7 +489,7 @@ const FAQ: [string, string][] = [
   ["What is a basket?", "A token that holds real tokenized stocks in fixed amounts. One share is a slice of everything inside."],
   ["Can I get the stocks out?", "Yes. Redeem a basket any time and receive the stock tokens it holds, with no fee."],
   ["What is an iToken?", "A token that moves the opposite way to its stock: −1× the stock, held as a short in its own Hyperliquid account. The wallets that keep it in its band can trade but never withdraw."],
-  ["What is an outcome token?", "One side of a Hyperliquid prediction market. It pays $1 if that side wins and $0 if not, so its price is the odds."],
+  ["What is an outcome token?", "One side of a stock prediction market on Hyperliquid, like NVDA above 150 on 31 Dec. It pays $1 if that side wins and $0 if not, so its price is the odds."],
   ["What does seeding together mean?", "A basket's creator puts in part of the seed and anyone can add the rest. Everyone gets in at one price, and if the seed isn't full in 7 days, everyone gets their money back."],
   ["Does the token track what's inside?", "Each basket page charts the token's price against the value of its stocks, with a tracking score."],
   ["Where do prices come from?", "Chainlink feeds for each stock token on Robinhood Chain and Base, dividends included. On Elysium, Hyperliquid's own spot markets."],

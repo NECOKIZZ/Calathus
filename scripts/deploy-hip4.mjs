@@ -6,7 +6,8 @@
 //   One side:  DEPLOYER_KEY=0x… node scripts/deploy-hip4.mjs --list <outcome> <side> <settleTime> <capUsd> "<name>" <SYMBOL> ["about"]
 //   A market:  DEPLOYER_KEY=0x… node scripts/deploy-hip4.mjs --market <outcome> <capUsd> ["about"]
 //              lists both sides, named from Hyperliquid's outcomeMeta by web/src/outcomeNames.ts
-//              (yBTC44.8K-23DEC and nBTC44.8K-23DEC), settleTime from the market's own description
+//              (yNVDA135-25DEC and nNVDA135-25DEC), settleTime from the market's own description.
+//              Stock markets only (xyz:NVDA, not BTC, an index, a commodity or sports): --any overrides
 //   Mainnet:   add --mainnet (only after the legal check in the spec's build order)
 //   Rehearsal: --rehearse against a local fork (`npx hardhat node --fork <rpc>`): no HyperCore
 //              precompiles there, so listing is skipped and only the contracts deploy.
@@ -18,7 +19,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { getAddress } from "viem";
 import { ROOT, artifact, connect } from "./lib/deployer.mjs";
-import { outcomeNames } from "../web/src/outcomeNames.ts";
+import { outcomeKind, outcomeNames } from "../web/src/outcomeNames.ts";
 
 const argv = process.argv.slice(2);
 const MAINNET = argv.includes("--mainnet");
@@ -43,11 +44,14 @@ if (mi >= 0) {
   const meta = await (await fetch(info, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "outcomeMeta" }) })).json();
   const spec = meta.outcomes.find((o) => o.outcome === Number(outcome));
   if (!spec) throw new Error(`outcome ${outcome} isn't in outcomeMeta`);
+  // the app shows stock markets only; --any lists another kind anyway (it stays hidden in the app)
+  const kind = outcomeKind(spec);
+  if (kind !== "stock" && !argv.includes("--any")) throw new Error(`outcome ${outcome} is a ${kind} market; Calathus lists stock markets only (--any to list it anyway)`);
   const prev = existsSync(OUT) ? JSON.parse(readFileSync(OUT, "utf8")).vaults.map((v) => v.symbol) : [];
   sides = spec.sideSpecs.map((_, side) => {
     const n = outcomeNames(spec, side, prev);
     if (!n.settleTime) throw new Error(`outcome ${outcome} has no settlement time in its description`);
-    return { outcome: Number(outcome), side, settleTime: n.settleTime, capUsd: Number(capUsd), name: n.name, symbol: n.symbol, about, asset: n.asset, question: n.question, sideName: n.side };
+    return { outcome: Number(outcome), side, settleTime: n.settleTime, capUsd: Number(capUsd), name: n.name, symbol: n.symbol, about, asset: n.asset, question: n.question, sideName: n.side, kind };
   });
   console.log(sides.map((x) => `  ${x.symbol}: ${x.name}`).join("\n"));
 }
@@ -86,7 +90,7 @@ for (const s of REHEARSE ? [] : sides) {
   });
   const vault = await pub.readContract({ address: dep.factory, abi: Factory.abi, functionName: "vaultOf", args: [s.outcome * 10 + s.side] });
   await send(`price ${s.symbol} at the bid`, { address: dep.adapter, abi: Adapter.abi, functionName: "setOutcome", args: [vault, true] });
-  dep.vaults.push({ address: getAddress(vault), outcome: s.outcome, side: s.side, settleTime: s.settleTime, name: s.name, symbol: s.symbol, about: s.about ?? "", ...(s.asset ? { asset: s.asset, question: s.question, sideName: s.sideName } : {}), listBlock: Number(rc.blockNumber) });
+  dep.vaults.push({ address: getAddress(vault), outcome: s.outcome, side: s.side, settleTime: s.settleTime, name: s.name, symbol: s.symbol, about: s.about ?? "", ...(s.asset ? { asset: s.asset, question: s.question, sideName: s.sideName, kind: s.kind } : {}), listBlock: Number(rc.blockNumber) });
 }
 
 if (process.env.OWNER && !REHEARSE) {

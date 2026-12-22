@@ -9,7 +9,7 @@ import { OutcomeFlip } from "../components/Cert";
 import { Steps } from "../components/Steps";
 import type { Step } from "../onchain";
 import { HYPER, HYPER_GAS, hyperUsdcBalance } from "../itokens";
-import { HIP4, LIMITS, cancelRequest, chanceOf, readDayMove, marketsOf, myRequests, readBook, readOutcomes, redeemSettled, requestMint, requestRedeem, riskOf, type Book, type MyRequest, type OutcomeSide } from "../outcomes";
+import { HAS_OUTCOMES, HIP4, LIMITS, cancelRequest, chanceOf, readDayMove, marketsOf, myRequests, readBook, readOutcomes, redeemSettled, requestMint, requestRedeem, riskOf, type Book, type MyRequest, type OutcomeSide } from "../outcomes";
 import { friendly, openWallet, switchToChain, useWallet } from "../wallet";
 import { poll } from "../rpc";
 import { CopyAddress } from "./Stocks";
@@ -82,10 +82,10 @@ export function OutcomesTab() {
   const [view, setView] = useState<"Cards" | "List">("Cards");
   const [allNo, setAllNo] = useState(false);
 
-  if (!HIP4)
+  if (!HIP4 || !HAS_OUTCOMES)
     return (
       <div className="empty">
-        <p className="muted" style={{ margin: 0 }}>No outcome markets on {HYPER?.name ?? "HyperEVM"} yet.</p>
+        <p className="muted" style={{ margin: 0 }}>No stock outcome markets on {HYPER?.name ?? "HyperEVM"} yet.</p>
       </div>
     );
   if (err && !list)
@@ -111,7 +111,7 @@ export function OutcomesTab() {
     <div>
       <div className="mk-tools">
         <p className="dim" style={{ fontSize: 13, margin: 0, lineHeight: 1.5, maxWidth: 560 }}>
-          Each side of a Hyperliquid prediction market. Pays $1 if it wins, $0 if not. Price = odds.
+          Stock prediction markets from Hyperliquid. Pays $1 if it wins, $0 if not. Price = odds.
         </p>
         <div className="mk-tools-end">
           {view === "Cards" && (
