@@ -65,7 +65,7 @@ export function Portfolio() {
       <h1 className="display" style={{ fontSize: 56 }}>
         Your <span className="serif">portfolio</span>
       </h1>
-      <p className="lead">On {CURRENT.name}. Baskets redeem for the stocks inside, and iTokens sell back for dollars, any time.</p>
+      <p className="lead">On {CURRENT.name}. Baskets redeem for the stocks inside, and iTokens redeem for dollars, any time.</p>
 
       {PREVIEW ? (
         <div className="ruled" style={{ marginTop: 40, maxWidth: 640 }}>

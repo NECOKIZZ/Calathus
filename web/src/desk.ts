@@ -81,7 +81,7 @@ function openedId(receipt: { logs: Parameters<typeof parseEventLogs>[0]["logs"] 
 
 /** Open a buy of `basket`, paid in HYPE or USDC. Returns the order id. */
 export async function deskBuy(p: { basket: Address; pay: Pay; amount: string; minShares: bigint; owner: Address }, onStep: OnStep) {
-  if (!DESK) throw new Error(`Buying with ${p.pay} isn't open on ${CURRENT.name} yet.`);
+  if (!DESK) throw new Error(`Minting with ${p.pay} isn't open on ${CURRENT.name} yet.`);
   const a = units(p.pay, p.amount);
   const steps =
     p.pay === "HYPE"

@@ -32,7 +32,7 @@ export type IStatus = ITokenStatus | "not-launched" | "loading";
 export const I_STATUS: Record<IStatus, string> = {
   open: "Open",
   settling: "Settling, a few seconds",
-  "buys-paused": "Buys paused, sales open",
+  "buys-paused": "Minting paused, redeeming open",
   seeding: "Seeding",
   closed: "Closed",
   "not-launched": "Not launched yet",

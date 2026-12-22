@@ -9,7 +9,7 @@ import { friendly, openWallet, switchToChain, useWallet } from "../wallet";
 import { poll } from "../rpc";
 
 const SLIPPAGE = 0.01;
-const SETTLING_NOTE = "Settling, a few seconds. Money is moving between HyperEVM and Hyperliquid, so your buy waits and fills at the price once it lands.";
+const SETTLING_NOTE = "Settling, a few seconds. Money is moving between HyperEVM and Hyperliquid, so your mint waits and fills at the price once it lands.";
 
 /** Buy and sell one iToken: shown on the iToken side of its stock's page (#/stock/iNVDA). */
 export function ITokenPanel({ t, me, onDone }: { t: IToken; me: `0x${string}` | null; onDone: () => void }) {
@@ -90,7 +90,7 @@ export function ITokenPanel({ t, me, onDone }: { t: IToken; me: `0x${string}` | 
         if (hypeBal !== null && a > hypeBal) throw new Error(`You have ${hypeNum!.toFixed(3)} HYPE on HyperEVM.`);
         if (t.status === "settling") throw new Error(`${t.symbol} is settling a transfer for a few seconds. Try again in a moment, or pay in USDC to wait in its queue.`);
         const r = await buyITokenWithHype(t, a, me, SLIPPAGE, setSteps);
-        setNote(r.shares > 0n ? `Bought ${fmtShares(Number(formatUnits(r.shares, 18)))} ${t.symbol} with HYPE.` : `Your buy of ${t.symbol} went through.`);
+        setNote(r.shares > 0n ? `Minted ${fmtShares(Number(formatUnits(r.shares, 18)))} ${t.symbol} with HYPE.` : `Your mint of ${t.symbol} went through.`);
       } else if (side === "Buy") {
         const a = parseUnits(amt, 6);
         if (cash !== null && a > cash) throw new Error(`You have ${usd(cashNum!)} USDC on HyperEVM.`);
@@ -99,8 +99,8 @@ export function ITokenPanel({ t, me, onDone }: { t: IToken; me: `0x${string}` | 
           r.settling
             ? `${SETTLING_NOTE} If it hasn't filled after an hour, you can take your USDC back below.`
             : r.shares > 0n
-              ? `Bought ${fmtShares(Number(formatUnits(r.shares, 18)))} ${t.symbol}.`
-              : `Your buy of ${t.symbol} went through.`,
+              ? `Minted ${fmtShares(Number(formatUnits(r.shares, 18)))} ${t.symbol}.`
+              : `Your mint of ${t.symbol} went through.`,
         );
       } else {
         const sh = parseUnits(amt, 18);
@@ -110,8 +110,8 @@ export function ITokenPanel({ t, me, onDone }: { t: IToken; me: `0x${string}` | 
         const waiting = Number(formatUnits(r.queuedShares, 18));
         setNote(
           waiting > 0
-            ? `${paid > 0 ? `${usd(paid)} paid now. ` : ""}${fmtShares(waiting)} ${t.symbol} wait in the sale queue and are paid at the price then, usually within minutes, as cash comes back from Hyperliquid.`
-            : `Sold for ${usd(paid)}.`,
+            ? `${paid > 0 ? `${usd(paid)} paid now. ` : ""}${fmtShares(waiting)} ${t.symbol} wait in the redeem queue and are paid at the price then, usually within minutes, as cash comes back from Hyperliquid.`
+            : `Redeemed for ${usd(paid)}.`,
         );
       }
       setAmt("");
@@ -133,9 +133,9 @@ export function ITokenPanel({ t, me, onDone }: { t: IToken; me: `0x${string}` | 
           ? "Enter an amount"
           : side === "Buy"
             ? canBuy
-              ? `Buy ${t.symbol}`
-              : "Buys are paused"
-            : `Sell ${t.symbol}`;
+              ? `Mint ${t.symbol}`
+              : "Minting is paused"
+            : `Redeem ${t.symbol}`;
   const disabled = busy || (!!me && onHyper && (!n || (side === "Buy" ? !canBuy : !canSell)));
 
   return (
@@ -143,7 +143,7 @@ export function ITokenPanel({ t, me, onDone }: { t: IToken; me: `0x${string}` | 
       <div className="tabs" style={{ gap: 32 }}>
         {(["Buy", "Sell"] as const).map((s) => (
           <button key={s} className={side === s ? "on" : undefined} onClick={() => (setSide(s), setAmt(""), setNote(null), setErr(null))}>
-            {s}
+            {s === "Buy" ? "Mint" : "Redeem"}
           </button>
         ))}
       </div>
@@ -183,13 +183,13 @@ export function ITokenPanel({ t, me, onDone }: { t: IToken; me: `0x${string}` | 
         <Row k="Fees" v={side === "Buy" ? (inHype ? "0.05% in the token, plus the HYPE to USDC pool" : "0.05%, kept in the token") : "0.15%, plus up to 1% when cash is short"} />
         {side === "Sell" && freshNum !== null && (
           <div className="dim" style={{ fontSize: 12 }}>
-            {fmtShares(freshNum)} of your {t.symbol} are recent (bought in the last 15 minutes, or until 15 minutes after the last recent shares you received). Selling them now costs 0.25% more, and they can't wait in the sale queue.
+            {fmtShares(freshNum)} of your {t.symbol} are recent (minted in the last 15 minutes, or until 15 minutes after the last recent shares you received). Redeeming them now costs 0.25% more, and they can't wait in the redeem queue.
           </div>
         )}
         <Row k="Max slippage" v={`${SLIPPAGE * 100}%`} />
         {t.status === "settling" && side === "Buy" && <div className="dim" style={{ fontSize: 12 }}>{SETTLING_NOTE}</div>}
-        {t.status === "buys-paused" && <div className="dim" style={{ fontSize: 12 }}>Buying {t.symbol} is paused right now. You can still sell.</div>}
-        {side === "Sell" && <div className="dim" style={{ fontSize: 12 }}>A sale bigger than the cash on hand pays what it can now and queues the rest, paid within minutes.</div>}
+        {t.status === "buys-paused" && <div className="dim" style={{ fontSize: 12 }}>Minting {t.symbol} is paused right now. You can still redeem.</div>}
+        {side === "Sell" && <div className="dim" style={{ fontSize: 12 }}>Redeeming more than the cash on hand pays what it can now and queues the rest, paid within minutes.</div>}
       </div>
 
       <button className="btn btn-white" style={{ width: "100%" }} disabled={disabled} onClick={go}>
@@ -205,7 +205,7 @@ export function ITokenPanel({ t, me, onDone }: { t: IToken; me: `0x${string}` | 
       {waiting.length > 0 && (
         <div style={{ display: "grid", gap: 8, fontSize: 13, marginTop: 14 }}>
           <div className="eyebrow" style={{ fontSize: 10 }}>
-            Your {t.symbol} buys waiting to fill
+            Your {t.symbol} mints waiting to fill
           </div>
           {waiting.map((q) => (
             <div key={String(q.id)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>

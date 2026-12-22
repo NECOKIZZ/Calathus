@@ -291,8 +291,8 @@ export function InverseCert({ t, size = "md", weight, style, onClick, plus }: { 
             {(size === "lg" || plus) && (
               <button
                 className="scard-plus"
-                aria-label={`Buy ${sym}`}
-                title={`Buy ${sym}`}
+                aria-label={`Mint ${sym}`}
+                title={`Mint ${sym}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   go(`/stock/${sym}`);

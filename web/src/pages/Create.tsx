@@ -392,7 +392,7 @@ export function Builder({ first }: { first?: string }) {
         {variants && variants.live > 0 && (
           <div className="dim" style={{ fontSize: 12, marginTop: 10, lineHeight: 1.5 }}>
             {full
-              ? `These holdings already have ${variants.max} live baskets, the most allowed. Buy into one, or change a holding.`
+              ? `These holdings already have ${variants.max} live baskets, the most allowed. Mint into one, or change a holding.`
               : `${variants.live} of ${variants.max} variations of these holdings exist. The next needs a ${usd(baseSeed, 0)} seed and weights at least 10% apart from each.`}
           </div>
         )}

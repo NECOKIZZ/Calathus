@@ -99,7 +99,7 @@ export function DeskPanel({ b, onInKind }: { b: Basket; onInKind: (s: Side) => v
           ? `Switch to ${CURRENT.short}`
           : busy
             ? "Check your wallet…"
-            : `Buy with ${n} ${pay}`;
+            : `Mint with ${n} ${pay}`;
   const quick = pay === "HYPE" ? [1, 5, 20] : [25, 100, 500];
   const row = (k: string, v: string, strong = false) => (
     <div key={k} style={{ display: "flex", justifyContent: "space-between" }}>
@@ -113,7 +113,7 @@ export function DeskPanel({ b, onInKind }: { b: Basket; onInKind: (s: Side) => v
   return (
     <div className="plate plate-lit" style={{ padding: 24, alignSelf: "start", position: "sticky", top: 80 }}>
       <div className="tabs" style={{ gap: 32 }}>
-        <button className="on">Buy</button>
+        <button className="on">Mint</button>
         <button onClick={() => onInKind("Redeem")}>Redeem</button>
       </div>
       <div className="eyebrow" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "28px 0 10px" }}>
@@ -181,7 +181,7 @@ export function DeskPanel({ b, onInKind }: { b: Basket; onInKind: (s: Side) => v
       )}
 
       <p className="dim" style={{ fontSize: 12, margin: "16px 0 0", lineHeight: 1.5 }}>
-        Stocks on {CURRENT.name} trade on Hyperliquid, so a buy is an order: your {pay} waits here, the stocks are delivered at the price feed, and the basket is minted to you.{" "}
+        Stocks on {CURRENT.name} trade on Hyperliquid, so a mint is an order: your {pay} waits here, the stocks are delivered at the price feed, and the basket is minted to you.{" "}
         <button className="btn-text" style={{ fontSize: 12, height: "auto" }} onClick={() => onInKind("Mint")}>
           Pay with the stocks instead
         </button>

@@ -9,7 +9,7 @@ const ago = (at: number, now: number) => {
   return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`;
 };
 
-const VERB: Record<Act["kind"], string> = { Buy: "Bought", Redeem: "Redeemed", Seed: "Seeded", Order: "Ordered", Cancel: "Cancelled" };
+const VERB: Record<Act["kind"], string> = { Buy: "Minted", Redeem: "Redeemed", Seed: "Seeded", Order: "Ordered", Cancel: "Cancelled" };
 
 /** Live activity: every buy, redeem and seed as it happens, newest first (a Markets tab). */
 export function ActivityTab() {
@@ -26,7 +26,7 @@ export function ActivityTab() {
           <span className="act-dot" /> Live
         </span>
         <span className="dim" style={{ fontSize: 13 }}>
-          {example ? `Example activity: the ${CURRENT.name} preview has no contracts yet.` : "Buys, redeems and seeds, read from the chain as they happen."}
+          {example ? `Example activity: the ${CURRENT.name} preview has no contracts yet.` : "Mints, redeems and seeds, read from the chain as they happen."}
         </span>
       </div>
       {error && <div className="modal-err">{error}</div>}
@@ -71,7 +71,7 @@ export function ActivityTab() {
           </tbody>
         </table>
       </div>
-      {!example && !loading && acts.length === 0 && <p className="dim" style={{ fontSize: 13, marginTop: 16 }}>Nothing yet. Every buy, redeem and seed shows here as it happens.</p>}
+      {!example && !loading && acts.length === 0 && <p className="dim" style={{ fontSize: 13, marginTop: 16 }}>Nothing yet. Every mint, redeem and seed shows here as it happens.</p>}
     </div>
   );
 }
