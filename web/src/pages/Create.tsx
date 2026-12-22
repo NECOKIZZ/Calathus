@@ -72,7 +72,7 @@ export function Builder({ first }: { first?: string }) {
 
   const total = chosen.reduce((s, t) => s + (weights[t] ?? 0), 0);
   const weightsOk = total === 100 && chosen.every((t) => (weights[t] ?? 0) >= MIN_W && (weights[t] ?? 0) <= MAX_W);
-  const ok = chosen.length >= 3;
+  const ok = chosen.length >= 2;
   const tokenOf = (t: string): Address => STOCKS[t]?.token ?? inv(t)!.token;
   const legs = (): Leg[] => chosen.map((t) => ({ token: tokenOf(t), symbol: STOCKS[t]?.symbol ?? t, weightBps: (weights[t] ?? 0) * 100 }));
   const usable = chosen.every((t) => STOCKS[t] || inv(t));
@@ -88,9 +88,10 @@ export function Builder({ first }: { first?: string }) {
   // one way to pay: the chain's dollar, alone (the router buys the holdings) or with others (BasketSeeder)
   const dollar = ZAP?.dollar.symbol ?? CURRENT.dollar;
   const together0 = canSeedTogether();
-  const [together, setTogether] = useState(false);
   // Elysium: seed alone through the fill desk, in HYPE (default) or USDC
   const alone0 = !!ZAP || USES_DESK;
+  // One question: how much to seed. A shared seed is used only where a chain can't seed alone.
+  const together = !alone0 && together0;
   const [pay, setPay] = useState<Pay>("HYPE");
   const [hype, setHype] = useState<number | null>(null);
   const [placed, setPlaced] = useState<{ id: bigint | null; symbol: string; cancelled?: boolean } | null>(null);
@@ -104,14 +105,11 @@ export function Builder({ first }: { first?: string }) {
   }, []);
   const [shared, setShared] = useState<{ targetUsd: number; minFirstUsd: number } | null>(null);
   const [sharedErr, setSharedErr] = useState<string | null>(null);
-  useEffect(() => {
-    if (!alone0 && together0) setTogether(true);
-  }, []);
   // variations of the same holdings: at most 5 live, the seed doubling for each ($10, $20, $40, $80, $160)
   const [variants, setVariants] = useState<{ live: number; max: number; nextSeedUsd: number | null; hypeUsd: number | null } | null>(null);
   useEffect(() => {
     setVariants(null);
-    if (PREVIEW || chosen.length < 3 || !usable) return;
+    if (PREVIEW || chosen.length < 2 || !usable) return;
     let on = true;
     variantsOf(chosen.map(tokenOf)).then((v) => on && setVariants(v), () => undefined);
     return () => {
@@ -188,7 +186,7 @@ export function Builder({ first }: { first?: string }) {
   const label = PREVIEW
     ? `Opens when ${CURRENT.short} goes live`
     : !ok
-      ? `Add ${3 - chosen.length} more`
+      ? `Add ${2 - chosen.length} more`
       : !weightsOk
         ? total !== 100
           ? `Weights add up to ${total}%`
@@ -260,7 +258,7 @@ export function Builder({ first }: { first?: string }) {
         )}
         <p className="dim" style={{ fontSize: 13, margin: "14px 0 18px", lineHeight: 1.5 }}>
           {tab === "Stocks"
-            ? `Pick 3 to ${MAX_PICKS} holdings on ${CURRENT.name}. Tap a card to add or remove it.`
+            ? `Pick 2 to ${MAX_PICKS} holdings on ${CURRENT.name}. Tap a card to add or remove it.`
             : PREVIEW
               ? "Each iToken goes up when its stock goes down. Add one to hedge a holding, or to bet against a stock. Examples on this preview."
               : "Each iToken goes up when its stock goes down. Only iTokens whose own $200 seed is full can go in a basket."}
@@ -391,22 +389,12 @@ export function Builder({ first }: { first?: string }) {
                 </span>
               </>
             ) : (
-              <span className="muted">Seed in {dollar}</span>
-            )}
-            {!USES_DESK && together0 && alone0 && (
-              <span className="filters" style={{ height: 30 }}>
-                <button className={!together ? "on" : undefined} onClick={() => setTogether(false)} style={{ height: 26, fontSize: 12 }}>
-                  Alone
-                </button>
-                <button className={together ? "on" : undefined} onClick={() => setTogether(true)} style={{ height: 26, fontSize: 12 }}>
-                  With others
-                </button>
-              </span>
+              <span className="muted">How much to seed, in {dollar}</span>
             )}
           </span>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
             {!(USES_DESK && pay === "HYPE") && <span className="num muted">$</span>}
-            <input className="field num" inputMode="decimal" value={seed} onChange={(e) => setSeed(e.target.value.replace(/[^0-9.]/g, ""))} aria-label={together ? `Your part of the seed in ${dollar}` : `Seed in ${USES_DESK ? pay : dollar}`} style={{ width: 90, height: 34, textAlign: "right", fontSize: 14 }} />
+            <input className="field num" inputMode="decimal" value={seed} onChange={(e) => setSeed(e.target.value.replace(/[^0-9.]/g, ""))} aria-label={together ? `Your part of the seed in ${dollar}` : `How much to seed, in ${USES_DESK ? pay : dollar}`} style={{ width: 90, height: 34, textAlign: "right", fontSize: 14 }} />
             {USES_DESK && pay === "HYPE" && <span className="num muted">HYPE</span>}
           </span>
         </div>
@@ -422,8 +410,8 @@ export function Builder({ first }: { first?: string }) {
             : USES_DESK
               ? `${pay === "HYPE" ? `${seedUsd || 0} HYPE is about ${usd(seedWorth, 2)}. ` : ""}Your ${pay} goes into an order; the stocks are delivered at your weights at the price feed, and the basket is created with you as its creator. Cancel any time before it fills. 1% seed fee, half of it back to you. At least ${usd(minSeed, 0)}${pay === "HYPE" && hype ? ` (${(minSeed / hype).toFixed(2)} HYPE)` : ""}.`
               : noRoute.length
-              ? `${noRoute.join(", ")} can't be bought with ${dollar} yet. Pick another, or seed it with others.`
-              : `Paid in ${dollar}, a dollar token, so the seed doesn't move with prices while it's bought. We buy the holdings at your weights. 1% seed fee, half of it back to you as the creator, plus pool costs. At least ${usd(minSeed, 0)}.`}
+              ? `${noRoute.join(", ")} can't be bought with ${dollar} yet. Pick another.`
+              : `You need at least ${usd(minSeed, 0)} to make the basket live. We buy the holdings at your weights with your ${dollar}. 1% seed fee, half of it back to you as the creator, plus pool costs.`}
         </div>
         <button className="btn btn-lime" disabled={disabled} onClick={create}>
           {label}

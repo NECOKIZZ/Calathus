@@ -58,7 +58,7 @@ function CreateHero() {
         <h1 className="display create-title">
           Build a basket <span className="serif">of stocks.</span>
         </h1>
-        <p className="muted create-lead">Pick 3 to 10 stocks, set the weights and seed it{USES_DESK ? " with HYPE or USDC" : " with $10"}. It's a token from its first block, and it always redeems for the stocks inside.</p>
+        <p className="muted create-lead">Pick 2 to 10 stocks, set the weights and seed it{USES_DESK ? " with HYPE or USDC" : " in dollars"}. It's a token from its first block, and it always redeems for the stocks inside.</p>
         <div className="create-actions">
           <a className="btn btn-lime" href="#/create">
             <Plus size={16} /> Create a basket
