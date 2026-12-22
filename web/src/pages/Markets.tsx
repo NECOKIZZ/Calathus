@@ -3,7 +3,7 @@
 // sit under the list. Each tab has its own address (#/markets/stocks) so a link can open it.
 import { useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
-import { BASKETS, STOCKS, PRICES_AT, usd } from "../data";
+import { BASKETS, STOCKS, PRICES_AT, usd, type Basket } from "../data";
 import { round } from "../league";
 import { BasketTable } from "../components/BasketTable";
 import { FlipCert } from "../components/Cert";
@@ -18,17 +18,19 @@ import { Seeding } from "./Seeding";
 import { OutcomesTab } from "./Outcomes";
 import { HAS_OUTCOMES } from "../outcomes";
 
-const TAGS: Record<string, string[]> = {
-  "ai-kings": ["Tech", "Chips"],
-  "core-four": ["Core"],
-  "big-tech": ["Tech", "Core"],
-  "chip-stack": ["Chips"],
-  frontier: ["Bold"],
-  steady: ["Core"],
-  memory: ["Chips"],
-  "big-seven": ["Tech", "Core"],
-};
-const FILTERS = ["Any", "Tech", "Chips", "Core", "Bold"];
+// how the Baskets list can be ordered; every basket has these, made by anyone
+const SORTS = ["Biggest", "Newest", "Best 30 days"] as const;
+type SortKey = (typeof SORTS)[number];
+const heldUsd = (b: Basket) => (b.address ? b.price * (b.supply ?? 0) : b.staked);
+const month = (b: Basket) => (b.history.length > 1 ? b.history[b.history.length - 1] / b.history[0] - 1 : 0);
+function sorted(by: SortKey) {
+  // the factory lists baskets oldest first, so its order reversed is newest first
+  const list = BASKETS.map((b, i) => ({ b, i }));
+  if (by === "Newest") list.sort((x, y) => y.i - x.i);
+  else if (by === "Best 30 days") list.sort((x, y) => month(y.b) - month(x.b));
+  else list.sort((x, y) => heldUsd(y.b) - heldUsd(x.b));
+  return list.map((x) => x.b);
+}
 
 export const MARKET_TABS = [
   { key: "baskets", label: "Baskets" },
@@ -89,10 +91,10 @@ const hhmm = (t: number | string) => new Date(t).toUTCString().slice(17, 22);
 export function Markets({ tab: tabIn }: { tab?: string }) {
   const tab: TabKey = (MARKET_TABS.find((x) => x.key === tabIn)?.key ?? "baskets") as TabKey;
   const st = useBasketStatus();
-  const [f, setF] = useState("Any");
+  const [by, setBy] = useState<SortKey>("Biggest");
   const r = round();
   const movers = [...BASKETS].sort((a, b) => Math.abs(b.change24h) - Math.abs(a.change24h)).slice(0, 5);
-  const rows = BASKETS.filter((b) => f === "Any" || TAGS[b.id]?.includes(f));
+  const rows = sorted(by);
   // the factory lists baskets oldest first; the demo list is in the order they were "made"
   const newest = [...BASKETS].reverse().slice(0, 6);
   // held in baskets: from the chain when live (NAV × shares); a demo estimate in preview
@@ -139,9 +141,9 @@ export function Markets({ tab: tabIn }: { tab?: string }) {
           <div className="mk-split">
             <div style={{ minWidth: 0 }}>
               <div className="mk-tools">
-                <div className="filters">
-                  {FILTERS.map((x) => (
-                    <button key={x} className={f === x ? "on" : undefined} onClick={() => setF(x)}>
+                <div className="filters" role="group" aria-label="Sort baskets">
+                  {SORTS.map((x) => (
+                    <button key={x} className={by === x ? "on" : undefined} aria-pressed={by === x} onClick={() => setBy(x)}>
                       {x}
                     </button>
                   ))}
