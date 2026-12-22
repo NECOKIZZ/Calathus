@@ -6,6 +6,7 @@ import { MULTICALL3, multicallBatch, rpcTransport, retryRateLimit, txEnd, txStar
 import { CURRENT, DEPLOYMENT, LOCAL_FORK, TARGET } from "./chains";
 import { walletClient } from "./wallet";
 import { unpricedLegs, waitingMinShares } from "./zapLogic";
+import { plainRevert, reasonOf } from "./errors";
 import { stockByToken } from "./data";
 
 /** Creator fee a new basket gets unless its creator picks another (0 to 0.5% on chain). */
@@ -192,6 +193,18 @@ export type OnStep = (steps: Step[]) => void;
 
 /** Send each step in turn, waiting for each to land (on `waiter`, this chain's client unless a page
  *  talks to another chain). Returns each step's receipt (null for a step that needed no transaction). */
+/** A transaction that was mined but reverted carries no reason in its receipt. Replay it as a call
+ *  against the latest state to read why; if the replay passes, say so plainly. */
+async function minedRevert(hash: `0x${string}`, label: string): Promise<Error> {
+  try {
+    const tx = await client.getTransaction({ hash });
+    await client.call({ account: tx.from, to: tx.to ?? undefined, data: tx.input, value: tx.value });
+    return new Error(`${label} was refused on chain, and trying it again now would pass. Try again.`);
+  } catch (e) {
+    return new Error(`${label} was refused on chain: ${reasonOf(e, ZAP?.dollar.symbol)}`);
+  }
+}
+
 export async function run(
   steps: { label: string; go: () => Promise<`0x${string}` | null> }[],
   onStep: OnStep,
@@ -214,7 +227,7 @@ export async function run(
         view[i].hash = hash;
         show();
         rc = await waiter.waitForTransactionReceipt({ hash });
-        if (rc.status !== "success") throw new Error(`${steps[i].label} failed on chain`);
+        if (rc.status !== "success") throw await minedRevert(hash, steps[i].label);
       }
       receipts.push(rc);
       view[i].state = "done";
@@ -552,17 +565,14 @@ export async function quoteZap(b: LiveBasket, side: "buy" | "sell", amount: bigi
 /** Create a basket with dollars: the router buys the seed at the weights and creates it for you. */
 /** A plain-text revert (a token's require message) in words. */
 export function revertWords(msg: string): string {
-  const m = msg.toLowerCase();
-  if (m.includes("exceeds balance")) return `This wallet doesn't hold enough ${ZAP?.dollar.symbol ?? "dollars"} for this seed. Lower the seed, or switch to the wallet that holds your ${ZAP?.dollar.symbol ?? "dollars"}.`;
-  if (m.includes("exceeds allowance") || m.includes("insufficient allowance")) return "The approval didn't cover this amount. Try again and approve in your wallet.";
-  return msg ? `The basket couldn't be created: ${msg}` : "The basket couldn't be created, and the chain gave no reason.";
+  return plainRevert(msg, ZAP?.dollar.symbol);
 }
 
 /** A basket-creation revert in words, where the contract says why. */
 function createReason(e: unknown): string | null {
   const err = (e as { walk?: (f: (x: unknown) => boolean) => unknown }).walk?.((x) => !!(x as { data?: { errorName?: string } })?.data?.errorName) as { data?: { errorName: string; args?: readonly unknown[] } } | undefined;
   const d = err?.data;
-  if (!d) return null;
+  if (!d) return reasonOf(e, ZAP?.dollar.symbol);
   const usd = (x: unknown) => `$${(Number(x as bigint) / 1e18).toFixed(2)}`;
   switch (d.errorName) {
     case "SeedTooSmall":
@@ -585,11 +595,9 @@ function createReason(e: unknown): string | null {
       return "One of the iTokens hasn't finished its seed yet, so it can't go into a basket.";
     case "Frozen":
       return "One of the iTokens is paused while its money moves between chains. Try again once it reopens.";
-    case "Error":
-    case "Panic":
-      return revertWords(String(d.args?.[0] ?? ""));
   }
-  return `The basket couldn't be created: ${d.errorName}${d.args?.length ? ` (${d.args.map(String).join(", ")})` : ""}.`;
+  // everything else through the shared reader, so the reason reads the same as on every other screen
+  return reasonOf(e, ZAP?.dollar.symbol);
 }
 
 export async function zapCreate(p: { name: string; symbol: string; thesis: string; legs: Leg[]; usdIn: bigint; owner: Address; mode?: number }, slippage: number, onStep: OnStep): Promise<Address> {

@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from "react";
 import { createWalletClient, custom, type EIP1193Provider } from "viem";
 import { CURRENT, LOCAL_FORK, TARGET } from "./chains";
-import { isRateLimit } from "./rpc";
+import { reasonOf } from "./errors";
 
 export interface WalletInfo {
   id: string; //    rdns, e.g. io.metamask
@@ -160,58 +160,9 @@ export function walletClient() {
 
 export const onRightChain = (s: State) => s.chainId === TARGET.id;
 
-// the contracts' own errors, in plain words
-const REASONS: Record<string, string> = {
-  BadName: "The name or ticker isn't allowed. Use 2–32 characters and a 2–8 letter ticker.",
-  BadTokenCount: "A basket holds 2 to 10 stocks and iTokens.",
-  TooFewStocks: "A basket needs at least 2 stocks or funds.",
-  BadWeight: "Each weight must be between 5% and 50%.",
-  WeightsNotFull: "The weights must add up to 100%.",
-  NotAllowed: "One of these stocks isn't allowed in baskets on this chain.",
-  BasketTooSimilar: "A basket with these stocks and almost these weights already exists. Change a weight or a stock.",
-  TooManyVariants: "There are already too many baskets of exactly these stocks.",
-  NoPrice: "One of these stocks has no usable price right now (markets closed or paused). Try again later.",
-  SeedTooSmall: "The seed is under this basket's minimum. Raise it to the amount shown.",
-  SeedOffWeights: "The seed doesn't match the weights at today's prices. Try again.",
-  BadTransfer: "A token moved less than expected (a fee-on-transfer token?).",
-  ZeroShares: "Enter more than zero shares.",
-  TooMuch: "Prices moved: minting now needs more than you allowed. Try again.",
-  TooLittle: "Redeeming now gives less than expected. Try again.",
-  NotMintable: "One of this basket's stocks is paused for new mints. You can still redeem.",
-  ModeNotLive: "That basket mode isn't live yet.",
-  TooFewShares: "Prices moved more than your 1% limit before the buy landed. Nothing was spent; try again.",
-  TooLittleOut: "Prices moved more than your 1% limit before the sale landed. Nothing was sold; try again.",
-  TokenUnavailable: "One of this basket's stocks is paused right now, so it can't be sold for dollars. Redeem in kind instead.",
-  NoPool: "One of this basket's stocks has no dollar pool. Use in kind.",
-  InverseNotLive: "One of these iTokens hasn't finished its $200 seed yet. Only seeded iTokens can go into a basket.",
-  HypePriceStale: "Basket creation is paused until today's HYPE price is posted. Try again soon.",
-  TooSmall: "Your first commitment must be at least 10% of the seed target.",
-  QueueTooSmall: "A buy or sale that has to wait must be at least $10 (or one whole share). Try a bigger amount, or wait a few seconds and try again.",
-  MintTooSmall: "The smallest buy is $1.",
-  Paused: "Buying this iToken is paused right now. You can still sell.",
-  HeartbeatMissed: "Buying is paused until the token's daily check-in lands. You can still sell.",
-  Stale: "Hyperliquid's price for this token is out of date right now. Try again in a minute.",
-  TooLittleShares: "The price moved more than your 1% limit. Nothing was spent; try again.",
-  TooLittlePayout: "The price moved more than your 1% limit. Nothing was sold; try again.",
-  NotSeeded: "This iToken hasn't finished its $200 seed yet.",
-  FreshShares: "Shares bought in the last 15 minutes can't wait in the sale queue. Sell a smaller amount now (0.25% extra on recent shares) or try again 15 minutes after your last buy.",
-  NotDue: "You can take a waiting buy back an hour after you sent it.",
-  NotOwner: "Only the wallet that placed it can do this.",
-  NotPayer: "Only the wallet that paid can take this buy back.",
-  AlreadyDone: "This buy already went through or was taken back.",
-  LegsClosed: "One of this basket's iTokens is still closed, so the waiting buy can't go through yet.",
-};
-
+/** Why something failed, in words: the shared reader in errors.ts, used by every screen. */
 export function friendly(e: unknown): string {
-  const err = e as { code?: number; shortMessage?: string; message?: string; cause?: { code?: number; data?: { errorName?: string } } };
-  if (err?.code === 4001 || err?.cause?.code === 4001) return "You declined in your wallet.";
-  const name = err?.cause?.data?.errorName ?? Object.keys(REASONS).find((k) => (err?.shortMessage ?? err?.message ?? "").includes(k + "("));
-  if (name && REASONS[name]) return REASONS[name];
-  if (err?.code === -32002) return "Your wallet already has a request open. Check it.";
-  if (isRateLimit(e)) return "The network is busy right now. Wait a few seconds and try again.";
-  const m = err?.shortMessage ?? err?.message ?? String(e);
-  if (/exceeds balance/i.test(m)) return "This wallet doesn't hold enough for this. Lower the amount, or switch to the wallet that holds your dollars.";
-  return m.length > 180 ? m.slice(0, 180) + "…" : m;
+  return reasonOf(e);
 }
 
 export const shortAddr = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
