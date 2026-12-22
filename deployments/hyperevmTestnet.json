@@ -27,7 +27,7 @@
     }
    ],
    "configured": true,
-   "configuredFor": "0xea629a687bf01fe35ee194c22c46a340e6f72159/0x45766d5076a6f4aa0b4187e01999418cfdf60b4f"
+   "configuredFor": "0x01babf6189e129224a43d22b82dc827bacc7558a/0x11a1d75634f1e3b3fc8e754f5a774b75ff7cf7fa"
   },
   "AAPL": {
    "underlying": "AAPL",
@@ -50,7 +50,7 @@
     }
    ],
    "configured": true,
-   "configuredFor": "0xea629a687bf01fe35ee194c22c46a340e6f72159/0x45766d5076a6f4aa0b4187e01999418cfdf60b4f"
+   "configuredFor": "0x01babf6189e129224a43d22b82dc827bacc7558a/0x11a1d75634f1e3b3fc8e754f5a774b75ff7cf7fa"
   },
   "MSFT": {
    "underlying": "MSFT",
@@ -73,7 +73,7 @@
     }
    ],
    "configured": true,
-   "configuredFor": "0xea629a687bf01fe35ee194c22c46a340e6f72159/0x45766d5076a6f4aa0b4187e01999418cfdf60b4f"
+   "configuredFor": "0x01babf6189e129224a43d22b82dc827bacc7558a/0x11a1d75634f1e3b3fc8e754f5a774b75ff7cf7fa"
   },
   "GOOGL": {
    "underlying": "GOOGL",
@@ -96,7 +96,7 @@
     }
    ],
    "configured": true,
-   "configuredFor": "0xea629a687bf01fe35ee194c22c46a340e6f72159/0x45766d5076a6f4aa0b4187e01999418cfdf60b4f"
+   "configuredFor": "0x01babf6189e129224a43d22b82dc827bacc7558a/0x11a1d75634f1e3b3fc8e754f5a774b75ff7cf7fa"
   },
   "AMZN": {
    "underlying": "AMZN",
@@ -119,7 +119,7 @@
     }
    ],
    "configured": true,
-   "configuredFor": "0xea629a687bf01fe35ee194c22c46a340e6f72159/0x45766d5076a6f4aa0b4187e01999418cfdf60b4f"
+   "configuredFor": "0x01babf6189e129224a43d22b82dc827bacc7558a/0x11a1d75634f1e3b3fc8e754f5a774b75ff7cf7fa"
   },
   "META": {
    "underlying": "META",
@@ -142,7 +142,7 @@
     }
    ],
    "configured": true,
-   "configuredFor": "0xea629a687bf01fe35ee194c22c46a340e6f72159/0x45766d5076a6f4aa0b4187e01999418cfdf60b4f"
+   "configuredFor": "0x01babf6189e129224a43d22b82dc827bacc7558a/0x11a1d75634f1e3b3fc8e754f5a774b75ff7cf7fa"
   },
   "TSLA": {
    "underlying": "TSLA",
@@ -165,7 +165,7 @@
     }
    ],
    "configured": true,
-   "configuredFor": "0xea629a687bf01fe35ee194c22c46a340e6f72159/0x45766d5076a6f4aa0b4187e01999418cfdf60b4f"
+   "configuredFor": "0x01babf6189e129224a43d22b82dc827bacc7558a/0x11a1d75634f1e3b3fc8e754f5a774b75ff7cf7fa"
   }
  },
  "dollar": {
@@ -232,6 +232,13 @@
  "quoter": "0x9eABDE2664c5C7Ad2b647dd112BCA5955f873f63",
  "retired": [
   {
+   "factory": "0xea629a687bf01fe35ee194c22c46a340e6f72159",
+   "zap": "0x45766d5076a6f4aa0b4187e01999418cfdf60b4f",
+   "seeder": "0x647d40624a8d81362807201ad0ceb0acb22d99d3",
+   "league": "0x858cdb7344cca0666e35f1fda02ff76ba47da27d",
+   "why": "replaced 22 Dec 2026 by a factory and router that take outcome tokens in Wild baskets (PR 51)"
+  },
+  {
    "factory": "0x6a2189080d7a0bbe18b3e235a07f9b446e6b8078",
    "zap": "0xd800681ad4790f7f7bdadae109f1557e132797cf",
    "seeder": "0x1be293bbfc22e828ccea50e5d8db4f262070b2f0",
@@ -246,8 +253,10 @@
    "why": "replaced 21 Dec 2026 by clone-based baskets (BasketVault minimal clones)"
   }
  ],
- "factory": "0xea629a687bf01fe35ee194c22c46a340e6f72159",
- "zap": "0x45766d5076a6f4aa0b4187e01999418cfdf60b4f",
- "seeder": "0x647d40624a8d81362807201ad0ceb0acb22d99d3",
- "league": "0x858cdb7344cca0666e35f1fda02ff76ba47da27d"
+ "factory": "0x01babf6189e129224a43d22b82dc827bacc7558a",
+ "zap": "0x11a1d75634f1e3b3fc8e754f5a774b75ff7cf7fa",
+ "seeder": "0x372b93b12c3c182e6f0605567fe37ae26c7f84a9",
+ "league": "0x1e7eb2460722a372c85d332dc76c15b02846cc3b",
+ "outcomeAdapter": "0x341279adeee2503a676d2f6dc8903df616c9989c",
+ "outcomeZap": "0x1dd5e6959330f16769a006528200db59b29b3917"
 }
