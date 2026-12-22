@@ -26,6 +26,8 @@ export interface TokenTx {
   usd: number | null;
   who?: Address; //    the wallet, where the event names one
   hash?: string; //    HyperEVM transaction
+  nav?: number; //     a checkpoint's value per share, in dollars
+  px?: number; //      a checkpoint's stock price on Hyperliquid (the perp mark the short trades at)
 }
 
 const events = parseAbi([
@@ -125,6 +127,8 @@ function describe(
           ? "Daily reset to 1×"
           : "Checkpoint after a rebalance",
         usd: null,
+        nav: d18(b("navPerShare")),
+        px: d18(b("markPx")),
       };
   }
   return null;
@@ -223,4 +227,47 @@ export async function readTokenActivity(
     // Hyperliquid unreachable: the HyperEVM side still shows
   }
   return { txs: out.sort((a, b) => b.at - a.at), complete };
+}
+
+/** One point of the token's tracking record: its value per share and the stock's price, at a time. */
+export interface TrackPoint {
+  at: number; // unix seconds
+  nav: number; // dollars per share
+  px: number; // the stock's price on Hyperliquid
+}
+
+const checkpointAbi = parseAbi([
+  "function checkpointNavPerShare() view returns (uint256)",
+  "function checkpointMarkPx() view returns (uint256)",
+  "function lastCheckpointAt() view returns (uint256)",
+  "function navPerShare() view returns (uint256)",
+  "function state() view returns ((int256 signedNotionalUsd, int256 perpAccountValueUsd, uint256 spotUsdcUsd, uint256 markPx, uint256 spotPx, uint64 coreTime, uint64 l1Block))",
+]);
+
+/** The token's checkpoints, oldest first: every one the log scan has read in this browser, plus the
+ *  latest straight from the contract, so the record has a start even before the scan reaches it; and
+ *  last, now: the token's value per share and the mark it reads itself, the same ones its own
+ *  tracking check uses. */
+export async function readTrackRecord(token: Address): Promise<TrackPoint[]> {
+  const pts = new Map<number, TrackPoint>();
+  const saved = readCache<Saved>(`activity:${token.toLowerCase()}`);
+  for (const t of saved?.txs ?? [])
+    if (t.kind === "checkpoint" && t.nav && t.px) pts.set(t.at, { at: t.at, nav: t.nav, px: t.px });
+  if (hyper) {
+    try {
+      const [nav, px, at, navNow, s] = await Promise.all([
+        hyper.readContract({ address: token, abi: checkpointAbi, functionName: "checkpointNavPerShare" }),
+        hyper.readContract({ address: token, abi: checkpointAbi, functionName: "checkpointMarkPx" }),
+        hyper.readContract({ address: token, abi: checkpointAbi, functionName: "lastCheckpointAt" }),
+        hyper.readContract({ address: token, abi: checkpointAbi, functionName: "navPerShare" }),
+        hyper.readContract({ address: token, abi: checkpointAbi, functionName: "state" }),
+      ]);
+      if (nav > 0n && px > 0n && at > 0n) pts.set(Number(at), { at: Number(at), nav: d18(nav), px: d18(px) });
+      const now = Math.floor(Date.now() / 1000);
+      if (navNow > 0n && s.markPx > 0n && now > Number(at)) pts.set(now, { at: now, nav: d18(navNow), px: d18(s.markPx) });
+    } catch {
+      // unreadable right now: the scanned checkpoints still draw
+    }
+  }
+  return [...pts.values()].sort((a, b) => a.at - b.at);
 }

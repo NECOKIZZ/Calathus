@@ -534,10 +534,12 @@
   height: 0;
   border-top: 2px solid var(--accent);
 }
-.legend i.lg-stock {
+.legend i.lg-dot {
+  border-top: 2px dotted var(--accent);
+}
+.legend i.lg-inv {
   margin-left: 10px;
-  border-top: 1.5px solid var(--text-2);
-  opacity: 0.6;
+  border-top: 2px solid var(--text-2);
 }
 .legend i.lg-dash {
   margin-left: 10px;

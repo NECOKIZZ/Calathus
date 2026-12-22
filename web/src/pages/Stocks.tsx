@@ -39,7 +39,7 @@ import { SeedActions } from "./Seeding";
 import { SeedBar } from "../components/SeedBar";
 import { useWallet } from "../wallet";
 import { readCache, writeCache } from "../cache";
-import { readTokenActivity, type TokenTx } from "../itokenActivity";
+import { readTokenActivity, readTrackRecord, type TokenTx, type TrackPoint } from "../itokenActivity";
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const iPrice = (p: number) => usd(p, p < 10 ? 4 : 2);
@@ -637,6 +637,7 @@ function StockBody({ s }: { s: Stock }) {
 function ITokenBody({ v }: { v: ITokenView }) {
   const t = v.stock.ticker;
   const short = useShort(v);
+  const track = useTrack(v);
   const [view, setView] = useState<"price" | "band">("price");
   const month =
     v.history.length > 1
@@ -699,7 +700,7 @@ function ITokenBody({ v }: { v: ITokenView }) {
           }
         />
       </div>
-      {(v.ideal.length > 1 || short.s) && (
+      {(track.length > 1 || short.s) && (
         <div className="tok-chart">
           <div className="tok-chart-head">
             <div className="tok-views" role="tablist" aria-label="Chart">
@@ -722,9 +723,8 @@ function ITokenBody({ v }: { v: ITokenView }) {
             </div>
             {view === "price" ? (
               <span className="legend">
-                <i className="lg-solid" /> {v.symbol}
-                <i className="lg-stock" /> {t}
-                <i className="lg-dash" /> Exact −1× {t}
+                <i className="lg-dot" /> {v.symbol}
+                <i className="lg-inv" /> {t} (inverted)
               </span>
             ) : (
               <span className="mono dim">
@@ -735,16 +735,16 @@ function ITokenBody({ v }: { v: ITokenView }) {
           {view === "band" ? (
             <LeverageBand v={v} s={short.s} />
           ) : (
-            v.ideal.length > 1 && (
-              <TwoLines a={v.history} b={v.ideal} c={v.stockLine} />
-            )
+            track.length > 1 && <TrackChart pts={track} />
           )}
           {!v.example && view === "price" && (
             <p className="dim" style={{ fontSize: 12, marginTop: 10 }}>
-              {v.symbol}'s own line starts at today's price, the dot, and grows
-              from here. The grey line is {t} itself and the dashed line is
-              exact −1× {t}, both from the same start, so they mirror each
-              other.
+              Dotted: {v.symbol}'s value per share. Solid: {t} (inverted), the
+              price {v.symbol}'s short trades at on Hyperliquid, turned upside
+              down from the same start. If {v.symbol} tracks exactly −1×, the
+              two lines sit on top of each other, and any space between them is
+              drift. A point is added at each daily reset and rebalance, and the
+              last one is now.
             </p>
           )}
         </div>
@@ -1015,87 +1015,82 @@ function LeverageBand({ v, s }: { v: ITokenView; s: Short | null }) {
   );
 }
 
-/** The token (solid), exact −1× (dashed) and the stock itself (thin grey), on one scale. */
-function TwoLines({
-  a,
-  b,
-  c = [],
-}: {
-  a: number[];
-  b: number[];
-  c?: number[];
-}) {
-  const all = [...a, ...b, ...c];
-  const min = Math.min(...all);
-  const max = Math.max(...all);
+/** One point on the tracking chart: the token's value and where exact −1× says it should be. */
+interface TrackPt {
+  x: number; //      time (or day number for an example)
+  token: number; //  the token's value per share
+  target: number; // the stock, inverted, from the same start
+}
+
+/** The token's record against the stock inverted. A live token draws its checkpoints (read from
+ *  the chain) and now; −1× compounds at each checkpoint, as the token's own daily reset does. */
+function useTrack(v: ITokenView): TrackPt[] {
+  const [rec, setRec] = useState<TrackPoint[]>([]);
+  const token = v.token;
+  useEffect(() => {
+    if (v.example || !token) return;
+    let on = true;
+    const read = () => readTrackRecord(token).then((r) => on && setRec(r), () => {});
+    read();
+    const id = poll(read, 60_000);
+    return () => {
+      on = false;
+      clearInterval(id);
+    };
+  }, [token, v.example]);
+  if (v.example) return v.history.map((h, i) => ({ x: i, token: h, target: v.ideal[i] ?? h }));
+  const pts = rec;
+  if (pts.length < 2) return [];
+  const out: TrackPt[] = [{ x: pts[0].at, token: pts[0].nav, target: pts[0].nav }];
+  for (let i = 1; i < pts.length; i++) {
+    const prev = out[i - 1].target;
+    out.push({ x: pts[i].at, token: pts[i].nav, target: prev * (1 - (pts[i].px / pts[i - 1].px - 1)) });
+  }
+  return out;
+}
+
+/** Two lines on one scale and one time axis: the token (dotted) and the stock inverted (solid). */
+function TrackChart({ pts }: { pts: TrackPt[] }) {
+  const all = pts.flatMap((p) => [p.token, p.target]);
+  let min = Math.min(...all);
+  let max = Math.max(...all);
+  // a flat record still gets a little room, so a tiny gap isn't blown up to the full height
+  const pad = Math.max((max - min) * 0.15, ((max + min) / 2) * 0.002);
+  min -= pad;
+  max += pad;
   const W = 760;
   const H = 220;
-  const y = (x: number) => H - ((x - min) / (max - min || 1)) * (H - 4) - 2;
-  // A series shorter than the other ends at the same right edge: a token only days old draws its
-  // days at the end, and a single price is a dot.
-  const pts = (d: number[], n: number) =>
-    d
-      .map(
-        (x, i) =>
-          `${(((n - d.length + i) / (n - 1)) * W).toFixed(1)},${y(x).toFixed(1)}`,
-      )
-      .join(" ");
-  const n = Math.max(a.length, b.length, c.length);
+  const x0 = pts[0].x;
+  const span = pts[pts.length - 1].x - x0 || 1;
+  const X = (x: number) => (((x - x0) / span) * W).toFixed(1);
+  const Y = (y: number) => (H - ((y - min) / (max - min || 1)) * (H - 4) - 2).toFixed(1);
+  const line = (k: "token" | "target") => pts.map((p) => `${X(p.x)},${Y(p[k])}`).join(" ");
   return (
-    <div style={{ position: "relative" }}>
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        preserveAspectRatio="none"
-        style={{ display: "block", width: "100%", height: H }}
-        aria-hidden
-      >
-        {c.length > 1 && (
-          <polyline
-            points={pts(c, n)}
-            fill="none"
-            stroke="var(--text-2)"
-            strokeOpacity={0.6}
-            strokeWidth={1.4}
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-          />
-        )}
-        <polyline
-          points={pts(b, n)}
-          fill="none"
-          stroke="var(--text-3)"
-          strokeWidth={1.4}
-          strokeDasharray="4 4"
-          vectorEffect="non-scaling-stroke"
-        />
-        {a.length > 1 && (
-          <polyline
-            points={pts(a, n)}
-            fill="none"
-            stroke="var(--accent)"
-            strokeWidth={2}
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-          />
-        )}
-      </svg>
-      {a.length === 1 && (
-        <span
-          aria-hidden
-          style={{
-            position: "absolute",
-            right: 0,
-            top: y(a[0]),
-            width: 9,
-            height: 9,
-            marginTop: -4.5,
-            marginRight: -4.5,
-            borderRadius: "50%",
-            background: "var(--accent)",
-          }}
-        />
-      )}
-    </div>
+    <svg
+      viewBox={`0 0 ${W} ${H}`}
+      preserveAspectRatio="none"
+      style={{ display: "block", width: "100%", height: H }}
+      aria-hidden
+    >
+      <polyline
+        points={line("target")}
+        fill="none"
+        stroke="var(--text-2)"
+        strokeWidth={1.6}
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
+      <polyline
+        points={line("token")}
+        fill="none"
+        stroke="var(--accent)"
+        strokeWidth={2.2}
+        strokeDasharray="2 4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
   );
 }
 

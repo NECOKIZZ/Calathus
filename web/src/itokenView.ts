@@ -49,7 +49,6 @@ export interface ITokenView {
   change24h: number; //       −1× the stock's day, which is what the token is built to do
   history: number[]; //       30 days of share prices
   ideal: number[]; //         exactly −1× the stock each day, from the same start
-  stockLine: number[]; //     the stock's own closes on the same scale, from the same start
   gapAvg: number | null; //   average daily miss against exact −1×, in %
   gapMax: number | null; //   the worst day's miss, in %
   example: boolean; //        true on a preview chain: made from the stock's moves, not read from a token
@@ -67,9 +66,6 @@ function inverseOf(h: number[], start: number) {
   return out;
 }
 
-/** The stock's closes rebased to start at `start`, so it can share the chart with its −1× line. */
-const rebase = (h: number[], start: number) => (h.length && h[0] ? h.map((x) => (x / h[0]) * start) : []);
-
 /** The example token: −1× each day plus a small daily miss, like the 19 Dec simulation's (a few
  *  hundredths of a percent, from fees and the daily reset landing a little off the close). */
 function exampleOf(t: string) {
@@ -82,7 +78,7 @@ function exampleOf(t: string) {
     history.push(history[i - 1] * (1 + day + (r() - 0.55) * 0.0012));
   }
   const gaps = history.slice(1).map((v, i) => Math.abs(v / history[i] - 1 - (ideal[i + 1] / ideal[i] - 1)) * 100);
-  return { history, ideal, stockLine: rebase(h, ideal[0]), gapAvg: gaps.reduce((s, g) => s + g, 0) / gaps.length, gapMax: Math.max(...gaps) };
+  return { history, ideal, gapAvg: gaps.reduce((s, g) => s + g, 0) / gaps.length, gapMax: Math.max(...gaps) };
 }
 
 // ------------------------------------------------------------------ the store
@@ -157,9 +153,7 @@ export function iTokenOf(t: string): ITokenView | null {
   const price = live?.navUsd ?? live?.lastNavUsd ?? null;
   const priceSettling = !!live && live.navUsd === null && price !== null;
   // No price history is kept on chain yet: the line is −1× the stock's closes, ending at today's NAV.
-  const closes = stockHistory(t);
-  const ideal = price ? inverseOf(closes, 1).map((v, _, a) => (v / a[a.length - 1]) * price) : [];
-  const stockLine = ideal.length ? rebase(closes, ideal[0]) : [];
+  const ideal = price ? inverseOf(stockHistory(t), 1).map((v, _, a) => (v / a[a.length - 1]) * price) : [];
   // The token's own line starts at its first stored price; until then it's today's price alone.
-  return { symbol, stock, token, status, price: price ?? 0, priceSettling, change24h, history: price ? [price] : [], ideal, stockLine, gapAvg: null, gapMax: null, example: false, live, seed };
+  return { symbol, stock, token, status, price: price ?? 0, priceSettling, change24h, history: price ? [price] : [], ideal, gapAvg: null, gapMax: null, example: false, live, seed };
 }
