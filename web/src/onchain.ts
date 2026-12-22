@@ -440,7 +440,7 @@ export async function zapIn(b: LiveBasket, usdIn: bigint, owner: Address, slippa
     [
       approveStep(ZAP.dollar.token, ZAP.dollar.symbol, router, usdIn, owner),
       {
-        label: `Buy ${b.symbol}`,
+        label: `Mint ${b.symbol}`,
         go: async () => {
           if (!queue) {
             const s = await simIn(b, usdIn, split, owner);
@@ -539,7 +539,7 @@ export async function zapOut(b: LiveBasket, shares: bigint, owner: Address, navU
     [
       approveStep(b.address, b.symbol, ZAP.router, shares, owner),
       {
-        label: `Sell ${b.symbol}`,
+        label: `Redeem ${b.symbol}`,
         go: async () => {
           const s = await simOut(b, shares, owner, navUsd);
           got = s.result;
@@ -609,7 +609,7 @@ export async function zapCreate(p: { name: string; symbol: string; thesis: strin
     [
       approveStep(ZAP.dollar.token, ZAP.dollar.symbol, ZAP.router, p.usdIn, p.owner),
       {
-        label: "Buy the seed and create",
+        label: "Create the basket",
         go: async () => {
           const firstBps = legs.map(() => 10_000);
           const sim = await client.simulateContract({ account: p.owner, address: ZAP.router, abi: zapAbi, functionName: "zapCreate", args: [args, p.usdIn, firstBps, 1n] }).catch((e) => {

@@ -53,7 +53,7 @@ export function BasketTable({ rows = BASKETS, compact = false }: { rows?: Basket
               {!compact && <td className="r num hide-md">{usd(b.staked, 0)}</td>}
               <td className="r hide-sm">
                 <a href={`#/basket/${b.id}`} className="btn-text" style={{ height: "auto", fontSize: 14 }} onClick={(e) => e.stopPropagation()}>
-                  Buy
+                  Mint
                 </a>
               </td>
             </tr>
