@@ -8,6 +8,7 @@ import { SeedPage } from "./pages/Seeding";
 import { BasketPage } from "./pages/Basket";
 import { League } from "./pages/League";
 import { Portfolio } from "./pages/Portfolio";
+import { OutcomePage } from "./pages/Outcomes";
 import { WalletModal } from "./components/WalletUi";
 import { useBasketStatus } from "./baskets";
 import { usePriceStatus } from "./prices";
@@ -78,6 +79,8 @@ export default function App() {
       <Markets tab="stocks" />
     ) : route[0] === "stock" && route[1] ? (
       <StockPage key={tickerFrom(route[1])?.replace(/^i/, "")} t={tickerFrom(route[1])!} />
+    ) : route[0] === "outcome" && route[1] ? (
+      <OutcomePage id={route[1]} />
     ) : route[0] === "league" ? (
       <League />
     ) : route[0] === "seed" && route[1] ? (
