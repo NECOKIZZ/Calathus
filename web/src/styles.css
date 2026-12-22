@@ -1993,34 +1993,60 @@ img {
   --down: #dc2626;
   color-scheme: light;
   color: var(--text);
-  border: 1px solid var(--line-2);
-  border-radius: 10px;
+  border: 1px solid rgba(11, 12, 14, 0.12);
+  border-radius: 12px;
   background: var(--bg);
-  box-shadow: var(--card-shadow);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 2px 6px rgba(11, 12, 14, 0.06), 0 30px 70px -24px rgba(11, 12, 14, 0.35);
   overflow: hidden;
 }
+/* a macOS window: red, yellow and green lights, the page's address centred in the bar */
 .shot-bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: 64px 1fr 64px;
   align-items: center;
-  gap: 14px;
-  height: 36px;
+  height: 40px;
   padding: 0 14px;
   border-bottom: 1px solid var(--line);
-  background: var(--bg-1);
+  background: linear-gradient(#fbfbf9, #f0f0ec);
 }
 .shot-dots {
   display: inline-flex;
-  gap: 6px;
+  gap: 8px;
 }
 .shot-dots i {
-  width: 9px;
-  height: 9px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  background: var(--line-2);
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.18);
+}
+.shot-dots i:nth-child(1) {
+  background: #ff5f57;
+}
+.shot-dots i:nth-child(2) {
+  background: #febc2e;
+}
+.shot-dots i:nth-child(3) {
+  background: #28c840;
 }
 .shot-title {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 14px;
+  border-radius: 6px;
+  background: rgba(11, 12, 14, 0.05);
   font-size: 11px;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.02em;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shot-title svg {
+  flex: none;
   color: var(--text-3);
 }
 .shot-body {

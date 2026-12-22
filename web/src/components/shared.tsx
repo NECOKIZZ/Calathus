@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowUpRight, Sun, Moon } from "lucide-react";
 import { BASKETS, STOCKS, logoOf, usd, type Basket } from "../data";
+import { showThemeIndex } from "../showcase";
 import { BasketToken } from "./BasketToken";
 import { NetworkSwitcher, WalletButton } from "./WalletUi";
 
@@ -314,7 +315,7 @@ export function Logos({ basket, size = 26, max = 4, link = false }: { basket: Ba
 /** A basket's mark: one token, ringed by what it holds (BasketToken). Same colours as its card. */
 export function BasketMark({ basket, size = 36 }: { basket: Basket; size?: number }) {
   const i = BASKETS.indexOf(basket);
-  return <BasketToken symbol={basket.symbol} parts={basket.parts} theme={i >= 0 ? i : undefined} size={size} />;
+  return <BasketToken symbol={basket.symbol} parts={basket.parts} theme={i >= 0 ? i : showThemeIndex(basket)} size={size} />;
 }
 
 /** A dollar gain or loss: green when up, red when down, plain at zero. */
