@@ -14,8 +14,9 @@ Every read below was an `eth_call` on HyperEVM testnet compared with Hyperliquid
 | Balance of a side | `spotBalance` (0x801) with that asset id as the token. 1 share = 1e5 wei: an account holding 40 shares reads 4,000,000, and its entry notional reads in USDC's 8 decimals. |
 | Best bid and ask | `bbo` (0x80e) with the asset id. 8 decimals (0.47 reads 47,000,000). An empty side reads 0. A settled outcome reverts. |
 | Mid price | `spotPx` (0x808) with the asset id. |
-| Live or settled | New precompile **0x814** with the outcome id returns `(status, 0, question)`: 1 trading, 3 settled, 0 unknown id. `question` is 0xffffffff for a standalone outcome. |
+| Live or settled | New precompile **0x814** with the outcome id returns `(status, 0, question)`: 1 trading, 2 just after settlement (outcome 29657 minutes after its 14:00 UTC settlement), 3 for older settled outcomes, 0 unknown id. `question` is 0xffffffff for a standalone outcome. |
 | What it settled at | Not on chain. 0x814's second word stays 0 even for an outcome that settled at 0.5. A vault measures its payout from its own balances, which is why each side has its own HyperCore account. |
+| After settlement | `spotBalance` reverts for the settled side's shares (they no longer exist), and so does `bbo`. The vault treats that as paid out. |
 | Not answering | `tokenInfo` (0x80c) and `markPx` (0x806) revert for outcome ids. |
 | Sizes and fees | Orders are whole shares. CoreWriter orders take `limitPx` and `sz` as 10^8 times the value. Fees are charged on close and settlement only (Chainstack's HIP-4 guide). |
 
@@ -57,7 +58,7 @@ Fees: 0.30% of the USDC that changes hands on mints and redeems, to the treasury
 
 ### Settlement
 
-Once 0x814 reads settled and the vault's shares are gone, anyone calls `finalizeSettlement`. Open requests are returned, the USDC HyperCore paid is measured and brought to HyperEVM, and every token then redeems for the same fixed amount with `redeemSettled`, with no deadline.
+Once 0x814 reads 2 or 3, the settlement time has passed and the vault's shares are gone (or no longer readable), anyone calls `finalizeSettlement`. Open requests are returned, the USDC HyperCore paid is measured and brought to HyperEVM, and every token then redeems for the same fixed amount with `redeemSettled`, with no deadline.
 
 ## What changed from the spec, and why
 
