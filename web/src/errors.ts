@@ -33,6 +33,7 @@ export const REASONS: Record<string, string> = {
   InverseNotLive: "One of these iTokens hasn't finished its $200 seed yet. Only seeded iTokens can go into a basket.",
   TooMuchOutcome: "Outcome tokens can be at most 10% of a basket together, 5% each.",
   OutcomeNeedsRebalancer: "Outcome tokens can only go in a Balanced basket.",
+  NotOutcome: "That holding isn't an outcome token.",
   HypePriceStale: "Basket creation is paused until today's HYPE price is posted. Try again soon.",
   NothingOwed: "Nothing is owed to this wallet here.",
   AlreadySeeded: "This has already been seeded.",

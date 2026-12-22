@@ -477,7 +477,7 @@ function Outcomes() {
           </div>
         </Reveal>
         <Reveal delay={120} className="prim-card-col">
-          <OutcomeFlip yes={SHOW_OUT[0]} no={SHOW_OUT[1]} chance={(o) => (o.side ? 0.38 : 0.62)} size="lg" flipped={flipped} onFlip={setFlipped} open={false} />
+          <OutcomeFlip yes={SHOW_OUT[0]} no={SHOW_OUT[1]} chance={(o) => (o.side ? 0.38 : 0.62)} move={(o) => (o.side ? -0.04 : 0.04)} size="lg" flipped={flipped} onFlip={setFlipped} open={false} />
         </Reveal>
       </div>
     </section>

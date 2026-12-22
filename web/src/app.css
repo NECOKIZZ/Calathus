@@ -1212,16 +1212,6 @@
 .pk-check { margin-left: auto; color: var(--accent); flex: none; }
 
 /* ------------------------------------------------------------ outcome cards and pages (HIP-4) */
-.scard-out .scard-qn {
-  white-space: normal;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  line-height: 1.3;
-}
-.scard-out.scard-md .scard-qn {
-  font-size: 10px;
-}
 .scard-sym {
   font-family: var(--f-mono);
   font-size: 12px;

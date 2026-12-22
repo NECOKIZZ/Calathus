@@ -9,6 +9,15 @@ import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
 interface IBasketFactoryView {
     function mintable(address token) external view returns (bool);
+    function isOutcome(address token) external view returns (bool);
+}
+
+/// The settlement side of an outcome token (contracts/hip4/OutcomeVault.sol).
+interface ISettledOutcome {
+    function settled() external view returns (bool);
+    function payoutPerUnitWad() external view returns (uint256);
+    function usdc() external view returns (address);
+    function redeemSettled(uint256 units) external returns (uint256 usd);
 }
 
 /// @title BasketVault: one basket of tokenized stocks. Its ERC-20 share IS the basket (spec v1 §3).
@@ -57,6 +66,9 @@ contract BasketVault is ERC20, ReentrancyGuard {
     mapping(address => mapping(address => uint256)) public owed;
     mapping(address => uint256) public owedTotal;
     bool public seeded;
+    /// USDC, once a settled outcome token has been turned into it (`settleOutcome`); zero before.
+    /// It joins the holdings with a weight of 0 and waits for the next rebalance to spread it.
+    address public cash;
 
     event Seeded(address indexed creator, uint256 shares, uint256[] amounts);
     event Minted(address indexed by, address indexed receiver, uint256 shares, uint256[] amounts);
@@ -64,6 +76,7 @@ contract BasketVault is ERC20, ReentrancyGuard {
     event SetAside(address indexed receiver, address indexed token, uint256 amount);
     event OwedClaimed(address indexed receiver, address indexed token, address to, uint256 amount);
     event Shortfall(address indexed token, uint256 recorded, uint256 actual);
+    event OutcomeSettled(address indexed token, uint256 units, uint256 usd);
 
     error NotFactory();
     error AlreadySeeded();
@@ -75,6 +88,8 @@ contract BasketVault is ERC20, ReentrancyGuard {
     error NotMintable(address token);
     error BadTransfer(address token, uint256 expected, uint256 received);
     error NothingOwed();
+    error NotOutcome(address token);
+    error NotSettled(address token);
 
     error AlreadyInitialized();
 
@@ -167,7 +182,7 @@ contract BasketVault is ERC20, ReentrancyGuard {
         amounts = previewMint(shares);
         for (uint256 i; i < n; ++i) {
             address t = _tokens[i];
-            if (!IBasketFactoryView(factory).mintable(t)) revert NotMintable(t);
+            if (t != cash && !IBasketFactoryView(factory).mintable(t)) revert NotMintable(t);
             if (amounts[i] > maxAmounts[i]) revert TooMuch(i, amounts[i], maxAmounts[i]);
         }
         for (uint256 i; i < n; ++i) {
@@ -220,6 +235,51 @@ contract BasketVault is ERC20, ReentrancyGuard {
         owedTotal[token] -= amount;
         IERC20(token).safeTransfer(to, amount);
         emit OwedClaimed(msg.sender, token, to, amount);
+    }
+
+    // ------------------------------------------------------------------ outcome settlement
+    /// @notice Anyone can call this once an outcome token in the basket has settled. A winner is
+    /// redeemed for USDC, which stays in the basket as `cash`; a loser pays nothing. Either way the
+    /// token leaves the holdings, so mints and redeems never carry a token with no market left. The
+    /// cash has a weight of 0: the next rebalance spreads it across the other holdings.
+    /// Outcome tokens set aside for a holder at redemption (`owed`) stay theirs to claim and redeem.
+    function settleOutcome(address token) external nonReentrant returns (uint256 usd) {
+        uint256 n = _tokens.length;
+        uint256 at = n;
+        for (uint256 i; i < n; ++i) {
+            if (_tokens[i] == token) at = i;
+        }
+        if (at == n || !IBasketFactoryView(factory).isOutcome(token)) revert NotOutcome(token);
+        ISettledOutcome o = ISettledOutcome(token);
+        if (!o.settled()) revert NotSettled(token);
+        _syncAll();
+
+        uint256 units = held[token];
+        held[token] = 0;
+        if (units != 0 && o.payoutPerUnitWad() != 0) {
+            IERC20 u = IERC20(o.usdc());
+            uint256 before = u.balanceOf(address(this));
+            o.redeemSettled(units);
+            usd = u.balanceOf(address(this)) - before; // what arrived, not what was promised
+            if (cash == address(0)) cash = address(u);
+        }
+
+        // take the token out of the holdings; add the cash as a holding the first time it appears
+        bool cashListed;
+        for (uint256 i; i < n; ++i) {
+            if (_tokens[i] == cash && cash != address(0)) cashListed = true;
+        }
+        if (usd != 0 && !cashListed) {
+            _tokens[at] = cash;
+            _weights[at] = 0;
+        } else {
+            _tokens[at] = _tokens[n - 1];
+            _weights[at] = _weights[n - 1];
+            _tokens.pop();
+            _weights.pop();
+        }
+        if (usd != 0) held[cash] += usd;
+        emit OutcomeSettled(token, units, usd);
     }
 
     /// @notice Anyone can record a shortfall (tokens taken out of the vault by the issuer).

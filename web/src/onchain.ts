@@ -783,6 +783,20 @@ export async function factoryTakes(tokens: Address[]): Promise<Record<string, bo
   return Object.fromEntries(tokens.map((t, i) => [t.toLowerCase(), ok[i]]));
 }
 
+/** Turn a settled outcome token in a basket into USDC (a winner) or drop it (a loser). Anyone may call it. */
+export async function settleBasketOutcome(basket: Address, token: Address, onStep: OnStep) {
+  await run(
+    [{ label: "Settle the outcome", go: () => walletClient().writeContract({ chain, address: basket, abi: settleAbi, functionName: "settleOutcome", args: [token] }) }],
+    onStep,
+  );
+}
+const settleAbi = parseAbi(["function settleOutcome(address token) returns (uint256)", "function tokens() view returns (address[])", "error NotOutcome(address token)", "error NotSettled(address token)"]);
+
+/** A basket's holdings, by address. */
+export async function basketTokens(basket: Address): Promise<Address[]> {
+  return [...(await client.readContract({ address: basket, abi: settleAbi, functionName: "tokens" }))];
+}
+
 export async function rebalancerLive(): Promise<boolean> {
   if (!DEPLOYMENT) return false;
   // Balanced baskets are on once the factory names its rebalancer (BasketRebalancer)

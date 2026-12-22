@@ -9,7 +9,7 @@ import { OutcomeFlip } from "../components/Cert";
 import { Steps } from "../components/Steps";
 import type { Step } from "../onchain";
 import { HYPER, HYPER_GAS, hyperUsdcBalance } from "../itokens";
-import { HIP4, LIMITS, cancelRequest, chanceOf, marketsOf, myRequests, readBook, readOutcomes, redeemSettled, requestMint, requestRedeem, riskOf, type Book, type MyRequest, type OutcomeSide } from "../outcomes";
+import { HIP4, LIMITS, cancelRequest, chanceOf, readDayMove, marketsOf, myRequests, readBook, readOutcomes, redeemSettled, requestMint, requestRedeem, riskOf, type Book, type MyRequest, type OutcomeSide } from "../outcomes";
 import { friendly, openWallet, switchToChain, useWallet } from "../wallet";
 import { poll } from "../rpc";
 import { CopyAddress } from "./Stocks";
@@ -57,11 +57,28 @@ export function useBooks(list: OutcomeSide[] | null, ms = 20_000) {
   return books;
 }
 
+/** Each side's 24h move in dollars a share, read once a minute. */
+function useMoves(list: OutcomeSide[] | null) {
+  const [moves, setMoves] = useState<Record<string, number | null>>({});
+  const key = list?.map((o) => o.address).join() ?? "";
+  useEffect(() => {
+    if (!list?.length) return;
+    let stop = false;
+    const load = () => Promise.all(list.map((o) => readDayMove(o).then((m) => [o.symbol, m] as const))).then((x) => !stop && setMoves(Object.fromEntries(x)));
+    load();
+    const t = poll(load, 60_000);
+    return () => ((stop = true), clearInterval(t));
+  }, [key]);
+  return moves;
+}
+
 /** The Outcomes tab on Markets: a card per market, or a row per side. */
 export function OutcomesTab() {
   const w = useWallet();
   const { list, err } = useOutcomes(w.address ?? null);
   const books = useBooks(list);
+  const moves = useMoves(list);
+  const move = (o: { symbol: string }) => moves[o.symbol] ?? null;
   const [view, setView] = useState<"Cards" | "List">("Cards");
   const [allNo, setAllNo] = useState(false);
 
@@ -114,7 +131,7 @@ export function OutcomesTab() {
       {view === "Cards" ? (
         <div className="stock-grid">
           {markets.map((g) => (
-            <OutcomeFlipped key={g[0].outcome} g={g} chance={chance} allNo={allNo} />
+            <OutcomeFlipped key={g[0].outcome} g={g} chance={chance} move={move} allNo={allNo} />
           ))}
         </div>
       ) : (
@@ -149,10 +166,10 @@ export function OutcomesTab() {
   );
 }
 
-function OutcomeFlipped({ g, chance, allNo }: { g: OutcomeSide[]; chance: (o: { symbol: string }) => number | null | undefined; allNo: boolean }) {
+function OutcomeFlipped({ g, chance, move, allNo }: { g: OutcomeSide[]; chance: (o: { symbol: string }) => number | null | undefined; move: (o: { symbol: string }) => number | null; allNo: boolean }) {
   const [f, setF] = useState<boolean | null>(null);
   useEffect(() => setF(null), [allNo]);
-  return <OutcomeFlip yes={g[0]} no={g[1] ?? null} chance={chance} size="md" flipped={f ?? allNo} onFlip={setF} />;
+  return <OutcomeFlip yes={g[0]} no={g[1] ?? null} chance={chance} move={move} size="md" flipped={f ?? allNo} onFlip={setF} />;
 }
 
 const RANGE = /^(long|short)$/i;
@@ -175,6 +192,8 @@ export function OutcomePage({ id }: { id: string }) {
   const o = list?.find((x) => x.symbol.toLowerCase() === id.toLowerCase() || x.address.toLowerCase() === id.toLowerCase()) ?? null;
   const pair = o && list ? marketsOf(list).find((g) => g[0].outcome === o.outcome) ?? [o] : [];
   const books = useBooks(pair.length ? pair : null, 10_000);
+  const moves = useMoves(pair.length ? pair : null);
+  const move = (x: { symbol: string }) => moves[x.symbol] ?? null;
   const book = o ? books[o.address] : undefined;
 
   if (!list)
@@ -240,7 +259,7 @@ export function OutcomePage({ id }: { id: string }) {
           </div>
 
           <div className="tok-card-sm">
-            <OutcomeFlip yes={yes} no={no} chance={chance} size="md" flipped={o.side !== 0} onFlip={flip} open={false} />
+            <OutcomeFlip yes={yes} no={no} chance={chance} move={move} size="md" flipped={o.side !== 0} onFlip={flip} open={false} />
           </div>
 
           <div className="tok-price out-chance">
@@ -254,6 +273,7 @@ export function OutcomePage({ id }: { id: string }) {
           )}
           <div className="facts">
             <Fact k="Pays" v={o.payout !== null ? usd(o.payout) : RANGE.test(o.sideName) ? "$0 to $1" : "$1 or $0"} sub={o.payout !== null ? "a share, settled" : RANGE.test(o.sideName) ? "a share, by where it lands" : `a share, if ${o.sideName} wins`} />
+            <Fact k="24h" v={move(o) == null ? "—" : `${move(o)! >= 0 ? "+" : "−"}${Math.abs(move(o)! * 100).toFixed(1)}¢`} />
             <Fact k="Settles" v={countdown(o.settleTime)} sub={when(o.settleTime)} />
             <Fact k="In circulation" v={fmtShares(o.supply)} sub={c != null ? usd(o.supply * c, 0) : undefined} />
             {held !== null && held > 0 && <Fact k="You hold" v={fmtShares(held)} sub={c != null ? usd(held * (o.payout ?? c)) : undefined} />}
@@ -265,7 +285,7 @@ export function OutcomePage({ id }: { id: string }) {
 
         <aside className="tok-side">
           <div className="tok-card">
-            <OutcomeFlip yes={yes} no={no} chance={chance} size="lg" flipped={o.side !== 0} onFlip={flip} open={false} />
+            <OutcomeFlip yes={yes} no={no} chance={chance} move={move} size="lg" flipped={o.side !== 0} onFlip={flip} open={false} />
           </div>
           <OutcomePanel o={o} book={book ?? null} me={me} onDone={() => setTick((x) => x + 1)} wChain={w.chainId ?? undefined} />
         </aside>
@@ -357,7 +377,7 @@ function OutcomePanel({ o, book, me, onDone, wChain }: { o: OutcomeSide; book: B
       if (settled) {
         if (!o.held) throw new Error(`You hold no ${o.symbol}.`);
         await redeemSettled(o, o.held, setSteps);
-        setNote(`Redeemed for ${usd(Number(formatUnits(o.held, 6)) * (o.payout ?? 0))}.`);
+        setNote(`Claimed ${usd(Number(formatUnits(o.held, 6)) * (o.payout ?? 0))}.`);
       } else if (side === "Mint") {
         if (!lim) throw new Error("There's no ask on Hyperliquid right now, so nothing can be minted.");
         const a = parseUnits(amt, 6);
@@ -402,9 +422,11 @@ function OutcomePanel({ o, book, me, onDone, wChain }: { o: OutcomeSide; book: B
       : busy
         ? "Confirm in your wallet…"
         : settled
-          ? o.held
-            ? `Redeem ${o.symbol} for ${usd(Number(formatUnits(o.held, 6)) * (o.payout ?? 0))}`
-            : `Settled at ${usd(o.payout ?? 0)} a share`
+          ? o.held && o.payout
+            ? `Claim ${usd(Number(formatUnits(o.held, 6)) * o.payout)}`
+            : o.held
+              ? "Lost: nothing to claim"
+              : `Settled at ${usd(o.payout ?? 0)} a share`
           : !n
             ? "Enter an amount"
             : side === "Mint"
@@ -422,7 +444,7 @@ function OutcomePanel({ o, book, me, onDone, wChain }: { o: OutcomeSide; book: B
     busy ||
     (!!me &&
       onHyper &&
-      (settled ? !o.held : !n || (side === "Mint" ? !canMint || !ok || n < LIMITS.minBuy || n > LIMITS.maxBuy : !canRedeem)));
+      (settled ? !o.held || !o.payout : !n || (side === "Mint" ? !canMint || !ok || n < LIMITS.minBuy || n > LIMITS.maxBuy : !canRedeem)));
 
   return (
     <div className="plate plate-lit" style={{ padding: 24 }}>

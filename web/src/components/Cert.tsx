@@ -388,7 +388,6 @@ const outcomeColour = (asset: string | null) => {
   const c = (asset && (CARD_COLOR[asset]?.c ?? ASSET_COLOR[asset] ?? BRAND_COLOR[asset])) || "#4FAE12";
   return { c, l: mix(c, "#ffffff", 0.82) };
 };
-const dayShort = (t: number) => new Date(t * 1000).toLocaleDateString([], { day: "numeric", month: "short", timeZone: "UTC" });
 
 export interface OutcomeCardSide {
   symbol: string;
@@ -400,22 +399,32 @@ export interface OutcomeCardSide {
   payout: number | null;
 }
 
-/** One side of an outcome as a card. `chance`: 0 to 1 (the book's middle), null while unknown. */
-export function OutcomeCert({ o, chance, size = "md", weight, style, onClick }: { o: OutcomeCardSide; chance: number | null | undefined; size?: Size; weight?: number; style?: CSSProperties; onClick?: () => void }) {
+/** yBTC44.9K-23DEC -> ["yBTC44.9K", "23DEC"]: the solid line and the outline line under it. */
+const splitSymbol = (sym: string): [string, string] => {
+  const i = sym.lastIndexOf("-");
+  return i > 0 ? [sym.slice(0, i), sym.slice(i + 1)] : [sym, sym];
+};
+
+/** One side of an outcome as a card, laid out like a stock's: the symbol big (solid, then outline),
+ *  and in the bar the price in cents with its 24h move. Everything else is on its page.
+ *  `chance`: 0 to 1 (the book's middle), null while unknown. `move`: dollars over 24h. */
+export function OutcomeCert({ o, chance, move, size = "md", weight, style, onClick }: { o: OutcomeCardSide; chance: number | null | undefined; move?: number | null; size?: Size; weight?: number; style?: CSSProperties; onClick?: () => void }) {
   const d = SC[size];
   const no = o.side !== 0;
   const col = outcomeColour(o.asset);
   const src = o.asset ? logoOf(o.asset) : undefined;
-  const settled = o.payout !== null;
-  const big = settled ? (o.payout! >= 0.5 ? "WON" : "LOST") : chance == null ? "—" : `${Math.round(chance * 100)}¢`;
-  const px = Math.min(tickerPx(3, size), fitTicker(big, size));
-  const tag = o.sideName.length <= 4 ? o.sideName.toUpperCase() : o.sideName.slice(0, 4).toUpperCase();
+  const [a, b] = splitSymbol(o.symbol);
+  const px = Math.min(fitTicker(a, size), fitTicker(b, size));
+  const tag = /^(yes|no)$/i.test(o.sideName) ? o.sideName.toUpperCase() : o.sideName.slice(0, 4).toUpperCase();
+  const price = o.payout !== null ? usd(o.payout) : chance == null ? "—" : `${(chance * 100).toFixed(chance < 0.1 ? 1 : 0)}¢`;
+  const mv =
+    o.payout !== null ? "Settled" : move == null ? (chance === undefined ? <Shimmer w={44} h="0.9em" /> : "—") : `${move >= 0 ? "▲" : "▼"} ${Math.abs(move * 100).toFixed(1)}¢`;
   return (
     <div
       className={`scard scard-out${no ? " scard-inv" : ""} scard-${size}`}
       onClick={onClick}
       style={{ width: d.w, height: d.h, borderRadius: d.r, cursor: onClick ? "pointer" : undefined, ["--c" as string]: col.c, ["--frame-r" as string]: `${Math.max(4, d.r - 7)}px`, ...style }}
-      aria-label={`${o.question} ${o.sideName}: ${o.symbol}`}
+      aria-label={`${o.symbol}: ${o.question} ${o.sideName}`}
     >
       <div className="scard-glow" style={{ background: no ? glowInv(col.c) : glow(col.c, col.l) }} />
       {src && size !== "sm" && <img className="scard-wm" src={src} alt="" aria-hidden style={{ width: d.wm[0], height: d.wm[0], right: d.wm[1], top: d.wm[2] }} />}
@@ -431,19 +440,18 @@ export function OutcomeCert({ o, chance, size = "md", weight, style, onClick }: 
           </span>
         </div>
         <div className="scard-tk" style={{ fontSize: px, marginTop: size === "lg" ? 24 : size === "md" ? 16 : 12 }}>
-          {big}
+          {a}
         </div>
-        <div className="scard-tk scard-tk-o" style={{ fontSize: px }} aria-hidden>
-          {big}
+        <div className="scard-tk scard-tk-o" style={{ fontSize: px }} aria-hidden={a === b}>
+          {b}
         </div>
-        {size !== "sm" && <div className="scard-name scard-qn">{o.question}</div>}
         {size === "sm" ? (
-          <div className="scard-bar scard-bar-sm">{weight !== undefined ? `${weight}%` : <span className="scard-sym">{o.symbol}</span>}</div>
+          <div className="scard-bar scard-bar-sm">{weight !== undefined ? `${weight}%` : price}</div>
         ) : (
           <div className={`scard-bar ${size === "lg" ? "" : "scard-bar-md"}`}>
-            <div style={{ minWidth: 0 }}>
-              <div className="scard-p scard-sym">{o.symbol}</div>
-              <div className="scard-c">{settled ? `Paid ${usd(o.payout!)}` : `Settles ${dayShort(o.settleTime)}`}</div>
+            <div>
+              <div className="scard-p">{price}</div>
+              <div className={`scard-c ${move != null && move < 0 ? "d" : "u"}`}>{mv}</div>
             </div>
           </div>
         )}
@@ -453,7 +461,7 @@ export function OutcomeCert({ o, chance, size = "md", weight, style, onClick }: 
 }
 
 /** A market as one card: Yes on the front, No on the back. A click on a face opens that side's page. */
-export function OutcomeFlip({ yes, no, chance, size = "md", flipped, onFlip, open = true }: { yes: OutcomeCardSide; no: OutcomeCardSide | null; chance: (o: OutcomeCardSide) => number | null | undefined; size?: Size; flipped?: boolean; onFlip?: (b: boolean) => void; open?: boolean }) {
+export function OutcomeFlip({ yes, no, chance, move = () => null, size = "md", flipped, onFlip, open = true }: { yes: OutcomeCardSide; no: OutcomeCardSide | null; chance: (o: OutcomeCardSide) => number | null | undefined; move?: (o: OutcomeCardSide) => number | null; size?: Size; flipped?: boolean; onFlip?: (b: boolean) => void; open?: boolean }) {
   const [own, setOwn] = useState(false);
   const f = flipped ?? own;
   const d = SC[size];
@@ -462,17 +470,17 @@ export function OutcomeFlip({ yes, no, chance, size = "md", flipped, onFlip, ope
   if (!no)
     return (
       <div className="flip" style={{ width: d.w }}>
-        <OutcomeCert o={yes} chance={chance(yes)} size={size} onClick={open ? () => page(yes) : undefined} />
+        <OutcomeCert o={yes} chance={chance(yes)} move={move(yes)} size={size} onClick={open ? () => page(yes) : undefined} />
       </div>
     );
   return (
     <div className={`flip${f ? " is-flipped" : ""}`} style={{ width: d.w }}>
       <div className="flip-in" style={{ width: d.w, height: d.h }}>
         <div className="flip-face" aria-hidden={f}>
-          <OutcomeCert o={yes} chance={chance(yes)} size={size} onClick={open ? () => page(yes) : () => set(true)} />
+          <OutcomeCert o={yes} chance={chance(yes)} move={move(yes)} size={size} onClick={open ? () => page(yes) : () => set(true)} />
         </div>
         <div className="flip-face flip-back" aria-hidden={!f}>
-          <OutcomeCert o={no} chance={chance(no)} size={size} onClick={open ? () => page(no) : () => set(false)} />
+          <OutcomeCert o={no} chance={chance(no)} move={move(no)} size={size} onClick={open ? () => page(no) : () => set(false)} />
         </div>
       </div>
       <button className="flip-btn" onClick={() => set(!f)} aria-pressed={f} title={f ? `Show ${yes.sideName}` : `Show ${no.sideName}`}>

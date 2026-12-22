@@ -163,6 +163,10 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         return tokenInfo[token].kind == Kind.INVERSE;
     }
 
+    function isOutcome(address token) external view returns (bool) {
+        return tokenInfo[token].kind == Kind.OUTCOME;
+    }
+
     function inverseLive(address token) public view returns (bool) {
         if (tokenInfo[token].kind != Kind.INVERSE) return false;
         try IInverseSeeded(token).seeded() returns (bool live) {

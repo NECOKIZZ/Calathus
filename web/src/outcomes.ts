@@ -129,6 +129,25 @@ function otherOf(v: { outcome: number; side: number }) {
   return o ? { address: o.address, symbol: o.symbol } : null;
 }
 
+/** How far the side's price moved in the last 24 hours, in dollars a share (Hyperliquid's hourly
+ *  candles: the first open in the window to the last close). null when it didn't trade. */
+export async function readDayMove(o: { outcome: number; side: number }): Promise<number | null> {
+  try {
+    const end = Date.now();
+    const r = await fetch(HL_INFO, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ type: "candleSnapshot", req: { coin: coin(o), interval: "1h", startTime: end - 86_400_000, endTime: end } }),
+    });
+    if (!r.ok) return null;
+    const c = (await r.json()) as { o: string; c: string }[];
+    if (!Array.isArray(c) || !c.length) return null;
+    return Number(c[c.length - 1].c) - Number(c[0].o);
+  } catch {
+    return null;
+  }
+}
+
 /** The book's middle, as the market's chance for this side (0 to 1); the one price when one side is empty. */
 export function chanceOf(b: Book | null | undefined): number | null {
   if (!b) return null;
@@ -316,5 +335,5 @@ export async function cancelRequest(o: OutcomeSide, id: bigint, onStep: OnStep) 
 export async function redeemSettled(o: OutcomeSide, units: bigint, onStep: OnStep) {
   if (!hyper || !hyperChain) throw new Error("Outcome markets aren't deployed yet.");
   const chain = hyperChain;
-  await run([{ label: `Redeem ${o.symbol}`, go: () => walletClient().writeContract({ chain, address: o.address, abi: outcomeAbi, functionName: "redeemSettled", args: [units] }) }], onStep, hyper);
+  await run([{ label: `Claim ${o.symbol}`, go: () => walletClient().writeContract({ chain, address: o.address, abi: outcomeAbi, functionName: "redeemSettled", args: [units] }) }], onStep, hyper);
 }

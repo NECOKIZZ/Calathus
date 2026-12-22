@@ -4,7 +4,9 @@ pragma solidity ^0.8.28;
 import {Test} from "forge-std/Test.sol";
 import {BasketFactory} from "../contracts/BasketFactory.sol";
 import {BasketVault} from "../contracts/BasketVault.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {MockStock} from "../contracts/mocks/MockStock.sol";
+import {MockSettledOutcome} from "../contracts/mocks/MockSettledOutcome.sol";
 import {MockPriceAdapter} from "../contracts/mocks/MockPriceAdapter.sol";
 
 /// Spec v1 §3: creating a basket, minting and redeeming in kind, paused and blocked tokens.
@@ -338,6 +340,84 @@ contract BasketTest is Test {
         q.mode = BasketVault.Mode.REBALANCER;
         BasketVault v = create(q);
         assertEq(v.tokens().length, 4);
+    }
+
+    function outcome(string memory sym, MockStock usdc_) internal returns (MockSettledOutcome o) {
+        o = new MockSettledOutcome(sym, sym, IERC20(address(usdc_)));
+        prices.set(address(o), 0.5e18);
+        factory.setToken(address(o), BasketFactory.Kind.OUTCOME, true);
+        address[3] memory who = [kemi, tolu, ada];
+        for (uint256 i; i < 3; ++i) {
+            o.mint(who[i], 1_000_000e6);
+            vm.prank(who[i]);
+            o.approve(address(factory), type(uint256).max);
+        }
+        usdc_.mint(address(o), 10_000_000e6); // the payout pool
+    }
+
+    /// nvda 50%, msft 40%, yes 5%, no 5%, as a Rebalancer basket
+    function outcomeBasket(MockSettledOutcome yes, MockSettledOutcome no) internal returns (BasketVault v) {
+        factory.setRebalancerLive(true);
+        MockStock[] memory ts = new MockStock[](4);
+        uint16[] memory ws = new uint16[](4);
+        (ts[0], ts[1], ts[2], ts[3]) = (nvda, msft, MockStock(address(yes)), MockStock(address(no)));
+        (ws[0], ws[1], ws[2], ws[3]) = (5000, 4000, 500, 500);
+        BasketFactory.NewBasket memory q = params(ts, ws, 300e18);
+        q.mode = BasketVault.Mode.REBALANCER;
+        v = create(q);
+    }
+
+    function test_settle_outcome_winner_becomes_cash_loser_drops_out() public {
+        MockStock usdc = new MockStock("USD Coin", "USDC", 6);
+        MockSettledOutcome yes = outcome("yBTC", usdc);
+        MockSettledOutcome no = outcome("nBTC", usdc);
+        BasketVault v = outcomeBasket(yes, no);
+        uint256 yesHeld = v.held(address(yes));
+        assertGt(yesHeld, 0);
+
+        // not settled yet: refused
+        vm.expectRevert(abi.encodeWithSelector(BasketVault.NotSettled.selector, address(yes)));
+        v.settleOutcome(address(yes));
+        // a stock isn't an outcome
+        vm.expectRevert(abi.encodeWithSelector(BasketVault.NotOutcome.selector, address(nvda)));
+        v.settleOutcome(address(nvda));
+
+        yes.settle(1e18); // $1 a share
+        no.settle(0);
+
+        // anyone can settle; the winner turns into USDC that stays in the basket
+        vm.prank(ada);
+        uint256 usd = v.settleOutcome(address(yes));
+        assertEq(usd, yesHeld, "1 share = $1, both 6 decimals");
+        assertEq(v.cash(), address(usdc));
+        assertEq(v.held(address(usdc)), usd);
+        assertEq(v.held(address(yes)), 0);
+        assertEq(usdc.balanceOf(address(v)), usd);
+        assertEq(v.tokenCount(), 4, "cash takes the winner's place");
+
+        // the loser pays nothing and leaves the holdings
+        assertEq(v.settleOutcome(address(no)), 0);
+        assertEq(v.tokenCount(), 3);
+        address[] memory ts = v.tokens();
+        uint16[] memory ws = v.weights();
+        uint256 sum;
+        for (uint256 i; i < ts.length; ++i) {
+            assertTrue(ts[i] != address(yes) && ts[i] != address(no));
+            if (ts[i] == address(usdc)) assertEq(ws[i], 0, "cash waits at weight 0 for the rebalance");
+            sum += ws[i];
+        }
+        assertEq(sum, 9000);
+
+        // mints and redeems keep working with the cash as a holding
+        approveAll(v, tolu);
+        vm.prank(tolu);
+        usdc.mint(tolu, 1_000e6);
+        vm.prank(tolu);
+        v.mint(1e18, tolu, maxes(3));
+        uint256 before = usdc.balanceOf(tolu);
+        vm.prank(tolu);
+        v.redeem(1e18, tolu, zeros(3));
+        assertGt(usdc.balanceOf(tolu), before, "redeem pays your share of the cash");
     }
 
     function test_rules_fund_with_6_decimals_counts_as_a_stock() public {

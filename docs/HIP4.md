@@ -71,6 +71,11 @@ Once 0x814 reads 2 or 3, the settlement time has passed and the vault's shares a
 - **No merge of complete sets yet.** Merging needs both sides in one account. The spec itself notes that on HIP-4's merged book a merge costs the same as a sale, so it adds no liquidity; the ladder is net at mid, sell to the bid, hold to settlement.
 - **Rolling tokens are next.** The basket slice is in the factory: `Kind.OUTCOME`, 5% each, 10% together, Rebalancer baskets only, never counted as a stock. No basket can hold one yet: Rebalancer baskets aren't open, and a dollar seed can't buy an outcome leg at once (each mint fills in the next batch), so creating one needs a router that takes outcome legs in kind. The testnet factory and router predate this rule and would need redeploying.
 
+## Settlement
+
+- **In a basket:** anyone calls `BasketVault.settleOutcome(token)` once the outcome has settled. A winner is redeemed for USDC, which stays in the basket as `cash` at weight 0 until the next rebalance spreads it; a loser pays nothing and leaves the holdings. Either way mints and redeems stop carrying a token with no market left. Outcome tokens set aside for a holder at redemption stay theirs to claim.
+- **In a wallet:** the side's page shows "Claim $X" (`redeemSettled`). Nothing is pushed to holders.
+
 ## Names
 
 Resolve uses no tickers: a market is its question ("BTC above 44,784 at 06:00 UTC on 23 Dec?") and its sides are Yes and No, or team codes for games. Calathus tokens need a symbol, so `web/src/outcomeNames.ts` builds one from outcomeMeta, paired the way NVDA pairs with iNVDA:
