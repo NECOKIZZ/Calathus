@@ -95,7 +95,7 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
         <a href="#/markets">MARKETS</a> <ChevronRight size={13} /> <span className="muted">{b.name.toUpperCase()}</span>
       </div>
 
-      {/* header, like a token page: the basket as one token, its name, its contract at the side */}
+      {/* header, like a token page: the basket as one token and its name */}
       <header className="tok-head" style={{ marginTop: 32 }}>
         <BasketMark basket={b} size={72} />
         <div style={{ minWidth: 0 }}>
@@ -104,14 +104,10 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
           </h1>
           <div className="tok-sub">{[b.creator && `by ${b.creator}`, MODE_LABEL[b.mode]].filter(Boolean).join(" · ")}</div>
         </div>
-        <div className="tok-head-side">
-          <span className="eyebrow" style={{ fontSize: 10 }}>
-            Contract
-          </span>
-          {b.address ? <CopyAddress a={b.address} /> : <span className="dim mono" style={{ fontSize: 13 }}>Deployed at launch</span>}
-        </div>
       </header>
+      {/* the contract right under the name, where an iToken page shows its own */}
       <div className="tok-meta">
+        {b.address ? <CopyAddress a={b.address} /> : <span className="dim">Contract deployed at launch</span>}
         <span className="dim" title={MODE_NOTE[b.mode]}>
           {MODE_LABEL[b.mode]}: {MODE_NOTE[b.mode].split(".")[0].toLowerCase()}
         </span>
