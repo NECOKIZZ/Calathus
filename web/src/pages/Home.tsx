@@ -386,68 +386,83 @@ const SHOW_OUT: OutcomeCardSide = {
   payout: null,
 };
 
-/** One card for the three tokens: tap it, or a description, and it turns over to the next.
- *  Two faces take turns: the one turning into view gets the token being shown. */
-function TokenFlip({ at, set }: { at: number; set: (i: number) => void }) {
+/** The three tokens as a stack of cards: one in front, the other two tucked behind it, one to each side and
+ *  blurred. The one in front is the token being shown; the next one waits on the right. */
+function TokenStack({ at }: { at: number }) {
   const b = SHOW_BASKETS.find((x) => x.parts.some((p) => p.t === "NVDA")) ?? SHOW_BASKETS[0];
-  const face = (i: number) =>
-    i === 0 ? b && <BasketCert b={b} size="lg" /> : i === 1 ? <InverseCert t="NVDA" size="lg" /> : <OutcomeCert o={SHOW_OUT} chance={0.62} move={0.04} size="lg" />;
-  const [turn, setTurn] = useState({ n: 0, front: at, back: (at + 1) % FACES.length });
-  useEffect(() => {
-    setTurn((t) => {
-      const shown = t.n % 2 ? t.back : t.front;
-      if (shown === at) return t;
-      const n = t.n + 1;
-      return n % 2 ? { n, front: t.front, back: at } : { n, front: at, back: t.back };
-    });
-  }, [at]);
-  const next = () => set((at + 1) % FACES.length);
-  const backUp = turn.n % 2 === 1;
+  const cards = [b && <BasketCert b={b} size="lg" />, <InverseCert t="NVDA" size="lg" />, <OutcomeCert o={SHOW_OUT} chance={0.62} move={0.04} size="lg" />];
+  const n = cards.length;
+  const slot = (i: number) => (i === at ? "front" : i === (at + 1) % n ? "right" : "left");
   return (
-    <div className="flip prim-flip">
-      <div
-        className="flip-in prim-flip-in"
-        style={{ "--rot": `${turn.n * 180}deg` } as CSSProperties}
-        role="button"
-        tabIndex={0}
-        onClick={next}
-        onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), next())}
-        aria-label={`Turn over to ${FACES[(at + 1) % FACES.length].name}`}
-      >
-        <div className="flip-face prim-face" aria-hidden={backUp}>
-          {face(turn.front)}
+    <div className="core-stack" aria-label={`${FACES[at].name}, one of ${n} tokens`}>
+      {cards.map((c, i) => (
+        <div key={i} className={`core-card core-${slot(i)}`} aria-hidden={i !== at}>
+          {c}
         </div>
-        <div className="flip-face flip-back prim-face" aria-hidden={!backUp}>
-          {face(turn.back)}
-        </div>
-      </div>
+      ))}
     </div>
   );
 }
 
+/** Core: the section stays on screen while you scroll through it, and each stretch of scrolling brings
+ *  the next token's card to the front: basket, then iToken, then outcome. Then the page moves on. */
 function Primitives() {
+  const track = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(0);
+  useEffect(() => {
+    const el = track.current;
+    if (!el) return;
+    let raf = 0;
+    const read = () => {
+      raf = 0;
+      const r = el.getBoundingClientRect();
+      const run = r.height - window.innerHeight;
+      const p = run > 0 ? Math.min(Math.max(-r.top / run, 0), 0.9999) : 0;
+      setAt(Math.floor(p * FACES.length));
+    };
+    const on = () => raf || (raf = requestAnimationFrame(read));
+    read();
+    window.addEventListener("scroll", on, { passive: true });
+    window.addEventListener("resize", on);
+    return () => {
+      window.removeEventListener("scroll", on);
+      window.removeEventListener("resize", on);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+  // a description scrolls to the middle of its own stretch, so its card comes to the front
+  const show = (i: number) => {
+    const el = track.current;
+    if (!el) return;
+    const top = el.getBoundingClientRect().top + window.scrollY;
+    const run = el.offsetHeight - window.innerHeight;
+    window.scrollTo({ top: top + ((i + 0.5) / FACES.length) * run, behavior: "smooth" });
+  };
   return (
     <section id="primitives" className="wrap section">
-      <div className="prim-grid">
-        <Reveal>
-          <div className="eyebrow">Core</div>
-          <h2 className="display h3" style={{ marginTop: 16, maxWidth: 560 }}>
-            Three tokens underneath. <span className="serif">Everything else on top.</span>
-          </h2>
-          <div className="prim-faces">
-            {FACES.map((f, i) => (
-              <button key={f.name} className={`prim-face-text${i === at ? " on" : ""}`} onClick={() => setAt(i)} aria-pressed={i === at}>
-                <span className="prim-name display">{f.name}</span>
-                <span className="prim-eg mono">{f.eg}</span>
-                <span className="muted prim-body">{f.body}</span>
-              </button>
-            ))}
+      <div className="core-track" ref={track} style={{ height: `${FACES.length * 80 + 100}vh` }}>
+        <div className="core-sticky">
+          <div className="prim-grid">
+            <div>
+              <div className="eyebrow">Core</div>
+              <h2 className="display h3" style={{ marginTop: 16, maxWidth: 560 }}>
+                Three tokens underneath. <span className="serif">Everything else on top.</span>
+              </h2>
+              <div className="prim-faces">
+                {FACES.map((f, i) => (
+                  <button key={f.name} className={`prim-face-text${i === at ? " on" : ""}`} onClick={() => show(i)} aria-pressed={i === at}>
+                    <span className="prim-name display">{f.name}</span>
+                    <span className="prim-eg mono">{f.eg}</span>
+                    <span className="muted prim-body">{f.body}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="prim-card-col">
+              <TokenStack at={at} />
+            </div>
           </div>
-        </Reveal>
-        <Reveal delay={120} className="prim-card-col">
-          <TokenFlip at={at} set={setAt} />
-        </Reveal>
+        </div>
       </div>
       <div className="eyebrow" style={{ margin: "88px 0 8px" }}>
         Primitives
