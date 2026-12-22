@@ -201,7 +201,7 @@ export function LeagueLive() {
               onChange={setPick}
               loading={ready && held === null}
               placeholder="Pick a basket you hold"
-              empty="You hold no baskets yet"
+              empty={w.address ? "You hold no baskets yet" : "Connect a wallet to pick a basket"}
               options={(held ?? []).map((h) => {
                 const b = BASKETS.find((y) => y.address?.toLowerCase() === h.basket.address.toLowerCase());
                 return {

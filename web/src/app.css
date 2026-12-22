@@ -87,7 +87,7 @@
 }
 
 /* ------------------------------------------------------------ Markets */
-.mk {
+.wrap.mk {
   padding-top: 64px;
 }
 
@@ -678,7 +678,7 @@
 }
 
 @media (max-width: 720px) {
-  .mk {
+  .wrap.mk {
     padding-top: 36px;
   }
   .create-hero {

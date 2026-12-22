@@ -81,6 +81,8 @@ function CreateHero() {
   );
 }
 
+const hhmm = (t: number | string) => new Date(t).toUTCString().slice(17, 22);
+
 export function Markets({ tab: tabIn }: { tab?: string }) {
   const tab: TabKey = (MARKET_TABS.find((x) => x.key === tabIn)?.key ?? "baskets") as TabKey;
   const st = useBasketStatus();
@@ -104,7 +106,11 @@ export function Markets({ tab: tabIn }: { tab?: string }) {
         <Stat label="Held in baskets" value={usd(tvl, 0)} sub={`${BASKETS.length} basket${BASKETS.length === 1 ? "" : "s"}`} />
         <Stat label="League pot" value={usd(r.pot)} sub={`Ends in ${r.endsIn}`} />
         <Stat label="Stocks" value={Object.keys(STOCKS).length} sub={`with ${CURRENT.priceSource} prices`} />
-        <Stat label="Prices" value={live ? "Live" : `${new Date(PRICES_AT).toUTCString().slice(17, 22)}`} sub={live ? `${pst.at ? `Read ${new Date(pst.at).toUTCString().slice(17, 22)} UTC` : `${CURRENT.priceSource} feeds`} · ${CURRENT.name}` : `UTC snapshot · ${CURRENT.name}`} />
+        <Stat
+          label="Prices"
+          value={pst.at ? hhmm(pst.at) : live ? "Live" : hhmm(PRICES_AT)}
+          sub={pst.at ? `Last read, UTC · ${pst.stale ? "testnet prices aren't moving" : CURRENT.name}` : live ? `${CURRENT.priceSource} feeds · ${CURRENT.name}` : `UTC snapshot · ${CURRENT.name}`}
+        />
       </div>
 
       <div className="mk-head">

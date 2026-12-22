@@ -32,7 +32,7 @@ const FEEDS: Record<string, Address> = Object.fromEntries(
     .map((t) => [CURRENT.key === "base" ? t.symbol.replace(/c$/, "") : t.symbol, t.feed as Address]),
 );
 
-type Status = { loading: boolean; live: boolean; version: number; at: number | null };
+type Status = { loading: boolean; live: boolean; version: number; at: number | null; stale?: boolean };
 let status: Status = { loading: Object.keys(FEEDS).length > 0 && !LOCAL_FORK, live: false, version: 0, at: null };
 const subs = new Set<() => void>();
 const set = (p: Partial<Status>) => {
@@ -124,16 +124,22 @@ async function loadAdapter() {
   if (!dep?.adapter) return;
   const list = Object.values(STOCKS);
   const got = await Promise.all(list.map((s) => client.readContract({ address: dep.adapter!, abi: adapterAbi, functionName: "priceOf", args: [s.token] }).catch(() => null)));
+  // The adapter returns its last price with ok = false when the oracle stops moving (testnet's often
+  // does): show that price and when it was read, and say the prices aren't moving.
   let any = false;
+  let fresh = false;
   got.forEach((r, i) => {
-    if (r && r[1] && r[0] > 0n) {
+    if (r && r[0] > 0n) {
       list[i].price = Number(r[0]) / 1e18;
-      list[i].live = true;
       any = true;
+      if (r[1]) {
+        list[i].live = true;
+        fresh = true;
+      }
     }
   });
   if (!any) return;
-  set({ loading: false, live: true, version: status.version + 1, at: Date.now() });
+  set({ loading: false, live: fresh, version: status.version + 1, at: Date.now(), stale: !fresh });
   revalueBaskets();
 }
 if (IS_TESTNET && DEPLOYMENT?.adapter && !LOCAL_FORK) {

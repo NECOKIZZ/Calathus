@@ -6,6 +6,7 @@ import { BASKETS, stockByToken, type Basket } from "./data";
 import { DEPLOYMENT } from "./chains";
 import { INVERSE_LEGS, loadRouterFee, readAllBaskets, readInversePrices, type LiveBasket } from "./onchain";
 import { reasonOf } from "./errors";
+import { isRateLimit, retryRateLimit } from "./rpc";
 
 type Status = { loading: boolean; error: string | null; version: number };
 let status: Status = { loading: !!DEPLOYMENT, error: null, version: 0 };
@@ -91,11 +92,14 @@ export function revalueBaskets() {
   set({ version: status.version + 1 });
 }
 
+let again: ReturnType<typeof setTimeout> | null = null;
+
 export async function reloadBaskets() {
   if (!DEPLOYMENT) return;
   set({ loading: true, error: null });
   try {
-    const [live, iPrices] = await Promise.all([readAllBaskets(), readInversePrices(), loadRouterFee().catch(() => {})]);
+    // the public RPC refuses bursts by IP: wait and try again rather than show no baskets
+    const [live, iPrices] = await retryRateLimit(() => Promise.all([readAllBaskets(), readInversePrices(), loadRouterFee().catch(() => {})]), [2000, 4000, 8000, 15000]);
     LIVE.clear();
     for (const l of live) LIVE.set(l.address.toLowerCase(), l);
     I_PRICES.clear();
@@ -105,6 +109,12 @@ export async function reloadBaskets() {
     set({ loading: false, version: status.version + 1 });
   } catch (e) {
     set({ loading: false, error: reasonOf(e) });
+    // still refused: try again in half a minute, so the list fills in without a reload
+    if (isRateLimit(e) && !again)
+      again = setTimeout(() => {
+        again = null;
+        void reloadBaskets();
+      }, 30_000);
   }
 }
 
