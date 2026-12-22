@@ -138,6 +138,8 @@ export interface Deployment {
   fillDesk?: `0x${string}`;
   whype?: `0x${string}`;
   usdc?: `0x${string}`;
+  /** OutcomeZap: dollar orders on baskets that hold outcome tokens, filled a batch later (HIP-4). */
+  outcomeZap?: `0x${string}`;
   /** BasketRebalancer: keeps Balanced baskets at their weights (on only once the factory names it). */
   rebalancer?: `0x${string}`;
   markets: Record<string, { token: `0x${string}`; routes?: { dex: string; kind: string; pool: string; liquidityUsd: number }[]; symbol?: string; price?: number; decimals?: number; test?: boolean }>;

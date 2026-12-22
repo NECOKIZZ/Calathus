@@ -51,7 +51,6 @@ export const factoryAbi = parseAbi([
   "error BadTransfer(address token, uint256 expected, uint256 received)",
   "error InverseNotLive(address token)",
   "error TooMuchOutcome(uint256 outcomeBps)",
-  "error OutcomeNeedsRebalancer(address token)",
   "error HypePriceStale()",
   "function inverseLive(address token) view returns (bool)",
   "function rebalancer() view returns (address)",
