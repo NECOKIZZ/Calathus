@@ -1642,6 +1642,7 @@ img {
 }
 .thesis blockquote {
   margin: 18px 0 0;
+  overflow-wrap: anywhere; /* a long word with no spaces wraps instead of running off the page */
   font-family: var(--f-display);
   font-size: 30px;
   line-height: 1.25;

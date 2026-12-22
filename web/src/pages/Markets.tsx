@@ -7,7 +7,8 @@ import { BASKETS, STOCKS, PRICES_AT, usd } from "../data";
 import { round } from "../league";
 import { BasketTable } from "../components/BasketTable";
 import { FlipCert } from "../components/Cert";
-import { BasketMark, Change, Stat, go } from "../components/shared";
+import { BasketMark, Change, Shimmer, Stat, go } from "../components/shared";
+import { useBasketStatus } from "../baskets";
 import { CURRENT } from "../chains";
 import { StocksTab } from "./Stocks";
 import { ActivityTab } from "./Activity";
@@ -81,6 +82,7 @@ function CreateHero() {
 
 export function Markets({ tab: tabIn }: { tab?: string }) {
   const tab: TabKey = (MARKET_TABS.find((x) => x.key === tabIn)?.key ?? "baskets") as TabKey;
+  const st = useBasketStatus();
   const [f, setF] = useState("Any");
   const r = round();
   const movers = [...BASKETS].sort((a, b) => Math.abs(b.change24h) - Math.abs(a.change24h)).slice(0, 5);
@@ -106,7 +108,7 @@ export function Markets({ tab: tabIn }: { tab?: string }) {
         {MARKET_TABS.map((t) => (
           <button key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? "on" : undefined} onClick={() => go(t.key === "baskets" ? "/markets" : `/markets/${t.key}`)}>
             {t.label}
-            {t.key === "baskets" && <span className="tab-n">{BASKETS.length}</span>}
+            {t.key === "baskets" && !st.loading && <span className="tab-n">{BASKETS.length}</span>}
             {t.key === "stocks" && <span className="tab-n">{Object.keys(STOCKS).length}</span>}
           </button>
         ))}
@@ -174,6 +176,22 @@ export function Markets({ tab: tabIn }: { tab?: string }) {
 }
 
 function EmptyBaskets() {
+  // while the chain is still being read, show placeholders, never "no baskets yet"
+  const st = useBasketStatus();
+  if (st.loading)
+    return (
+      <div aria-label="Loading baskets" style={{ display: "grid", gap: 14, padding: "8px 0" }}>
+        {[0, 1, 2].map((i) => (
+          <Shimmer key={i} w="100%" h={52} style={{ borderRadius: 10 }} />
+        ))}
+      </div>
+    );
+  if (st.error)
+    return (
+      <div className="empty">
+        <p className="muted" style={{ margin: 0 }}>Couldn't read the baskets on {CURRENT.name}: {st.error}</p>
+      </div>
+    );
   return (
     <div className="empty">
       <p className="muted" style={{ margin: 0 }}>No baskets on {CURRENT.name} yet.</p>
