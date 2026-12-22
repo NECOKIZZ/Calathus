@@ -20,7 +20,12 @@ Every read below was an `eth_call` on HyperEVM testnet compared with Hyperliquid
 | Not answering | `tokenInfo` (0x80c) and `markPx` (0x806) revert for outcome ids. |
 | Sizes and fees | Orders are whole shares. CoreWriter orders take `limitPx` and `sz` as 10^8 times the value. Fees are charged on close and settlement only (Chainstack's HIP-4 guide). |
 
-**Still open:** whether a contract's CoreWriter limit order (action 1) is accepted for an outcome asset id. Resolve's docs say their contracts do it, but this needs a real transaction: `PROBE_KEY=0x… node scripts/hip4-probe.mjs order <outcome> <side> <shares>` deploys `OutcomeProbe`, funds its HyperCore account, sends one IOC buy from the contract, measures it, sells it back and brings the USDC home.
+**Proven with real transactions on testnet (22 Dec 2026, 18:46–19:00 UTC)**, outcome 29676 ("BTC above 44,800 at 17:30 UTC 23 Dec", a 0.49/0.51 book):
+
+1. `OutcomeProbe` (a contract) bought 2 shares through CoreWriter action 1 at up to 0.5151: filled 2 @ 0.51, no fee on the buy. It sold them back @ 0.49 (Hyperliquid kept 0.14%, its fee doubled on a deployer market) and sent its USDC home to HyperEVM with a CoreWriter send. `node scripts/hip4-probe.mjs order 29676 0 2` repeats it.
+2. The real `OutcomeVault` for the Yes side (`0x3FBa…f9f6`): a $5 mint request bought 9 shares @ 0.51 in one IOC, minted 9 tokens, and refunded the unspent $0.40. A redeem of the 9 tokens sold 9 @ 0.49, brought $4.40 to HyperEVM and paid it out. The vault ended with no tokens, no shares and no USDC.
+
+Testnet only: the vault's first bridge-in through Circle's CoreDepositWallet never arrived (Circle's testnet bridge only credits accounts that exist on mainnet), so the same amount was sent to the vault's HyperCore account by hand and the vault went on from there. Mainnet credits new accounts. Sending USDC to an address that has no HyperCore account yet cost the sender $1 to open it.
 
 ## Contracts (`contracts/hip4/`)
 
@@ -54,7 +59,7 @@ A request the price keeps out is retried and returned after 3 batches. An open r
 | Buying cutoff | 30 minutes before settlement | `requestMint`, each batch |
 | Sales cutoff | 5 minutes before settlement, so no order is in flight when Core settles | `requestRedeem`, each batch |
 
-Fees: 0.30% of the USDC that changes hands on mints and redeems, to the treasury. HyperCore's own fee on sales comes out of the measured proceeds. Settlement payouts have no fee.
+Fees: 0.30% of the USDC that changes hands on mints and redeems, to the treasury. HyperCore's own fee on sales (0.07% at the base tier, doubled to 0.14% on deployer markets, measured) comes out of the measured proceeds. Settlement payouts have no fee.
 
 ### Settlement
 
@@ -70,6 +75,7 @@ Once 0x814 reads 2 or 3, the settlement time has passed and the vault's shares a
 
 - Circle's testnet bridge only credits HyperCore accounts that already exist on mainnet. A new vault's first deposit on testnet is lost unless its account is funded on HyperCore first (the probe and the iToken stand-in do this with a spotSend). Mainnet credits new accounts.
 - Opening a HyperCore account can cost about $1. The first batch of a new vault shares that cost; after 2 minutes the vault trades with what landed.
+- Deploying the factory needs HyperEVM's big blocks (about 5.2M gas). Switch the deployer back to small blocks afterwards: on big blocks every transaction waits about a minute.
 - If a CoreWriter order were processed more than 20 seconds late, the vault would have measured it as no fill. Buys would then leave extra shares in the vault (more backing than tokens); a late sale would leave tokens with less backing. The 20-second wait is Resolve's; the probe measures how long Core really takes.
 
 ## App

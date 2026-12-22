@@ -69,7 +69,7 @@ export const outcomeAbi = parseAbi([
 ]);
 
 /** The fixed numbers the vault enforces (OutcomeVault constants). */
-export const LIMITS = { minBuy: 1, maxBuy: 250, bandPct: 1, buyCutoffMin: 30, sellCutoffMin: 5, feePct: 0.3, coreFeePct: 0.07, thinSpread: 0.02, thinDepth: 1000 };
+export const LIMITS = { minBuy: 1, maxBuy: 250, bandPct: 1, buyCutoffMin: 30, sellCutoffMin: 5, feePct: 0.3, coreFeePct: 0.14, thinSpread: 0.02, thinDepth: 1000 };
 
 export type OutcomeStatus = "open" | "buys-closed" | "sales-closed" | "settling" | "settled";
 

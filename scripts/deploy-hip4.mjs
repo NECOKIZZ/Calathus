@@ -8,6 +8,7 @@
 //   Rehearsal: --rehearse against a local fork (`npx hardhat node --fork <rpc>`): no HyperCore
 //              precompiles there, so listing is skipped and only the contracts deploy.
 //
+// Factory deploy needs big blocks (~5.2M gas): switch the deployer with evmUserModify before, and back after.
 // The factory's owner (the deployer, or OWNER=0x… at the end) lists sides and can pause buys on a
 // side; it can never stop sales, settlement or the settled payout. Re-running reuses the factory in
 // deployments/hip4[.testnet].json and lists only sides that aren't listed yet.
