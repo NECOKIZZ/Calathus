@@ -61,7 +61,18 @@ A request the price keeps out is retried and returned after 3 batches. An open r
 
 Fees: 0.30% of the USDC that changes hands on mints and redeems, to the treasury. HyperCore's own fee on sales (0.07% at the base tier, doubled to 0.14% on deployer markets, measured) comes out of the measured proceeds. Settlement payouts have no fee.
 
-### Settlement
+### Outcome baskets with dollars
+
+An outcome token can't be bought or sold at once, so a dollar order on a basket that holds one goes through the outcome desk (`contracts/hip4/OutcomeZap.sol`), in two steps:
+
+1. **Now:** each outcome leg's dollars (by its weight, or its share of the basket's value) go to its vault as a mint request, from an account of the order's own (a clone, so what a batch delivers is that order's alone). A sale sells the stocks at once through the router; the outcome tokens the basket paid out go to their vaults as redeem requests.
+2. **A batch later:** anyone (the keeper, `scripts/hip4-keeper.mjs`) calls `fill`. The router finishes the order with the outcome tokens in kind (`zapInWith`, `zapCreateWith`): shares or a new basket go to the owner, change comes back; a sale pays the stocks' dollars and the outcome proceeds together. If a leg didn't fill or the router refuses (prices past the owner's minimum), everything comes back instead.
+
+The owner can take an order back while its requests still wait for a batch. Basket and seed fees apply to the dollars the router spends; the outcome slice pays the vault's 0.3%. A plain `zapIn` on such a basket reverts (no pool), and `zapOut` pays outcome tokens in kind. A basket needing a 5% leg needs a seed of at least $240 ($12 over its smallest weight). Shared seeds can't hold outcome legs yet.
+
+Deploying it needs a factory with `Kind.OUTCOME` and a router with `zapInWith`, so testnet's factory and router would be redeployed (`scripts/deploy-outcome-zap.mjs` adds the desk). Testnet has no stock outcome market open, so it is tested in `test/OutcomeZap.t.sol` with stand-in vaults.
+
+## Settlement
 
 Once 0x814 reads 2 or 3, the settlement time has passed and the vault's shares are gone (or no longer readable), anyone calls `finalizeSettlement`. Open requests are returned, the USDC HyperCore paid is measured and brought to HyperEVM, and every token then redeems for the same fixed amount with `redeemSettled`, with no deadline.
 
@@ -69,7 +80,7 @@ Once 0x814 reads 2 or 3, the settlement time has passed and the vault's shares a
 
 - **One HyperCore account per side, not per market.** HyperEVM can't read what an outcome settled at, and an account holding both sides receives one lump of USDC at settlement that can't be split between them. With one account per side the vault's own balance change is the payout. This is also Resolve's layout ("one account per market side").
 - **No merge of complete sets yet.** Merging needs both sides in one account. The spec itself notes that on HIP-4's merged book a merge costs the same as a sale, so it adds no liquidity; the ladder is net at mid, sell to the bid, hold to settlement.
-- **Rolling tokens are next.** The basket slice is in the factory: `Kind.OUTCOME`, 5% each, 10% together, Rebalancer baskets only, never counted as a stock. No basket can hold one yet: Rebalancer baskets aren't open, and a dollar seed can't buy an outcome leg at once (each mint fills in the next batch), so creating one needs a router that takes outcome legs in kind. The testnet factory and router predate this rule and would need redeploying.
+- **Rolling tokens are next.** Baskets hold outcome tokens: `Kind.OUTCOME`, 5% each, 10% together, never counted as a stock, in Wild and Balanced baskets alike (owner, 22 Dec 2026). The spec had Balanced only; there is no rebalancer yet.
 
 ## Settlement
 

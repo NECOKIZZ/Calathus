@@ -118,7 +118,6 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     error WeightsNotFull(uint256 sum);
     error TooMuchCrypto(uint256 cryptoBps);
     error TooMuchOutcome(uint256 outcomeBps);
-    error OutcomeNeedsRebalancer(address token);
     error CreatorFeeTooHigh(uint16 feeBps);
     error BasketTooSimilar(address existing, uint256 gapBps);
     error TooManyVariants();
@@ -326,11 +325,11 @@ contract BasketFactory is Ownable, ReentrancyGuard {
             if (info.kind == Kind.CRYPTO) {
                 cryptoBps += w;
             } else if (info.kind == Kind.OUTCOME) {
-                // An outcome token settles to $1 or $0 on a fixed date and can't be bought at once by
-                // a zap, so it is a small slice of a basket whose keeper rebalances (HIP-4 spec v0.1):
-                // 5% each, 10% together, and never counted toward the stocks a basket needs.
+                // An outcome token settles to $1 or $0 on a fixed date, so it is a small slice: 5% each,
+                // 10% together, never counted toward the stocks a basket needs. Wild and Balanced
+                // baskets both take it (owner's decision, 22 Dec 2026); dollars reach it through the
+                // outcome desk (OutcomeZap), which mints it first.
                 if (w > MAX_OUTCOME_BPS) revert BadWeight(i, w);
-                if (p.mode != BasketVault.Mode.REBALANCER) revert OutcomeNeedsRebalancer(p.tokens[i]);
                 outcomeBps += w;
             } else {
                 stocks++;

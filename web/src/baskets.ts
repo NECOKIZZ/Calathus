@@ -6,6 +6,7 @@ import { BASKETS, stockByToken, type Basket } from "./data";
 import { DEPLOYMENT } from "./chains";
 import { INVERSE_LEGS, loadRouterFee, readAllBaskets, readInversePrices, type LiveBasket } from "./onchain";
 import { reasonOf } from "./errors";
+import { STOCK_SIDES, readBook } from "./outcomes";
 import { isRateLimit, retryRateLimit } from "./rpc";
 
 type Status = { loading: boolean; error: string | null; version: number };
@@ -31,13 +32,28 @@ export const LIVE = new Map<string, LiveBasket>();
  *  router and the factory use). Filled on every reload; an i token missing here can't be valued. */
 export const I_PRICES = new Map<string, number>();
 
-/** What the pages need to know about one leg: a listed stock, or one of this chain's i tokens. */
+/** Each listed outcome token's bid on Hyperliquid in dollars a share: what a basket's slice of it is
+ *  worth (the same bid the vault's price check uses). */
+export const O_PRICES = new Map<string, number>();
+const OUT_SIDES = new Map(STOCK_SIDES.map((v) => [v.address.toLowerCase(), v]));
+
+async function readOutcomePrices(tokens: string[]) {
+  const sides = [...new Set(tokens.map((t) => t.toLowerCase()))].map((t) => OUT_SIDES.get(t)).filter((v) => !!v);
+  const got = await Promise.all(sides.map((v) => readBook(v!).then((b) => [v!.address.toLowerCase(), b?.bid ?? null] as const)));
+  return new Map(got.filter(([, px]) => px != null) as [string, number][]);
+}
+
+/** What the pages need to know about one leg: a listed stock, one of this chain's i tokens, or an
+ *  outcome token (yNVDA150-31DEC). */
 export function legOf(token: string): { ticker: string; symbol: string; decimals: number; price: number } | null {
   const st = stockByToken(token);
   if (st) return { ticker: st.ticker, symbol: st.symbol, decimals: st.decimals, price: st.price };
   const inv = INVERSE_LEGS.get(token.toLowerCase());
   const px = I_PRICES.get(token.toLowerCase());
-  return inv && px ? { ticker: inv.symbol, symbol: inv.symbol, decimals: 18, price: px } : null;
+  if (inv && px) return { ticker: inv.symbol, symbol: inv.symbol, decimals: 18, price: px };
+  const out = OUT_SIDES.get(token.toLowerCase());
+  const opx = O_PRICES.get(token.toLowerCase());
+  return out && opx != null ? { ticker: out.symbol, symbol: out.symbol, decimals: 6, price: opx } : null;
 }
 
 /** A live basket in the pages' shape. Its price is its NAV per share at today's prices: the stocks'
@@ -104,6 +120,9 @@ export async function reloadBaskets() {
     for (const l of live) LIVE.set(l.address.toLowerCase(), l);
     I_PRICES.clear();
     for (const [t, px] of iPrices) I_PRICES.set(t, px);
+    const oPrices = await readOutcomePrices(live.flatMap((l) => l.tokens)).catch(() => new Map<string, number>());
+    O_PRICES.clear();
+    for (const [t, px] of oPrices) O_PRICES.set(t, px);
     const shown = shownOf(live);
     BASKETS.splice(0, BASKETS.length, ...shown);
     set({ loading: false, version: status.version + 1 });

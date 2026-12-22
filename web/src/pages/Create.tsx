@@ -17,6 +17,7 @@ import { InverseCert, OutcomeCert, StockCert } from "../components/Cert";
 import { BasketToken } from "../components/BasketToken";
 import { hasIToken, isIToken } from "../itokenView";
 import { OutcomeLogo, StockLogo, go, Shimmer } from "../components/shared";
+import { OUTCOME_ZAP, deskCreate } from "../outcomeDesk";
 import { HAS_OUTCOMES, HIP4, chanceOf, readBook, readOutcomes, type OutcomeSide } from "../outcomes";
 import { HYPER } from "../itokens";
 import { DESK, PAYS, USES_DESK, cancelOrder, deskSeed, elysiumSeedTarget, hypeUsd, payUsd, SEED_FEE, type Pay } from "../desk";
@@ -110,30 +111,22 @@ export function Builder({ first }: { first?: string }) {
     rebalancerLive().then(setBalancedOpen, () => undefined);
   }, []);
 
-  // an outcome token needs a Balanced basket: its keeper buys it and rolls it at settlement
-  useEffect(() => {
-    if (nOut > 0) setMode(1);
-  }, [nOut]);
-
   const total = chosen.reduce((s, t) => s + (weights[t] ?? 0), 0);
   const weightsOk = total === 100 && chosen.every((t) => (isOut(t) ? (weights[t] ?? 0) === OUT_W : (weights[t] ?? 0) >= MIN_W && (weights[t] ?? 0) <= MAX_W));
   const ok = chosen.length >= 2;
   const tokenOf = (t: string): Address => STOCKS[t]?.token ?? outOf(t)?.address ?? inv(t)!.token;
   const legs = (): Leg[] => chosen.map((t) => ({ token: tokenOf(t), symbol: STOCKS[t]?.symbol ?? t, weightBps: (weights[t] ?? 0) * 100 }));
   const usable = chosen.every((t) => STOCKS[t] || inv(t) || isOut(t));
-  // why a basket with outcome tokens can't be made yet, if it can't. A zap can't buy an outcome token at
-  // once (each mint fills in Hyperliquid's next batch), so these baskets wait on two things: Balanced
-  // baskets turned on, and the creator bringing the outcome tokens from their wallet (a later router).
+  // why a basket with outcome tokens can't be made yet, if it can't. An outcome token fills in
+  // Hyperliquid's next batch, so the outcome desk orders it first and creates the basket a minute on.
   const outBlock =
-    nOut === 0
+    nOut === 0 || PREVIEW
       ? null
-      : PREVIEW
-        ? null
-        : !balancedOpen
-          ? { short: "Outcomes need Balanced baskets", text: "Outcomes go in Balanced baskets only, and those aren't open yet. Remove them to make a Wild basket now." }
-          : chosen.some((t) => isOut(t) && !outTaken[outOf(t)!.address.toLowerCase()])
-            ? { short: "An outcome isn't listed for baskets", text: "This outcome isn't listed for baskets yet." }
-            : { short: "Outcomes can't be seeded in dollars yet", text: "Outcomes fill in about a minute, so a dollar seed can't buy them yet. Coming with the next router." };
+      : !OUTCOME_ZAP
+        ? { short: "Outcomes open soon here", text: "Baskets with outcomes open once the outcome desk is deployed on this chain." }
+        : chosen.some((t) => isOut(t) && !outTaken[outOf(t)!.address.toLowerCase()])
+          ? { short: "An outcome isn't listed for baskets", text: "This outcome isn't listed for baskets yet." }
+          : null;
 
   const w = useWallet();
   const [name, setName] = useState("");
@@ -142,6 +135,7 @@ export function Builder({ first }: { first?: string }) {
   const [steps, setSteps] = useState<Step[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [ordered, setOrdered] = useState(false);
   const seedUsd = parseFloat(seed) || 0;
   // one way to pay: the chain's dollar, alone (the router buys the holdings) or with others (BasketSeeder)
   const dollar = ZAP?.dollar.symbol ?? CURRENT.dollar;
@@ -152,7 +146,7 @@ export function Builder({ first }: { first?: string }) {
   const sharedOnly = !alone0 && together0;
   // Where both exist, the amount decides: the full minimum makes the basket live now, and less starts a
   // shared seed (BasketSeeder) that others fill within 7 days, refunded if it doesn't fill
-  const sharedAvail = together0 && !USES_DESK;
+  const sharedAvail = together0 && !USES_DESK && nOut === 0; // outcome legs can't go in a shared seed yet
   // The connected wallet's dollars, so a seed it can't cover is stopped here, before the wallet is asked
   const [held, setHeld] = useState<number | null>(null);
   useEffect(() => {
@@ -211,7 +205,7 @@ export function Builder({ first }: { first?: string }) {
   const named = name.trim().length >= 2 && /^[A-Z0-9]{2,8}$/.test(symbol);
   const readyToCheck = ok && weightsOk && named && thesisOk && !full && usable;
   // under the live-now minimum (and under the shared target, so a round can't start already full)
-  const together = sharedOnly || (sharedAvail && !!ZAP && !PREVIEW && minKnown && seedUsd < Math.min(minSeed, shared?.targetUsd ?? minSeed));
+  const together = nOut === 0 && (sharedOnly || (sharedAvail && !!ZAP && !PREVIEW && minKnown && seedUsd < Math.min(minSeed, shared?.targetUsd ?? minSeed)));
   useEffect(() => {
     setShared(null);
     setSharedErr(null);
@@ -241,6 +235,12 @@ export function Builder({ first }: { first?: string }) {
     setBusy(true);
     try {
       const ls = legs();
+      if (nOut > 0) {
+        if (!ZAP) throw new Error(`Seeding alone in ${dollar} isn't open on ${CURRENT.name} yet.`);
+        await deskCreate({ name: name.trim(), symbol, thesis: thesis.trim(), legs: ls, usdIn: parseUnits(seed, ZAP.dollar.decimals), owner: w.address, mode }, setSteps);
+        setOrdered(true);
+        return;
+      }
       if (together) {
         await openBasketSeed({ name: name.trim(), symbol, thesis: thesis.trim(), legs: ls, mode }, seedUsd, w.address, setSteps);
         go("/markets/seeding");
@@ -463,11 +463,11 @@ export function Builder({ first }: { first?: string }) {
         <div className="mode-pick" role="radiogroup" aria-label="Kind of basket">
           {([0, 1] as const).map((m) => {
             const key = m === 0 ? "Rider" : "Rebalancer";
-            const can = m === 0 ? nOut === 0 : balancedOpen;
+            const can = m === 0 || balancedOpen;
             return (
               <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? "on" : undefined} disabled={!can} onClick={() => setMode(m)}>
                 <b>{MODE_LABEL[key]}</b>
-                <span>{can ? MODE_NOTE[key] : m === 0 ? "Not with outcomes." : "Not open yet. The contracts take Balanced baskets once Calathus turns it on."}</span>
+                <span>{can ? MODE_NOTE[key] : "Not open yet. The contracts take Balanced baskets once Calathus turns it on."}</span>
               </button>
             );
           })}
@@ -549,6 +549,11 @@ export function Builder({ first }: { first?: string }) {
               </button>
             )}
           </div>
+        )}
+        {ordered && (
+          <p className="dim" role="status" style={{ fontSize: 13, margin: "0 0 12px", lineHeight: 1.5 }}>
+            Order in. Your basket is created in about a minute, once the outcome tokens fill. It shows in Markets then.
+          </p>
         )}
         {outBlock && (
           <p className="dim" role="status" style={{ fontSize: 13, margin: "0 0 12px", lineHeight: 1.5 }}>
