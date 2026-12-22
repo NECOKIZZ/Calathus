@@ -90,8 +90,11 @@ export function Builder({ first }: { first?: string }) {
   const together0 = canSeedTogether();
   // Elysium: seed alone through the fill desk, in HYPE (default) or USDC
   const alone0 = !!ZAP || USES_DESK;
-  // One question: how much to seed. A shared seed is used only where a chain can't seed alone.
-  const together = !alone0 && together0;
+  // A chain that can't seed alone always seeds together
+  const sharedOnly = !alone0 && together0;
+  // Where both exist, the amount decides: the full minimum makes the basket live now, and less starts a
+  // shared seed (BasketSeeder) that others fill within 7 days, refunded if it doesn't fill
+  const sharedAvail = together0 && !USES_DESK;
   // The connected wallet's dollars, so a seed it can't cover is stopped here, before the wallet is asked
   const [held, setHeld] = useState<number | null>(null);
   useEffect(() => {
@@ -147,17 +150,19 @@ export function Builder({ first }: { first?: string }) {
   const noRoute = ZAP ? unzappable(chosen.filter((t) => STOCKS[t]).map(tokenOf)).map((a) => Object.values(STOCKS).find((x) => x.token === a)?.ticker ?? a) : [];
   const named = name.trim().length >= 2 && /^[A-Z0-9]{2,8}$/.test(symbol);
   const readyToCheck = ok && weightsOk && named && thesisOk && !full && usable;
+  // under the live-now minimum (and under the shared target, so a round can't start already full)
+  const together = sharedOnly || (sharedAvail && !!ZAP && !PREVIEW && minKnown && seedUsd < Math.min(minSeed, shared?.targetUsd ?? minSeed));
   useEffect(() => {
     setShared(null);
     setSharedErr(null);
-    if (!together || !readyToCheck) return;
+    if (!sharedAvail || !readyToCheck) return;
     let on = true;
     const t = setTimeout(() => {
       sharedSeedTarget({ name: name.trim(), symbol, thesis: thesis.trim(), legs: legs(), mode }).then(
         (r) => {
           if (!on) return;
           setShared(r);
-          setSeed((cur) => ((parseFloat(cur) || 0) < r.minFirstUsd ? String(Math.ceil(r.minFirstUsd)) : cur));
+          if (sharedOnly) setSeed((cur) => ((parseFloat(cur) || 0) < r.minFirstUsd ? String(Math.ceil(r.minFirstUsd)) : cur));
         },
         (e) => on && setSharedErr(friendly(e)),
       );
@@ -166,7 +171,7 @@ export function Builder({ first }: { first?: string }) {
       on = false;
       clearTimeout(t);
     };
-  }, [together, readyToCheck, chosen.join(), JSON.stringify(weights), name, symbol, thesis, mode]);
+  }, [sharedAvail, readyToCheck, chosen.join(), JSON.stringify(weights), name, symbol, thesis, mode]);
 
   async function create() {
     setErr(null);
@@ -424,14 +429,16 @@ export function Builder({ first }: { first?: string }) {
                 ? "Pick your holdings, set the weights, name the basket and write the thesis, then we check the seed target."
                 : !shared
                   ? "Checking the seed target…"
-                  : `The seed target is ${usd(shared.targetUsd, 2)}. You put in at least ${Math.round(CREATOR_MIN_SHARE * 100)}% (${usd(shared.minFirstUsd, 2)}) now, locked until it fills; anyone can add the rest in the Seeding tab on Markets. Everyone gets in at one price, and if it isn't full in 7 days, everyone gets their ${dollar} back.`
+                  : !sharedOnly
+                    ? `${usd(minSeed, 0)} makes the basket live now. With less, it starts as a shared seed: it waits on the Seeding tab in Markets until others bring it to ${usd(shared.targetUsd, 2)}, and if it doesn't fill in 7 days, everyone gets their ${dollar} back. You need at least ${usd(shared.minFirstUsd, 2)} to start, and that part stays locked until it fills or refunds.`
+                    : `The seed target is ${usd(shared.targetUsd, 2)}. You put in at least ${Math.round(CREATOR_MIN_SHARE * 100)}% (${usd(shared.minFirstUsd, 2)}) now, locked until it fills; anyone can add the rest in the Seeding tab on Markets. Everyone gets in at one price, and if it isn't full in 7 days, everyone gets their ${dollar} back.`
             : USES_DESK
               ? `${pay === "HYPE" ? `${seedUsd || 0} HYPE is about ${usd(seedWorth, 2)}. ` : ""}Your ${pay} goes into an order; the stocks are delivered at your weights at the price feed, and the basket is created with you as its creator. Cancel any time before it fills. 1% seed fee, half of it back to you. At least ${usd(minSeed, 0)}${pay === "HYPE" && hype ? ` (${(minSeed / hype).toFixed(2)} HYPE)` : ""}.`
               : noRoute.length
               ? `${noRoute.join(", ")} can't be bought with ${dollar} yet. Pick another.`
               : !minKnown
                 ? <Shimmer w={280} />
-              : `You need at least ${usd(minSeed, 0)} to make the basket live. We buy the holdings at your weights with your ${dollar}. 1% seed fee, half of it back to you as the creator, plus pool costs.`}
+              : `You need at least ${usd(minSeed, 0)} to make the basket live now. We buy the holdings at your weights with your ${dollar}. 1% seed fee, half of it back to you as the creator, plus pool costs.${sharedAvail && shared ? ` Or start with as little as ${usd(shared.minFirstUsd, 2)} and others can add the rest within 7 days; if it doesn't fill, everyone gets their money back.` : ""}`}
         </div>
         <button className="btn btn-lime" disabled={disabled} onClick={create}>
           {label}
