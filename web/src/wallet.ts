@@ -162,7 +162,7 @@ export const onRightChain = (s: State) => s.chainId === TARGET.id;
 // the contracts' own errors, in plain words
 const REASONS: Record<string, string> = {
   BadName: "The name or ticker isn't allowed. Use 2–32 characters and a 2–8 letter ticker.",
-  BadTokenCount: "A basket holds 3 to 10 stocks.",
+  BadTokenCount: "A basket holds 2 to 10 stocks and iTokens.",
   TooFewStocks: "A basket needs at least 3 stocks or funds.",
   BadWeight: "Each weight must be between 5% and 50%.",
   WeightsNotFull: "The weights must add up to 100%.",

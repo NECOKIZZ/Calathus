@@ -184,14 +184,31 @@ contract BasketTest is Test {
     }
 
     function test_rules_token_count() public {
+        // Two holdings is the least: one is refused.
+        MockStock[] memory one = new MockStock[](1);
+        one[0] = nvda;
+        uint16[] memory w1 = new uint16[](1);
+        w1[0] = 10_000;
+        BasketFactory.NewBasket memory p = params(one, w1, 100e18);
+        vm.prank(kemi);
+        vm.expectRevert(abi.encodeWithSelector(BasketFactory.BadTokenCount.selector, 1));
+        factory.createBasket(p);
+    }
+
+    function test_two_holdings_go_in_at_half_each() public {
         MockStock[] memory ts = new MockStock[](2);
         (ts[0], ts[1]) = (nvda, msft);
         uint16[] memory ws = new uint16[](2);
         (ws[0], ws[1]) = (5000, 5000);
-        BasketFactory.NewBasket memory p = params(ts, ws, 100e18);
+        BasketVault v = create(params(ts, ws, 100e18));
+        assertEq(v.tokens().length, 2);
+
+        // with two holdings the 50% cap leaves only an even split
+        (ws[0], ws[1]) = (6000, 4000);
+        BasketFactory.NewBasket memory q = params(ts, ws, 100e18);
         vm.prank(kemi);
-        vm.expectRevert(abi.encodeWithSelector(BasketFactory.BadTokenCount.selector, 2));
-        factory.createBasket(p);
+        vm.expectRevert(abi.encodeWithSelector(BasketFactory.BadWeight.selector, 0, 6000));
+        factory.createBasket(q);
     }
 
     function test_rules_sorted_and_no_duplicates() public {
@@ -270,12 +287,8 @@ contract BasketTest is Test {
         (t3[0], t3[1], t3[2]) = (nvda, msft, btc);
         uint16[] memory w3 = new uint16[](3);
         (w3[0], w3[1], w3[2]) = (4000, 4000, 2000);
-        {
-            BasketFactory.NewBasket memory q = params(t3, w3, 100e18);
-            vm.prank(kemi);
-            vm.expectRevert(abi.encodeWithSelector(BasketFactory.TooFewStocks.selector, 2));
-            factory.createBasket(q);
-        }
+        // two stocks and 20% crypto: allowed now that two holdings is the least
+        create(params(t3, w3, 100e18));
     }
 
     function test_rules_fund_with_6_decimals_counts_as_a_stock() public {

@@ -226,7 +226,7 @@ function Statement() {
 
 // ------------------------------------------------------------------ how it works: four steps, no numbers to watch
 const STEPS: [string, string, string][] = [
-  ["Pick", "3 to 10 stocks", "Choose the stocks and set each weight, from 5% to 50%. Write down why: the thesis is stored in the basket."],
+  ["Pick", "2 to 10 stocks", "Choose the stocks and set each weight, from 5% to 50%. Write down why: the thesis is stored in the basket."],
   ["Seed", "From $10", "Put in dollars or the stocks themselves. Or open the seed to others, and everyone gets in at one price."],
   ["Hold", "One token", "The basket is a single token that holds real stock tokens in fixed amounts. Anyone can mint it or trade it."],
   ["Redeem", "Any time", "Hand the token back and the stocks inside come out to your wallet, with no fee."],
@@ -330,7 +330,7 @@ function AppPreview() {
 
 // ------------------------------------------------------------------ primitives: the two tokens, on one card
 const FACES = [
-  { name: "Baskets", eg: "NVDA · TSM · MU · AMD", body: "A token that holds 3 to 10 stocks. Let the weights drift with the market, or have them traded back to target. Redeem it any time for what's inside." },
+  { name: "Baskets", eg: "NVDA · TSM · MU · AMD", body: "A token that holds 2 to 10 stocks. Let the weights drift with the market, or have them traded back to target. Redeem it any time for what's inside." },
   { name: "iTokens", eg: "iNVDA = −1× NVDA", body: "The other side of a stock: it goes up when the stock goes down. Each one holds its short in its own Hyperliquid account, and it can sit inside a basket like any stock." },
 ];
 

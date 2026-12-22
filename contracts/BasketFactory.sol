@@ -48,9 +48,9 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         string thesis; //          why this basket: 40–1,000 bytes, stored in the basket for good
     }
 
-    uint256 public constant MIN_TOKENS = 3;
+    uint256 public constant MIN_TOKENS = 2; //            2 allows a stock beside its own iToken
     uint256 public constant MAX_TOKENS = 10;
-    uint256 public constant MIN_STOCKS = 3; //            stocks or funds
+    uint256 public constant MIN_STOCKS = 2; //            stocks or funds
     uint16 public constant MIN_WEIGHT_BPS = 500; //        5%
     uint16 public constant MAX_WEIGHT_BPS = 5000; //       50%
     uint16 public constant MAX_CRYPTO_BPS = 2000; //       20% together
