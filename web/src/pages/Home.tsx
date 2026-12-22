@@ -10,7 +10,7 @@ import { parseUnits, type Address } from "viem";
 import { reloadBaskets } from "../baskets";
 import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "../wallet";
 import { Steps } from "../components/Steps";
-import { BasketCert, InverseCert, OutcomeFlip, StockCert, type OutcomeCardSide } from "../components/Cert";
+import { BasketCert, InverseCert, OutcomeCert, StockCert, type OutcomeCardSide } from "../components/Cert";
 import { BasketTable } from "../components/BasketTable";
 import { Line, Reveal, SectionHead, StockLogo, go } from "../components/shared";
 import { ABOUT } from "../stockInfo";
@@ -361,6 +361,7 @@ function AppPreview() {
 const FACES = [
   { name: "Baskets", eg: "NVDA · TSM · MU · AMD", body: "A token that holds 2 to 10 stocks. Let the weights drift with the market, or have them traded back to target. Redeem it any time for what's inside." },
   { name: "iTokens", eg: "iNVDA = −1× NVDA", body: "The other side of a stock: it goes up when the stock goes down. Each one holds its short in its own Hyperliquid account, and it can sit inside a basket like any stock." },
+  { name: "Outcomes", eg: "yNVDA150 · nNVDA150", body: "One side of a stock prediction market on Hyperliquid. It pays $1 if its side wins and $0 if not, so its price is the odds. Up to 10% of a basket." },
 ];
 
 type Prim = { name: string; eg: string; body: string };
@@ -374,53 +375,94 @@ const NEXT: Prim[] = [
   { name: "Price feed", eg: "one read call", body: "Any app can read a basket's value on-chain, so lenders and dashboards can use the tokens." },
 ];
 
-/** The basket on the front, an iToken on the back: tap the card or either description to turn it. */
-function TokenFlip({ flipped, set }: { flipped: boolean; set: (b: boolean) => void }) {
+// a made-up outcome market for the card: NVDA above 150 on 31 Dec, Yes at 62¢
+const SHOW_OUT: OutcomeCardSide = {
+  symbol: "yNVDA150-31DEC",
+  question: "NVDA above 150 at 21:00 UTC on 31 Dec?",
+  sideName: "Yes",
+  side: 0,
+  asset: "NVDA",
+  settleTime: Date.UTC(2026, 11, 31, 21) / 1000,
+  payout: null,
+};
+
+/** The three tokens as a stack of cards: one in front, the other two tucked behind it, one to each side and
+ *  blurred. The one in front is the token being shown; the next one waits on the right. */
+function TokenStack({ at }: { at: number }) {
   const b = SHOW_BASKETS.find((x) => x.parts.some((p) => p.t === "NVDA")) ?? SHOW_BASKETS[0];
+  const cards = [b && <BasketCert b={b} size="lg" />, <InverseCert t="NVDA" size="lg" />, <OutcomeCert o={SHOW_OUT} chance={0.62} move={0.04} size="lg" />];
+  const n = cards.length;
+  const slot = (i: number) => (i === at ? "front" : i === (at + 1) % n ? "right" : "left");
   return (
-    <div className={`flip prim-flip${flipped ? " is-flipped" : ""}`}>
-      <div
-        className="flip-in prim-flip-in"
-        role="button"
-        tabIndex={0}
-        onClick={() => set(!flipped)}
-        onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), set(!flipped))}
-        aria-label={flipped ? "Turn over to the basket" : "Turn over to the iToken"}
-      >
-        <div className="flip-face prim-face" aria-hidden={flipped}>
-          {b && <BasketCert b={b} size="lg" />}
+    <div className="core-stack" aria-label={`${FACES[at].name}, one of ${n} tokens`}>
+      {cards.map((c, i) => (
+        <div key={i} className={`core-card core-${slot(i)}`} aria-hidden={i !== at}>
+          {c}
         </div>
-        <div className="flip-face flip-back prim-face" aria-hidden={!flipped}>
-          <InverseCert t="NVDA" size="lg" />
-        </div>
-      </div>
+      ))}
     </div>
   );
 }
 
+/** Core: the section stays on screen while you scroll through it, and each stretch of scrolling brings
+ *  the next token's card to the front: basket, then iToken, then outcome. Then the page moves on. */
 function Primitives() {
-  const [flipped, setFlipped] = useState(false);
+  const track = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState(0);
+  useEffect(() => {
+    const el = track.current;
+    if (!el) return;
+    let raf = 0;
+    const read = () => {
+      raf = 0;
+      const r = el.getBoundingClientRect();
+      const run = r.height - window.innerHeight;
+      const p = run > 0 ? Math.min(Math.max(-r.top / run, 0), 0.9999) : 0;
+      setAt(Math.floor(p * FACES.length));
+    };
+    const on = () => raf || (raf = requestAnimationFrame(read));
+    read();
+    window.addEventListener("scroll", on, { passive: true });
+    window.addEventListener("resize", on);
+    return () => {
+      window.removeEventListener("scroll", on);
+      window.removeEventListener("resize", on);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+  // a description scrolls to the middle of its own stretch, so its card comes to the front
+  const show = (i: number) => {
+    const el = track.current;
+    if (!el) return;
+    const top = el.getBoundingClientRect().top + window.scrollY;
+    const run = el.offsetHeight - window.innerHeight;
+    window.scrollTo({ top: top + ((i + 0.5) / FACES.length) * run, behavior: "smooth" });
+  };
   return (
     <section id="primitives" className="wrap section">
-      <div className="prim-grid">
-        <Reveal>
-          <div className="eyebrow">Core</div>
-          <h2 className="display h3" style={{ marginTop: 16, maxWidth: 560 }}>
-            Two tokens underneath. <span className="serif">Everything else on top.</span>
-          </h2>
-          <div className="prim-faces">
-            {FACES.map((f, i) => (
-              <button key={f.name} className={`prim-face-text${(i === 1) === flipped ? " on" : ""}`} onClick={() => setFlipped(i === 1)} aria-pressed={(i === 1) === flipped}>
-                <span className="prim-name display">{f.name}</span>
-                <span className="prim-eg mono">{f.eg}</span>
-                <span className="muted prim-body">{f.body}</span>
-              </button>
-            ))}
+      <div className="core-track" ref={track} style={{ height: `${FACES.length * 80 + 100}vh` }}>
+        <div className="core-sticky">
+          <div className="prim-grid">
+            <div>
+              <div className="eyebrow">Core</div>
+              <h2 className="display h3" style={{ marginTop: 16, maxWidth: 560 }}>
+                Three tokens underneath. <span className="serif">Everything else on top.</span>
+              </h2>
+              <div className="prim-faces">
+                {FACES.map((f, i) => (
+                  <button key={f.name} className={`prim-face-text${i === at ? " on" : ""}`} onClick={() => show(i)} aria-pressed={i === at}>
+                    <span className="prim-name display">{f.name}</span>
+                    <span className="prim-eg mono">{f.eg}</span>
+                    <span className="muted prim-body">{f.body}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="prim-card-col">
+              <TokenStack at={at} />
+            </div>
           </div>
-        </Reveal>
-        <Reveal delay={120} className="prim-card-col">
-          <TokenFlip flipped={flipped} set={setFlipped} />
-        </Reveal>
+        </div>
       </div>
       <div className="eyebrow" style={{ margin: "88px 0 8px" }}>
         Primitives
@@ -433,52 +475,6 @@ function Primitives() {
             <span className="muted">{p.body}</span>
           </div>
         ))}
-      </div>
-    </section>
-  );
-}
-
-// ------------------------------------------------------------------ outcomes: a made-up market, Yes on the front
-const SHOW_SETTLE = Date.UTC(2026, 11, 31, 21) / 1000;
-const SHOW_OUT: OutcomeCardSide[] = [0, 1].map((side) => ({
-  symbol: `${side ? "n" : "y"}NVDA150-31DEC`,
-  question: "NVDA above 150 at 21:00 UTC on 31 Dec?",
-  sideName: side ? "No" : "Yes",
-  side,
-  asset: "NVDA",
-  settleTime: SHOW_SETTLE,
-  payout: null,
-}));
-const OUT_FACTS: [string, string][] = [
-  ["Pays", "$1 if its side wins. $0 if not."],
-  ["Price", "The market's odds, in cents."],
-  ["Pairs", "yNVDA150 and nNVDA150, like NVDA and iNVDA."],
-  ["In baskets", "Up to 10%, 5% each."],
-];
-
-function Outcomes() {
-  const [flipped, setFlipped] = useState(false);
-  return (
-    <section id="outcomes" className="wrap section">
-      <div className="prim-grid">
-        <Reveal>
-          <div className="eyebrow">Outcomes</div>
-          <h2 className="display h3" style={{ marginTop: 16, maxWidth: 560 }}>
-            Yes or No. <span className="serif">$1 or $0.</span>
-          </h2>
-          <p className="muted" style={{ marginTop: 16, maxWidth: 480 }}>Each side of a stock prediction market on Hyperliquid, as a token.</p>
-          <div className="prim-next" style={{ marginTop: 28 }}>
-            {OUT_FACTS.map(([k, v]) => (
-              <div key={k} className="prim-row" style={{ gridTemplateColumns: "120px 1fr", padding: "14px 0" }}>
-                <span className="prim-row-name">{k}</span>
-                <span className="muted">{v}</span>
-              </div>
-            ))}
-          </div>
-        </Reveal>
-        <Reveal delay={120} className="prim-card-col">
-          <OutcomeFlip yes={SHOW_OUT[0]} no={SHOW_OUT[1]} chance={(o) => (o.side ? 0.38 : 0.62)} move={(o) => (o.side ? -0.04 : 0.04)} size="lg" flipped={flipped} onFlip={setFlipped} open={false} />
-        </Reveal>
       </div>
     </section>
   );
@@ -528,7 +524,6 @@ export function Home() {
       <AppPreview />
       <Statement />
       <Primitives />
-      <Outcomes />
       <Faq />
     </Showcase.Provider>
   );

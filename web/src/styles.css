@@ -1963,6 +1963,88 @@ img {
   transform: translateY(-6px) rotateY(180deg);
 }
 
+/* Core: the block stays on screen while the page scrolls through its track, and the cards trade places */
+.core-track {
+  position: relative;
+}
+.core-sticky {
+  position: sticky;
+  top: 56px;
+  min-height: calc(100vh - 56px);
+  display: flex;
+  align-items: center;
+}
+.core-sticky .prim-grid {
+  width: 100%;
+}
+.core-stack {
+  position: relative;
+  width: 460px;
+  max-width: 100%;
+  height: 360px;
+}
+.core-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transition: transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.8s ease, opacity 0.8s ease;
+  will-change: transform, filter;
+}
+.core-front {
+  z-index: 3;
+  transform: translate(-50%, -50%);
+}
+.core-right {
+  z-index: 1;
+  transform: translate(-50%, -50%) translateX(118px) scale(0.84) rotate(6deg);
+  filter: blur(4px);
+  opacity: 0.7;
+}
+.core-left {
+  z-index: 2;
+  transform: translate(-50%, -50%) translateX(-118px) scale(0.84) rotate(-6deg);
+  filter: blur(4px);
+  opacity: 0.7;
+}
+/* the stack is a picture of the three tokens: no buy button on any card */
+.core-card button {
+  display: none;
+}
+@media (max-width: 900px) {
+  .core-sticky .prim-grid {
+    gap: 24px;
+  }
+  .core-sticky .prim-faces {
+    margin-top: 20px;
+    gap: 4px;
+  }
+  .core-sticky .prim-face-text {
+    padding: 8px 0 8px 16px;
+  }
+  .core-sticky .prim-face-text:not(.on) .prim-body,
+  .core-sticky .prim-face-text:not(.on) .prim-eg {
+    display: none;
+  }
+  .core-sticky .prim-name {
+    font-size: 24px;
+  }
+  .core-stack {
+    height: 330px;
+    margin: 0 auto;
+  }
+  .core-right {
+    transform: translate(-50%, -50%) translateX(72px) scale(0.8) rotate(6deg);
+  }
+  .core-left {
+    transform: translate(-50%, -50%) translateX(-72px) scale(0.8) rotate(-6deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .core-card {
+    transition: none;
+  }
+}
+
 /* ------------------------------------------------------------ landing: inside the app */
 .shots {
   display: grid;
