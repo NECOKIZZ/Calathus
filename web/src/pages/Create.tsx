@@ -316,7 +316,8 @@ export function Builder({ first }: { first?: string }) {
   const iList = here.filter(hasIToken).map((t) => `i${t}`);
   const nStocks = chosen.filter((t) => !isIToken(t) && !isOut(t)).length;
   const nI = chosen.length - nStocks - nOut;
-  const TABS = OUTCOMES_HERE ? (["Stocks", "iTokens", "Outcomes"] as const) : (["Stocks", "iTokens"] as const);
+  // the Outcomes tab always shows, so people know outcomes exist, even with none open
+  const TABS = ["Stocks", "iTokens", "Outcomes"] as const;
 
   return (
     <div className="builder">
@@ -356,7 +357,7 @@ export function Builder({ first }: { first?: string }) {
         </p>
         {tab === "Outcomes" ? (
           <div className="builder-grid">
-            {outs.length === 0 && <span className="dim" style={{ fontSize: 13 }}>No outcome markets are open right now.</span>}
+            {outs.length === 0 && <span className="dim" style={{ fontSize: 13, gridColumn: "1 / -1" }}>No stock outcome markets open right now.</span>}
             {outs.map((o) => {
               const on = chosen.includes(o.symbol);
               const full = !on && nOut >= MAX_OUTCOMES;

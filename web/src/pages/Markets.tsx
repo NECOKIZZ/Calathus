@@ -16,7 +16,6 @@ import { ActivityTab } from "./Activity";
 import { USES_DESK } from "../desk";
 import { Seeding } from "./Seeding";
 import { OutcomesTab } from "./Outcomes";
-import { HAS_OUTCOMES } from "../outcomes";
 
 // how the Baskets list can be ordered; every basket has these, made by anyone
 const SORTS = ["Biggest", "Newest", "Best 30 days"] as const;
@@ -126,7 +125,7 @@ export function Markets({ tab: tabIn }: { tab?: string }) {
       </div>
 
       <div className="tabs mk-tabs" role="tablist" aria-label="Markets">
-        {MARKET_TABS.filter((t) => t.key !== "outcomes" || HAS_OUTCOMES).map((t) => (
+        {MARKET_TABS.map((t) => (
           <button key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? "on" : undefined} onClick={() => go(t.key === "baskets" ? "/markets" : `/markets/${t.key}`)}>
             {t.label}
             {t.key === "baskets" && !st.loading && <span className="tab-n">{BASKETS.length}</span>}
