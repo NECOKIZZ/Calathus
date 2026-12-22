@@ -119,6 +119,9 @@ export const zapAbi = parseAbi([
   "error BadName()",
   "error NotBasket(address basket)",
   "error NoPool(address token)",
+  // raised inside an iToken the router mints, so the create can say which rule stopped it
+  "error Frozen()",
+  "error NotSeeded()",
   "error BadSplit()",
   "error TooFewShares(uint256 shares, uint256 minShares)",
   "error TooLittleOut(uint256 usdOut, uint256 minUsdOut)",
@@ -547,6 +550,14 @@ export async function quoteZap(b: LiveBasket, side: "buy" | "sell", amount: bigi
 }
 
 /** Create a basket with dollars: the router buys the seed at the weights and creates it for you. */
+/** A plain-text revert (a token's require message) in words. */
+export function revertWords(msg: string): string {
+  const m = msg.toLowerCase();
+  if (m.includes("exceeds balance")) return `This wallet doesn't hold enough ${ZAP?.dollar.symbol ?? "dollars"} for this seed. Lower the seed, or switch to the wallet that holds your ${ZAP?.dollar.symbol ?? "dollars"}.`;
+  if (m.includes("exceeds allowance") || m.includes("insufficient allowance")) return "The approval didn't cover this amount. Try again and approve in your wallet.";
+  return msg ? `The basket couldn't be created: ${msg}` : "The basket couldn't be created, and the chain gave no reason.";
+}
+
 /** A basket-creation revert in words, where the contract says why. */
 function createReason(e: unknown): string | null {
   const err = (e as { walk?: (f: (x: unknown) => boolean) => unknown }).walk?.((x) => !!(x as { data?: { errorName?: string } })?.data?.errorName) as { data?: { errorName: string; args?: readonly unknown[] } } | undefined;
@@ -568,8 +579,17 @@ function createReason(e: unknown): string | null {
       return "One of the iTokens hasn't finished its seed yet, so it can't go into a basket.";
     case "NoPrice":
       return "One of the holdings has no fresh price right now. Try again in a minute.";
+    case "NoPool":
+      return "One of the stocks has no dollar pool on this router yet, so the seed can't buy it.";
+    case "NotSeeded":
+      return "One of the iTokens hasn't finished its seed yet, so it can't go into a basket.";
+    case "Frozen":
+      return "One of the iTokens is paused while its money moves between chains. Try again once it reopens.";
+    case "Error":
+    case "Panic":
+      return revertWords(String(d.args?.[0] ?? ""));
   }
-  return `The basket couldn't be created: ${d.errorName}.`;
+  return `The basket couldn't be created: ${d.errorName}${d.args?.length ? ` (${d.args.map(String).join(", ")})` : ""}.`;
 }
 
 export async function zapCreate(p: { name: string; symbol: string; thesis: string; legs: Leg[]; usdIn: bigint; owner: Address; mode?: number }, slippage: number, onStep: OnStep): Promise<Address> {

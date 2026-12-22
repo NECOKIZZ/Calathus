@@ -133,12 +133,15 @@ for (const m of markets) {
     save();
     await send(`t${key} setMinter(pool)`, { address: e.token, abi: Stock.abi, functionName: "setMinter", args: [e.pool, true] });
   }
-  if (!e.configured) {
+  // A redeploy brings a new factory and router, which know none of the stocks yet: set them up again.
+  const target = `${d.factory}/${d.zap}`.toLowerCase();
+  if (!e.configured || e.configuredFor !== target) {
     const market = { spotIndex: m.perpReadIndex, spotPxDecimals: PX_DECIMALS, maxSpreadBps: 100, maxAge: MAX_AGE, hasRef: false, refAsset: 0, refPxDecimals: 0, maxDeviationBps: 0, set: true };
     await send(`t${key} setMarket`, { address: d.stockAdapter, abi: Adapter.abi, functionName: "setMarket", args: [e.token, market] });
     await send(`t${key} setToken(STOCK)`, { address: d.factory, abi: Factory.abi, functionName: "setToken", args: [e.token, KIND_STOCK, true] });
-    await send(`t${key} setRoutes`, { address: d.zap, abi: Zap.abi, functionName: "setRoutes", args: [e.token, [{ v4: false, usdIsToken0: false, pool: e.pool, fee: 0, tickSpacing: 0 }]] });
+    await send(`t${key} setRoutes`, { address: d.zap, abi: Zap.abi, functionName: "setRoutes", args: [e.token, [{ v4: false, usdIsToken0: BigInt(usdc) < BigInt(e.token), pool: e.pool, fee: 0, tickSpacing: 0 }]] });
     e.configured = true;
+    e.configuredFor = target;
     save();
   }
 }

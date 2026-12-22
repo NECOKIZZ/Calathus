@@ -6,7 +6,7 @@ import { X } from "lucide-react";
 import { parseUnits, type Address } from "viem";
 import { MODE_LABEL, MODE_NOTE, PREVIEW, STOCKS, usd, type Basket } from "../data";
 import { CURRENT } from "../chains";
-import { ZAP, rebalancerLive, unzappable, variantsOf, zapCreate, type Leg, type Step } from "../onchain";
+import { ZAP, dollarBalance, rebalancerLive, unzappable, variantsOf, zapCreate, type Leg, type Step } from "../onchain";
 import { CREATOR_MIN_SHARE, canSeedTogether, liveInverseTokens, openBasketSeed, sharedSeedTarget, type LiveInverse } from "../seeding";
 import { reloadBaskets } from "../baskets";
 import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "../wallet";
@@ -92,6 +92,18 @@ export function Builder({ first }: { first?: string }) {
   const alone0 = !!ZAP || USES_DESK;
   // One question: how much to seed. A shared seed is used only where a chain can't seed alone.
   const together = !alone0 && together0;
+  // The connected wallet's dollars, so a seed it can't cover is stopped here, before the wallet is asked
+  const [held, setHeld] = useState<number | null>(null);
+  useEffect(() => {
+    setHeld(null);
+    if (!ZAP || USES_DESK || !w.address) return;
+    let on = true;
+    dollarBalance(w.address).then((b) => on && setHeld(Number(b) / 10 ** ZAP!.dollar.decimals), () => undefined);
+    return () => {
+      on = false;
+    };
+  }, [w.address, busy]);
+  const short = held !== null && seedUsd > held + 1e-9;
   const [pay, setPay] = useState<Pay>("HYPE");
   const [hype, setHype] = useState<number | null>(null);
   const [placed, setPlaced] = useState<{ id: bigint | null; symbol: string; cancelled?: boolean } | null>(null);
@@ -219,12 +231,14 @@ export function Builder({ first }: { first?: string }) {
                               ? `Switch to ${CURRENT.short}`
                               : busy
                                 ? "Check your wallet…"
-                                : together
+                                : short
+                                  ? `This wallet has ${usd(held!, 2)} ${dollar}`
+                                  : together
                                   ? "Start the seed"
                                   : "Create basket";
   const sharedBad = together && (!shared || !!sharedErr || seedUsd < shared.minFirstUsd || seedUsd > shared.targetUsd);
   const disabled =
-    PREVIEW || !ok || !weightsOk || !named || !thesisOk || full || busy || !usable || (together ? sharedBad : !alone0 || !minKnown || seedUsd < minSeed || noRoute.length > 0);
+    PREVIEW || !ok || !weightsOk || !named || !thesisOk || full || busy || !usable || short || (together ? sharedBad : !alone0 || !minKnown || seedUsd < minSeed || noRoute.length > 0);
 
   // the basket as it will look: its token and its holdings
   const preview: Pick<Basket, "symbol" | "parts"> = { symbol: symbol || "NEW", parts: chosen.map((t) => ({ t, w: weights[t] ?? 0 })) };
