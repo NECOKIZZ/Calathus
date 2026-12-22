@@ -16,7 +16,7 @@ import { ActivityTab } from "./Activity";
 import { USES_DESK } from "../desk";
 import { Seeding } from "./Seeding";
 import { OutcomesTab } from "./Outcomes";
-import { HIP4 } from "../outcomes";
+import { HAS_OUTCOMES } from "../outcomes";
 
 const TAGS: Record<string, string[]> = {
   "ai-kings": ["Tech", "Chips"],
@@ -124,7 +124,7 @@ export function Markets({ tab: tabIn }: { tab?: string }) {
       </div>
 
       <div className="tabs mk-tabs" role="tablist" aria-label="Markets">
-        {MARKET_TABS.filter((t) => t.key !== "outcomes" || HIP4).map((t) => (
+        {MARKET_TABS.filter((t) => t.key !== "outcomes" || HAS_OUTCOMES).map((t) => (
           <button key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? "on" : undefined} onClick={() => go(t.key === "baskets" ? "/markets" : `/markets/${t.key}`)}>
             {t.label}
             {t.key === "baskets" && !st.loading && <span className="tab-n">{BASKETS.length}</span>}

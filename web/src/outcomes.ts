@@ -18,7 +18,19 @@ interface Hip4Deployment {
   chainId: number;
   factory: Address;
   usdc: Address;
-  vaults: { address: Address; outcome: number; side: number; settleTime: number; name: string; symbol: string; about?: string }[];
+  vaults: {
+    address: Address;
+    outcome: number;
+    side: number;
+    settleTime: number;
+    name: string;
+    symbol: string;
+    about?: string;
+    asset?: string; //    BTC, NVDA: the logo on its card (outcomeNames.ts)
+    question?: string; // "BTC above 44,800 at 17:30 UTC on 23 Dec?"
+    sideName?: string; // "Yes", "No", a team's short name
+    kind?: string; //     outcomeNames.ts `outcomeKind`: the app shows "stock" only
+  }[];
 }
 
 const files = import.meta.glob("../../deployments/hip4*.json", { eager: true, import: "default" }) as Record<string, Hip4Deployment>;
@@ -30,6 +42,11 @@ export const HIP4: Hip4Deployment | null = LOCAL_FORK
   : HYPER?.id === 999
     ? pick("hip4")
     : pick("hip4.testnet");
+
+/** The sides the app shows: stock markets only (xyz:NVDA), never crypto, an index, a commodity or
+ *  sports, even where the deployment lists one for testing. */
+export const STOCK_SIDES = HIP4?.vaults.filter((v) => v.kind === "stock") ?? [];
+export const HAS_OUTCOMES = STOCK_SIDES.length > 0;
 
 const HL_INFO = HYPER?.id === 999 ? "https://api.hyperliquid.xyz/info" : "https://api.hyperliquid-testnet.xyz/info";
 
@@ -87,6 +104,11 @@ export interface OutcomeSide {
   side: number;
   name: string;
   symbol: string;
+  asset: string | null;
+  question: string;
+  sideName: string;
+  /** The market's other side, when it's listed too: its address and symbol. */
+  other: { address: Address; symbol: string } | null;
   about: string;
   settleTime: number; // unix seconds
   status: OutcomeStatus;
@@ -108,13 +130,51 @@ export interface MyRequest {
 
 const coin = (o: { outcome: number; side: number }) => `#${o.outcome * 10 + o.side}`;
 
+function otherOf(v: { outcome: number; side: number }) {
+  const o = STOCK_SIDES.find((x) => x.outcome === v.outcome && x.side !== v.side);
+  return o ? { address: o.address, symbol: o.symbol } : null;
+}
+
+/** How far the side's price moved in the last 24 hours, in dollars a share (Hyperliquid's hourly
+ *  candles: the first open in the window to the last close). null when it didn't trade. */
+export async function readDayMove(o: { outcome: number; side: number }): Promise<number | null> {
+  try {
+    const end = Date.now();
+    const r = await fetch(HL_INFO, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ type: "candleSnapshot", req: { coin: coin(o), interval: "1h", startTime: end - 86_400_000, endTime: end } }),
+    });
+    if (!r.ok) return null;
+    const c = (await r.json()) as { o: string; c: string }[];
+    if (!Array.isArray(c) || !c.length) return null;
+    return Number(c[c.length - 1].c) - Number(c[0].o);
+  } catch {
+    return null;
+  }
+}
+
+/** The book's middle, as the market's chance for this side (0 to 1); the one price when one side is empty. */
+export function chanceOf(b: Book | null | undefined): number | null {
+  if (!b) return null;
+  if (b.bid != null && b.ask != null) return (b.bid + b.ask) / 2;
+  return b.bid ?? b.ask ?? null;
+}
+
+/** Markets: the listed sides grouped by outcome, Yes (side 0) first. */
+export function marketsOf(list: OutcomeSide[]): OutcomeSide[][] {
+  const by = new Map<number, OutcomeSide[]>();
+  for (const o of list) by.set(o.outcome, [...(by.get(o.outcome) ?? []), o]);
+  return [...by.values()].map((g) => g.sort((a, b) => a.side - b.side));
+}
+
 /** Every listed side's state. A side whose reads fail is left out until they succeed. */
 export async function readOutcomes(me?: Address | null): Promise<OutcomeSide[]> {
   if (!HIP4 || !hyper) return [];
   const h = hyper;
   const now = Date.now() / 1000;
   const got = await Promise.all(
-    HIP4.vaults.map(async (v) => {
+    STOCK_SIDES.map(async (v) => {
       const c = { address: v.address, abi: outcomeAbi } as const;
       try {
         const [supply, cap, paused, settled, settling, escrow, payout, held] = await Promise.all([
@@ -142,6 +202,10 @@ export async function readOutcomes(me?: Address | null): Promise<OutcomeSide[]> 
           side: v.side,
           name: v.name,
           symbol: v.symbol,
+          asset: v.asset ?? null,
+          question: v.question ?? v.name.replace(/:\s*[^:]+$/, "?"),
+          sideName: v.sideName ?? v.name.split(":").pop()!.trim(),
+          other: otherOf(v),
           about: v.about ?? "",
           settleTime: v.settleTime,
           status,
@@ -277,5 +341,5 @@ export async function cancelRequest(o: OutcomeSide, id: bigint, onStep: OnStep) 
 export async function redeemSettled(o: OutcomeSide, units: bigint, onStep: OnStep) {
   if (!hyper || !hyperChain) throw new Error("Outcome markets aren't deployed yet.");
   const chain = hyperChain;
-  await run([{ label: `Redeem ${o.symbol}`, go: () => walletClient().writeContract({ chain, address: o.address, abi: outcomeAbi, functionName: "redeemSettled", args: [units] }) }], onStep, hyper);
+  await run([{ label: `Claim ${o.symbol}`, go: () => walletClient().writeContract({ chain, address: o.address, abi: outcomeAbi, functionName: "redeemSettled", args: [units] }) }], onStep, hyper);
 }

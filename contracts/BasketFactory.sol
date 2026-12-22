@@ -29,7 +29,8 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         STOCK,
         FUND,
         CRYPTO,
-        INVERSE // Calathus inverse token (SPEC section 3)
+        INVERSE, // Calathus inverse token (SPEC section 3)
+        OUTCOME // one side of a HIP-4 outcome market (contracts/hip4/OutcomeVault.sol)
     }
 
     struct TokenInfo {
@@ -54,6 +55,8 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     uint16 public constant MIN_WEIGHT_BPS = 500; //        5%
     uint16 public constant MAX_WEIGHT_BPS = 5000; //       50%
     uint16 public constant MAX_CRYPTO_BPS = 2000; //       20% together
+    uint16 public constant MAX_OUTCOME_BPS = 500; //       5% for each outcome token (HIP-4 spec v0.1)
+    uint16 public constant MAX_OUTCOMES_BPS = 1000; //     10% for all of them together
     uint16 public constant MIN_GAP_BPS = 1000; //          10% apart from a basket with the same tokens
     uint16 public constant SEED_TOLERANCE_BPS = 500; //    the seed may differ from the declared weights by 5 points
     uint16 public constant MAX_CREATOR_FEE_BPS = 50; //    0.5%; the app defaults to 0.25%
@@ -114,6 +117,8 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     error BadWeight(uint256 index, uint16 weightBps);
     error WeightsNotFull(uint256 sum);
     error TooMuchCrypto(uint256 cryptoBps);
+    error TooMuchOutcome(uint256 outcomeBps);
+    error OutcomeNeedsRebalancer(address token);
     error CreatorFeeTooHigh(uint16 feeBps);
     error BasketTooSimilar(address existing, uint256 gapBps);
     error TooManyVariants();
@@ -156,6 +161,10 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     // ------------------------------------------------------------------ views
     function isInverse(address token) external view returns (bool) {
         return tokenInfo[token].kind == Kind.INVERSE;
+    }
+
+    function isOutcome(address token) external view returns (bool) {
+        return tokenInfo[token].kind == Kind.OUTCOME;
     }
 
     function inverseLive(address token) public view returns (bool) {
@@ -303,6 +312,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         uint256 sum;
         uint256 stocks;
         uint256 cryptoBps;
+        uint256 outcomeBps;
         for (uint256 i; i < n; ++i) {
             if (i > 0 && p.tokens[i] <= p.tokens[i - 1]) revert NotSorted(i);
             TokenInfo memory info = tokenInfo[p.tokens[i]];
@@ -313,12 +323,23 @@ contract BasketFactory is Ownable, ReentrancyGuard {
             uint16 w = p.weightsBps[i];
             if (w < MIN_WEIGHT_BPS || w > MAX_WEIGHT_BPS) revert BadWeight(i, w);
             sum += w;
-            if (info.kind == Kind.CRYPTO) cryptoBps += w;
-            else stocks++;
+            if (info.kind == Kind.CRYPTO) {
+                cryptoBps += w;
+            } else if (info.kind == Kind.OUTCOME) {
+                // An outcome token settles to $1 or $0 on a fixed date and can't be bought at once by
+                // a zap, so it is a small slice of a basket whose keeper rebalances (HIP-4 spec v0.1):
+                // 5% each, 10% together, and never counted toward the stocks a basket needs.
+                if (w > MAX_OUTCOME_BPS) revert BadWeight(i, w);
+                if (p.mode != BasketVault.Mode.REBALANCER) revert OutcomeNeedsRebalancer(p.tokens[i]);
+                outcomeBps += w;
+            } else {
+                stocks++;
+            }
         }
         if (sum != 10_000) revert WeightsNotFull(sum);
         if (stocks < MIN_STOCKS) revert TooFewStocks(stocks);
         if (cryptoBps > MAX_CRYPTO_BPS) revert TooMuchCrypto(cryptoBps);
+        if (outcomeBps > MAX_OUTCOMES_BPS) revert TooMuchOutcome(outcomeBps);
     }
 
     /// Every creation rule, and the seed the basket needs. One path for `previewCreate` and every way

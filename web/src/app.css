@@ -1210,3 +1210,45 @@
 .pk-row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: var(--radius); font-size: 14px; color: var(--text-2); text-align: left; }
 .pk-row:hover, .pk-row.on { background: var(--bg-2); color: var(--text); }
 .pk-check { margin-left: auto; color: var(--accent); flex: none; }
+
+/* ------------------------------------------------------------ outcome cards and pages (HIP-4) */
+.ocard {
+  flex: none;
+  border-radius: 11%/8%;
+  box-shadow: 0 24px 48px -20px rgba(0, 0, 0, 0.55);
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.logo-o-tag {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: var(--text);
+  color: var(--bg);
+  font-family: var(--f-mono);
+  font-weight: 700;
+  line-height: 1.1;
+}
+.logo-o-tag.no {
+  background: #f3efe4;
+  color: #0b0c0e;
+  box-shadow: 0 0 0 1px rgba(11, 12, 14, 0.4);
+}
+.out-chance {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.out-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--line-2);
+  overflow: hidden;
+  margin-top: 14px;
+}
+.out-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--text);
+}
