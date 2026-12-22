@@ -102,12 +102,15 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
           <h1 className="display tok-title">
             {b.name} <span className="dim" style={{ fontFamily: "var(--f-text)", fontSize: 20, letterSpacing: 0 }}>{b.symbol}</span>
           </h1>
-          <div className="tok-sub">{[b.creator && `by ${b.creator}`, MODE_LABEL[b.mode]].filter(Boolean).join(" · ")}</div>
+          {/* the contract on the same line as the creator and the Wild/Balanced tag */}
+          <div className="tok-sub" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "6px 10px" }}>
+            <span>{[b.creator && `by ${b.creator}`, MODE_LABEL[b.mode]].filter(Boolean).join(" · ")}</span>
+            <span aria-hidden>·</span>
+            {b.address ? <CopyAddress a={b.address} /> : <span className="dim">Contract deployed at launch</span>}
+          </div>
         </div>
       </header>
-      {/* the contract right under the name, where an iToken page shows its own */}
       <div className="tok-meta">
-        {b.address ? <CopyAddress a={b.address} /> : <span className="dim">Contract deployed at launch</span>}
         <span className="dim" title={MODE_NOTE[b.mode]}>
           {MODE_LABEL[b.mode]}: {MODE_NOTE[b.mode].split(".")[0].toLowerCase()}
         </span>
