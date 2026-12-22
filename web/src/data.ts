@@ -163,7 +163,8 @@ function makeBasket(b: Omit<Basket, "price" | "change24h" | "week" | "history">,
   return { ...b, price, change24h: (price / history[history.length - 2] - 1) * 100, week: [...week, 0, 0], history };
 }
 
-export const DEMO_BASKETS: Basket[] = [
+/** Every demo basket, whatever this chain lists (the landing page shows them all). */
+export const ALL_DEMO_BASKETS: Basket[] = [
   makeBasket(
     {
       id: "ai-kings",
@@ -326,7 +327,8 @@ export const DEMO_BASKETS: Basket[] = [
     },
     0.003,
   ),
-].filter((b) => b.parts.every((p) => STOCKS[p.t]));
+];
+const DEMO_BASKETS = ALL_DEMO_BASKETS.filter((b) => b.parts.every((p) => STOCKS[p.t]));
 
 /** The baskets the pages show. On a chain with a deployment this starts empty and is filled from the
  *  chain (baskets.ts); otherwise it holds the demo baskets above. */

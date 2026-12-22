@@ -323,7 +323,7 @@ function AppPreview() {
       <div className="shots" aria-hidden>
         <Reveal className="shot-wrap-a">
           <Shot title="Markets" className="shot-a">
-            <BasketTable rows={SHOW_BASKETS.slice(0, 5)} compact />
+            <BasketTable rows={SHOW_BASKETS.slice(0, 7)} compact />
           </Shot>
         </Reveal>
         <Reveal delay={140} className="shot-wrap-b">
