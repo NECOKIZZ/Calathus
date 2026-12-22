@@ -206,7 +206,7 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 32px;
-  margin-top: 96px;
+  margin-top: 56px;
 }
 
 /* ------------------------------------------------------------ stock cards and their iToken backs */
@@ -1064,8 +1064,8 @@
 .act-row { cursor: pointer; animation: act-in .5s ease-out; }
 @keyframes act-in { from { background: color-mix(in srgb, var(--accent, #9be15d) 14%, transparent); } to { background: transparent; } }
 .act-kind { display: inline-block; font: 500 12px/1 var(--f-text); padding: 5px 9px; border-radius: 999px; background: var(--bg-2); color: var(--text-2); }
-.act-kind.k-buy, .act-kind.k-seed { color: var(--up); background: color-mix(in srgb, var(--up) 12%, transparent); }
-.act-kind.k-redeem, .act-kind.k-cancel { color: var(--down); background: color-mix(in srgb, var(--down) 12%, transparent); }
+.act-kind.k-mint, .act-kind.k-seed { color: var(--up); background: color-mix(in srgb, var(--up) 12%, transparent); }
+.act-kind.k-redeem, .act-kind.k-refund, .act-kind.k-cancel { color: var(--down); background: color-mix(in srgb, var(--down) 12%, transparent); }
 
 /* Chart / band switcher and the Transactions / Baskets tabs on an iToken's page */
 .tok-views {

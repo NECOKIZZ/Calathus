@@ -65,7 +65,6 @@ export function Portfolio() {
       <h1 className="display" style={{ fontSize: 56 }}>
         Your <span className="serif">portfolio</span>
       </h1>
-      <p className="lead">On {CURRENT.name}. Baskets redeem for the stocks inside, and iTokens sell back for dollars, any time.</p>
 
       {PREVIEW ? (
         <div className="ruled" style={{ marginTop: 40, maxWidth: 640 }}>
@@ -174,7 +173,7 @@ export function Portfolio() {
             <section style={{ marginTop: 64 }}>
               <div className="eyebrow">Set aside for you</div>
               <p className="muted" style={{ fontSize: 14, maxWidth: 620, margin: "12px 0 20px" }}>
-                These stocks couldn't be sent when you redeemed (their issuer had paused them). They're yours; claim them once the stock moves again.
+                These couldn't be sent when you redeemed. Claim them once the stock trades again.
               </p>
               {owed.map((o) => {
                 const s = stockByToken(o.token);

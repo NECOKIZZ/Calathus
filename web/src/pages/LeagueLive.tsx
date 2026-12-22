@@ -90,7 +90,7 @@ export function LeagueLive() {
         The <span className="serif">League</span>
       </h1>
       <p className="lead" style={{ maxWidth: 600 }}>
-        Stake basket shares. Funding of 0.02% a day fills the pot. When the round ends at Monday's open, the best baskets split it.
+        Stake basket shares. The best baskets of the week split the pot.
       </p>
       <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 32, marginTop: 48 }}>
         <Stat label="Pot so far" value={usd(pot)} sub="in basket shares, sold at settlement" />

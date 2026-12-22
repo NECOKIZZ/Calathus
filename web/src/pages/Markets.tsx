@@ -9,6 +9,7 @@ import { BasketTable } from "../components/BasketTable";
 import { FlipCert } from "../components/Cert";
 import { BasketMark, Change, Shimmer, Stat, go } from "../components/shared";
 import { useBasketStatus } from "../baskets";
+import { usePriceStatus } from "../prices";
 import { CURRENT } from "../chains";
 import { StocksTab } from "./Stocks";
 import { ActivityTab } from "./Activity";
@@ -31,8 +32,8 @@ export const MARKET_TABS = [
   { key: "baskets", label: "Baskets" },
   { key: "stocks", label: "Stocks" },
   { key: "seeding", label: "Seeding" },
-  { key: "activity", label: "Activity" },
   { key: "new", label: "New" },
+  { key: "activity", label: "Activity" },
 ] as const;
 type TabKey = (typeof MARKET_TABS)[number]["key"];
 
@@ -91,11 +92,23 @@ export function Markets({ tab: tabIn }: { tab?: string }) {
   const newest = [...BASKETS].reverse().slice(0, 6);
   // held in baskets: from the chain when live (NAV × shares); a demo estimate in preview
   const tvl = BASKETS.reduce((s, b) => s + (b.address ? b.price * (b.supply ?? 0) : b.staked * 3.2), 0);
+  const pst = usePriceStatus(); // re-renders when prices are read again
   const live = Object.values(STOCKS).some((x) => x.live);
 
   return (
     <div className="wrap mk">
       <CreateHero />
+
+      {/* the market at a glance, under the banner and above the tabs */}
+      <div className="mk-stats">
+        <Stat label="Held in baskets" value={usd(tvl, 0)} sub={`${BASKETS.length} basket${BASKETS.length === 1 ? "" : "s"}`} />
+        <Stat label="League pot" value={usd(r.pot)} sub={`Ends in ${r.endsIn}`} />
+        <Stat label="Stocks" value={Object.keys(STOCKS).length} sub={`with ${CURRENT.priceSource} prices`} />
+        <Stat label="Prices" value={live ? "Live" : `${new Date(PRICES_AT).toUTCString().slice(17, 22)}`} sub={live ? `${pst.at ? `Read ${new Date(pst.at).toUTCString().slice(17, 22)} UTC` : `${CURRENT.priceSource} feeds`} · ${CURRENT.name}` : `UTC snapshot · ${CURRENT.name}`} />
+      </div>
+      <a href="#/league" className="link-row" style={{ marginTop: 24 }}>
+        See the League table <ArrowUpRight size={16} />
+      </a>
 
       <div className="mk-head">
         <h2 className="display mk-title">Markets</h2>
@@ -114,7 +127,8 @@ export function Markets({ tab: tabIn }: { tab?: string }) {
         ))}
       </div>
 
-      <div className="mk-body">
+      {/* a fixed floor, so switching tabs doesn't collapse the page while the next tab loads */}
+      <div className="mk-body" style={{ minHeight: 560 }}>
         {tab === "baskets" && (
           <div className="mk-split">
             <div style={{ minWidth: 0 }}>
@@ -153,24 +167,12 @@ export function Markets({ tab: tabIn }: { tab?: string }) {
         {tab === "seeding" && <Seeding embedded />}
         {tab === "activity" && <ActivityTab />}
         {tab === "new" && (
-          <div>
-            <p className="muted" style={{ margin: "24px 0 8px", fontSize: 15 }}>
-              The latest baskets, newest first.
-            </p>
+          <div style={{ marginTop: 16 }}>
             {newest.length ? <BasketTable rows={newest} compact /> : <EmptyBaskets />}
           </div>
         )}
       </div>
 
-      <div className="mk-stats">
-        <Stat label="Held in baskets" value={usd(tvl, 0)} sub={`${BASKETS.length} basket${BASKETS.length === 1 ? "" : "s"}`} />
-        <Stat label="League pot" value={usd(r.pot)} sub={`Ends in ${r.endsIn}`} />
-        <Stat label="Stocks" value={Object.keys(STOCKS).length} sub={`with ${CURRENT.priceSource} prices`} />
-        <Stat label="Prices" value={live ? "Live" : `${new Date(PRICES_AT).toUTCString().slice(17, 22)}`} sub={live ? `${CURRENT.priceSource} feeds · ${CURRENT.name}` : `UTC snapshot · ${CURRENT.name}`} />
-      </div>
-      <a href="#/league" className="link-row" style={{ marginTop: 24 }}>
-        See the League table <ArrowUpRight size={16} />
-      </a>
     </div>
   );
 }

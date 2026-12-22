@@ -8,9 +8,10 @@ import { useSyncExternalStore } from "react";
 import { parseAbi, type Address } from "viem";
 import rh from "../../markets/robinhood.json";
 import bs from "../../markets/base.json";
-import { CURRENT, LOCAL_FORK } from "./chains";
+import { CURRENT, DEPLOYMENT, IS_TESTNET, LOCAL_FORK } from "./chains";
 import { STOCKS } from "./data";
-import { client } from "./onchain";
+import { adapterAbi, client } from "./onchain";
+import { poll } from "./rpc";
 import { revalueBaskets } from "./baskets";
 
 const feedAbi = parseAbi([
@@ -114,3 +115,28 @@ async function load() {
 
 // not on a local fork: a fork fetches each historical round from mainnet one by one, which stalls it
 if (Object.keys(FEEDS).length && !LOCAL_FORK) void load();
+
+/** HyperEVM testnet has no Chainlink feeds: read each stock's price from the adapter the contracts
+ *  themselves use (Hyperliquid's oracle through the precompile), every minute, so the page shows the
+ *  prices the contracts act on and when they were read. */
+async function loadAdapter() {
+  const dep = DEPLOYMENT;
+  if (!dep?.adapter) return;
+  const list = Object.values(STOCKS);
+  const got = await Promise.all(list.map((s) => client.readContract({ address: dep.adapter!, abi: adapterAbi, functionName: "priceOf", args: [s.token] }).catch(() => null)));
+  let any = false;
+  got.forEach((r, i) => {
+    if (r && r[1] && r[0] > 0n) {
+      list[i].price = Number(r[0]) / 1e18;
+      list[i].live = true;
+      any = true;
+    }
+  });
+  if (!any) return;
+  set({ loading: false, live: true, version: status.version + 1, at: Date.now() });
+  revalueBaskets();
+}
+if (IS_TESTNET && DEPLOYMENT?.adapter && !LOCAL_FORK) {
+  void loadAdapter();
+  poll(() => void loadAdapter(), 60_000);
+}

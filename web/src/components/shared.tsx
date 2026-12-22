@@ -9,9 +9,14 @@ export function useRoute(): string[] {
   const read = () => (window.location.hash.replace(/^#/, "") || "/").split("/").filter(Boolean);
   const [r, setR] = useState(read);
   useEffect(() => {
+    let page = read()[0];
     const on = () => {
-      setR(read());
-      window.scrollTo({ top: 0 });
+      const next = read();
+      setR(next);
+      // a new page starts at the top; switching tabs within a page (Markets' Baskets, New, Activity…)
+      // keeps the scroll where it was
+      if (next[0] !== page) window.scrollTo({ top: 0 });
+      page = next[0];
     };
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
