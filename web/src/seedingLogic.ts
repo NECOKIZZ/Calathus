@@ -149,7 +149,7 @@ export function bpsPercent(bps: number): string {
 export function creatorFeeLabel(creatorFeeBps: number | undefined): string | undefined {
   if (creatorFeeBps === undefined) return undefined;
   if (creatorFeeBps === 0) return "No creator fee";
-  return `Creator fee ${bpsPercent(creatorFeeBps)} on buys`;
+  return `Creator fee ${bpsPercent(creatorFeeBps)} on mints`;
 }
 
 /** The creator's locked amount for a basket seed card. This is the part that cannot be

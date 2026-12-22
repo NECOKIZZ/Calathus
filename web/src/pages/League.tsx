@@ -20,7 +20,7 @@ function LeagueDemo() {
         The <span className="serif">League</span>
       </h1>
       <p className="lead" style={{ maxWidth: 560 }}>
-        Stake basket shares. Funding fills the pot. The best baskets of the week split it.
+        Stake basket shares. The best baskets of the week split the pot.
       </p>
 
       <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 32, marginTop: 48 }}>

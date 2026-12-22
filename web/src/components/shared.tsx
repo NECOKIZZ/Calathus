@@ -9,9 +9,14 @@ export function useRoute(): string[] {
   const read = () => (window.location.hash.replace(/^#/, "") || "/").split("/").filter(Boolean);
   const [r, setR] = useState(read);
   useEffect(() => {
+    let page = read()[0];
     const on = () => {
-      setR(read());
-      window.scrollTo({ top: 0 });
+      const next = read();
+      setR(next);
+      // a new page starts at the top; switching tabs within a page (Markets' Baskets, New, Activity…)
+      // keeps the scroll where it was
+      if (next[0] !== page) window.scrollTo({ top: 0 });
+      page = next[0];
     };
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
@@ -253,15 +258,25 @@ export function Footer() {
 }
 
 // ------------------------------------------------------------------ data cells
-/** A stock's logo. `inverse` marks its iToken: the same logo in a dark ring, so iNVDA never reads as NVDA. */
+/** A stock's logo. An iToken (`inverse`, or a ticker like iTSLA) gets the same logo in a ring with a white −1× tag on top. */
 export function StockLogo({ t, size = 28, inverse }: { t: string; size?: number; inverse?: boolean }) {
+  const inv = inverse ?? /^i(?=[A-Z])/.test(t);
   const src = logoOf(t.replace(/^i(?=[A-Z])/, ""));
-  return (
+  const face = (
     <span
-      className={inverse ? "logo-inv" : undefined}
-      style={{ width: size, height: size, borderRadius: "50%", overflow: "hidden", background: "#fff", flex: "none", boxShadow: inverse ? undefined : "0 0 0 2px var(--bg)", display: "inline-block" }}
+      className={inv ? "logo-inv" : undefined}
+      style={{ width: size, height: size, borderRadius: "50%", overflow: "hidden", background: "#fff", flex: "none", boxShadow: inv ? undefined : "0 0 0 2px var(--bg)", display: "inline-block" }}
     >
       {src && <img src={src} alt={t} width={size} height={size} />}
+    </span>
+  );
+  if (!inv) return face;
+  return (
+    <span className="logo-i" style={{ width: size, height: size }}>
+      {face}
+      <span className="logo-i-tag" style={{ fontSize: Math.max(6.5, Math.round(size * 0.22 * 2) / 2) }}>
+        −1×
+      </span>
     </span>
   );
 }
@@ -279,11 +294,11 @@ export function Logos({ basket, size = 26, max = 4, link = false }: { basket: Ba
             onClick={(e) => e.stopPropagation()}
             style={{ marginLeft: i ? -size * 0.3 : 0, position: "relative", zIndex: max - i, display: "inline-flex" }}
           >
-            <StockLogo t={p.t.replace(/^i(?=[A-Z])/, "")} size={size} />
+            <StockLogo t={p.t} size={size} />
           </a>
         ) : (
           <span key={p.t} style={{ marginLeft: i ? -size * 0.3 : 0, position: "relative", zIndex: max - i, display: "inline-flex" }}>
-            <StockLogo t={p.t.replace(/^i(?=[A-Z])/, "")} size={size} />
+            <StockLogo t={p.t} size={size} />
           </span>
         ),
       )}

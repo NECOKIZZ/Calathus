@@ -130,7 +130,7 @@ function InKindOrZap({ b, first, onDesk }: { b: Basket; first?: Side; onDesk?: (
         const r = await zapIn(live, a, w.address, SLIPPAGE, setSteps);
         if (r.waiting)
           setNote(
-            `One of ${b.symbol}'s iTokens is settling a transfer or paused, so your ${dollar} is waiting. The buy goes through by itself once it reopens, usually within minutes, at the price then. If it hasn't after an hour, you can take your ${dollar} back below.`,
+            `One of ${b.symbol}'s iTokens is settling a transfer or paused, so your ${dollar} is waiting. The mint goes through by itself once it reopens, usually within minutes, at the price then. If it hasn't after an hour, you can take your ${dollar} back below.`,
           );
       } else {
         const sh = parseUnits(amt, 18);
@@ -162,8 +162,12 @@ function InKindOrZap({ b, first, onDesk }: { b: Basket; first?: Side; onDesk?: (
           : busy
             ? "Check your wallet…"
             : side === "Buy"
-              ? `Buy with ${usd(n)}`
-              : `${onDesk && side === "Mint" ? "Buy" : side} ${fmtShares(n)} ${b.symbol}`;
+              ? `Mint with ${usd(n)}`
+              : side === "Sell"
+                ? `Redeem ${fmtShares(n)} ${b.symbol} for ${dollar}`
+                : side === "Redeem"
+                  ? `Redeem ${fmtShares(n)} ${b.symbol} for the stocks`
+                  : `Mint ${fmtShares(n)} ${b.symbol}${onDesk ? "" : " with the stocks"}`;
   const quick = side === "Buy" ? [25, 100, 500] : [1, 5, 10];
   const row = (k: string, v: string, strong = false) => (
     <div key={k} style={{ display: "flex", justifyContent: "space-between" }}>
@@ -178,10 +182,10 @@ function InKindOrZap({ b, first, onDesk }: { b: Basket; first?: Side; onDesk?: (
     <div className="plate plate-lit" style={{ padding: 24, alignSelf: "start", position: "sticky", top: 80 }}>
       <div className="tabs" style={{ gap: 32 }}>
         {(kind ? (["Mint", "Redeem"] as const) : (["Buy", "Sell"] as const)).map((s) => (
-          // on the fill desk's chain, Mint shows as Buy: "Buy" opens the HYPE or USDC buy, and buying
-          // with the stocks themselves is a link under it
+          // Mint and Redeem whether paid in dollars or in the stocks: buy and sell are kept for a
+          // secondary market. On the fill desk's chain, Mint opens the HYPE or USDC order.
           <button key={s} className={side === s ? "on" : undefined} onClick={() => (onDesk && s === "Mint" && side !== "Mint" ? onDesk() : pick(s))}>
-            {onDesk && s === "Mint" ? "Buy" : s}
+            {s === "Buy" ? "Mint" : s === "Sell" ? "Redeem" : s}
           </button>
         ))}
       </div>
@@ -249,7 +253,7 @@ function InKindOrZap({ b, first, onDesk }: { b: Basket; first?: Side; onDesk?: (
       {waiting.length > 0 && (
         <div style={{ display: "grid", gap: 8, fontSize: 13, marginTop: 14 }}>
           <div className="eyebrow" style={{ fontSize: 10 }}>
-            Your buys waiting for an iToken
+            Your mints waiting for an <span className="nocase">iToken</span>
           </div>
           {waiting.map((q) => (
             <div key={String(q.id)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
@@ -273,7 +277,7 @@ function InKindOrZap({ b, first, onDesk }: { b: Basket; first?: Side; onDesk?: (
       <p className="dim" style={{ fontSize: 12, margin: "16px 0 0", lineHeight: 1.5 }}>
         {kind ? (
           <>
-            {onDesk && side === "Mint" ? "Buying with the stocks themselves, from your wallet." : "In kind: you pay and receive the stocks themselves."}{" "}
+            {onDesk && side === "Mint" ? "Minting with the stocks themselves, from your wallet." : "In kind: you pay and receive the stocks themselves."}{" "}
             {zappable && (
               <button className="btn-text" style={{ fontSize: 12, height: "auto" }} onClick={() => (setKind(false), pick("Buy"))}>
                 Use {dollar} instead
@@ -282,15 +286,15 @@ function InKindOrZap({ b, first, onDesk }: { b: Basket; first?: Side; onDesk?: (
             {dollars && missing.length > 0 && <> {missing.join(", ")} has no {dollar} pool yet, so this basket is in kind only.</>}
             {onDesk ? (
               <button className="btn-text" style={{ fontSize: 12, height: "auto" }} onClick={onDesk}>
-                Buy with HYPE or USDC instead
+                Mint with HYPE or USDC instead
               </button>
             ) : (
-              !dollars && <> Buying with {dollar} isn't on {CURRENT.name} yet.</>
+              !dollars && <> Minting with {dollar} isn't on {CURRENT.name} yet.</>
             )}
           </>
         ) : (
           <>
-            Each stock is bought in its own {dollar} pool, then the basket is minted with exactly what was bought.{" "}
+            Your {dollar} is swapped into each stock in its own pool, then the basket is minted with exactly those stocks.{" "}
             <button className="btn-text" style={{ fontSize: 12, height: "auto" }} onClick={() => (setKind(true), pick("Mint"))}>
               Pay with the stocks instead
             </button>

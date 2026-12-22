@@ -185,7 +185,7 @@ export async function hyperHypeBalance(me: Address): Promise<bigint | null> {
  *  transaction. The minimums come from a simulation, less the slippage. While the token is settling
  *  a transfer its mint is closed and a HYPE buy fails (USDC buys wait in its queue instead). */
 export async function buyITokenWithHype(t: IToken, hype: bigint, owner: Address, slippage: number, onStep: OnStep): Promise<{ shares: bigint }> {
-  if (!HYPER?.dep.hypeMinter || !hyper || !hyperChain) throw new Error("Buying iTokens with HYPE isn't open yet.");
+  if (!HYPER?.dep.hypeMinter || !hyper || !hyperChain) throw new Error("Minting iTokens with HYPE isn't open yet.");
   const chain = hyperChain;
   const h = hyper;
   const minter = HYPER.dep.hypeMinter;
@@ -193,7 +193,7 @@ export async function buyITokenWithHype(t: IToken, hype: bigint, owner: Address,
   await run(
     [
       {
-        label: `Buy ${t.symbol} with HYPE`,
+        label: `Mint ${t.symbol} with HYPE`,
         go: async () => {
           const sim = await h.simulateContract({ account: owner, address: minter, abi: hypeMinterAbi, functionName: "buyWithHype", args: [t.token, 0n, 0n, owner], value: hype });
           const [usdcOut, s] = sim.result;
@@ -228,7 +228,7 @@ export async function buyIToken(t: IToken, usd: bigint, owner: Address, slippage
         },
       },
       {
-        label: `Buy ${t.symbol}`,
+        label: `Mint ${t.symbol}`,
         go: async () => {
           // simulate once with no minimum to see whether it buys now or waits
           const probe = await h.simulateContract({ account: owner, address: t.token, abi: inverseAbi, functionName: "mintOrQueue", args: [usd, 0n, owner] });
@@ -260,7 +260,7 @@ export async function sellIToken(t: IToken, shares: bigint, owner: Address, slip
   const receipts = await run(
     [
       {
-        label: `Sell ${t.symbol}`,
+        label: `Redeem ${t.symbol}`,
         go: async () => {
           const sim = await h.simulateContract({ account: owner, address: t.token, abi: inverseAbi, functionName: "redeemUpTo", args: [shares, 0n, owner] });
           const [payout] = sim.result;

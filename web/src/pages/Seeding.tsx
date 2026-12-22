@@ -71,20 +71,6 @@ export function Seeding({ embedded = false }: { embedded?: boolean }) {
           <span className="serif">Seeding</span>
         </h1>
       )}
-      <p
-        className={embedded ? "muted" : "lead"}
-        style={
-          embedded
-            ? { fontSize: 15, margin: 0, maxWidth: 760, lineHeight: 1.55 }
-            : undefined
-        }
-      >
-        New iTokens and baskets fill their seed before they trade. Everyone who
-        seeds gets in at the same price. If a seed isn't full after 7 days,
-        everyone is refunded in full. A basket can only hold an iToken once that
-        iToken's seed is full.
-      </p>
-
       {alerts.map((s) => (
         <SeededAlert
           key={`${s.kind}:${s.id}`}
@@ -101,10 +87,7 @@ export function Seeding({ embedded = false }: { embedded?: boolean }) {
         </p>
       )}
 
-      <section style={{ paddingTop: 40 }}>
-        <div className="eyebrow">
-          <span className="nocase">iTokens</span> · $200 seed each
-        </div>
+      <section style={{ paddingTop: embedded ? 8 : 24 }}>
         {seeds !== null && inverse.length === 0 ? (
           <p className="muted" style={{ marginTop: 12 }}>
             No iToken is seeding on {CURRENT.name} right now.
@@ -143,18 +126,22 @@ export function Seeding({ embedded = false }: { embedded?: boolean }) {
           </div>
         )}
       </section>
+
+      {/* how seeding works, in one line, under the seeds themselves */}
+      <p className="dim" style={{ fontSize: 13, marginTop: 40, maxWidth: 760, lineHeight: 1.5 }}>
+        Everyone who seeds gets in at the same price, and if a seed isn't full in 7 days, everyone gets their money back.
+      </p>
     </div>
   );
 }
 
-/** A seed's mark: the stock's logo for an iToken (with its −1× tag), the basket's token for a basket. */
+/** A seed's mark: the iToken's logo, the basket's token for a basket. */
 export function SeedMark({ seed, size = 40 }: { seed: Seed; size?: number }) {
   if (seed.kind === "itoken") {
     const t = seed.symbol.replace(/^i/, "");
     return (
       <span className="seed-mark-i" style={{ width: size, height: size }}>
-        <StockLogo t={t} size={size - 6} />
-        <span className="x-tag">−1×</span>
+        <StockLogo t={t} size={size - 6} inverse />
       </span>
     );
   }

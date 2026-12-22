@@ -78,21 +78,21 @@ function describe(
     case "Minted":
       return {
         kind: "buy",
-        text: `Bought ${fmt(d18(b("shares")))} shares`,
+        text: `Minted ${fmt(d18(b("shares")))} shares`,
         usd: d6(b("usd")),
         who: a.receiver as Address,
       };
     case "Redeemed":
       return {
         kind: "sell",
-        text: `Sold ${fmt(d18(b("shares")))} shares`,
+        text: `Redeemed ${fmt(d18(b("shares")))} shares`,
         usd: d6(b("payout")),
         who: a.owner as Address,
       };
     case "RedeemPaid":
       return {
         kind: "sell",
-        text: `Queued sale paid, ${fmt(d18(b("shares")))} shares`,
+        text: `Queued redeem paid, ${fmt(d18(b("shares")))} shares`,
         usd: d6(b("payout")),
         who: a.receiver as Address,
       };

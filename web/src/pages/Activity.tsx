@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BasketMark, go } from "../components/shared";
+import { BasketMark, Shimmer, StockLogo, go } from "../components/shared";
 import { CURRENT } from "../chains";
 import { shares as fmtShares, usd } from "../data";
 import { useActivity, type Act } from "../activity";
@@ -9,9 +9,9 @@ const ago = (at: number, now: number) => {
   return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`;
 };
 
-const VERB: Record<Act["kind"], string> = { Buy: "Bought", Redeem: "Redeemed", Seed: "Seeded", Order: "Ordered", Cancel: "Cancelled" };
+const VERB: Record<Act["kind"], string> = { Mint: "Minted", Redeem: "Redeemed", Seed: "Seeded", Refund: "Refunded", Order: "Ordered", Cancel: "Cancelled" };
 
-/** Live activity: every buy, redeem and seed as it happens, newest first (a Markets tab). */
+/** Live activity: every mint, redeem and seed as it happens, newest first (a Markets tab). */
 export function ActivityTab() {
   const { acts, example, loading, error } = useActivity();
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
@@ -25,9 +25,7 @@ export function ActivityTab() {
         <span className="act-live">
           <span className="act-dot" /> Live
         </span>
-        <span className="dim" style={{ fontSize: 13 }}>
-          {example ? `Example activity: the ${CURRENT.name} preview has no contracts yet.` : "Buys, redeems and seeds, read from the chain as they happen."}
-        </span>
+        {example && <span className="dim" style={{ fontSize: 13 }}>Example activity: the {CURRENT.name} preview has no contracts yet.</span>}
       </div>
       {error && <div className="modal-err">{error}</div>}
       <div className="table-scroll">
@@ -36,7 +34,7 @@ export function ActivityTab() {
             <tr>
               <th>Time</th>
               <th>Action</th>
-              <th>Basket</th>
+              <th>Token</th>
               <th className="r">Shares</th>
               <th className="r">Value</th>
               <th className="r hide-sm">Paid with</th>
@@ -45,7 +43,7 @@ export function ActivityTab() {
           </thead>
           <tbody>
             {acts.map((a) => (
-              <tr key={a.id} className="act-row" onClick={() => a.basket && go(`/basket/${a.basket.id}`)}>
+              <tr key={a.id} className="act-row" onClick={() => (a.basket ? go(`/basket/${a.basket.id}`) : a.itoken ? go(`/stock/${a.itoken.symbol}`) : undefined)}>
                 <td className="dim num">{ago(a.at, now)}</td>
                 <td>
                   <span className={`act-kind k-${a.kind.toLowerCase()}`}>{VERB[a.kind]}</span>
@@ -56,8 +54,13 @@ export function ActivityTab() {
                       <BasketMark basket={a.basket} size={26} />
                       <span style={{ fontWeight: 500 }}>{a.basket.symbol}</span>
                     </span>
+                  ) : a.itoken ? (
+                    <span className="cell-name">
+                      <StockLogo t={a.itoken.stock} size={26} inverse />
+                      <span style={{ fontWeight: 500 }}>{a.itoken.symbol}</span>
+                    </span>
                   ) : (
-                    <span className="dim">New basket</span>
+                    <span className="dim">{a.label ?? "New basket"}</span>
                   )}
                 </td>
                 <td className="r num">{a.shares !== null ? fmtShares(a.shares) : "—"}</td>
@@ -71,7 +74,14 @@ export function ActivityTab() {
           </tbody>
         </table>
       </div>
-      {!example && !loading && acts.length === 0 && <p className="dim" style={{ fontSize: 13, marginTop: 16 }}>Nothing yet. Every buy, redeem and seed shows here as it happens.</p>}
+      {!example && loading && acts.length === 0 && (
+        <div style={{ display: "grid", gap: 10, marginTop: 12 }}>
+          {[0, 1, 2, 3].map((i) => (
+            <Shimmer key={i} w="100%" h={44} style={{ borderRadius: 10 }} />
+          ))}
+        </div>
+      )}
+      {!example && !loading && acts.length === 0 && <p className="dim" style={{ fontSize: 13, marginTop: 16 }}>Nothing yet.</p>}
     </div>
   );
 }

@@ -10,6 +10,8 @@ import { ZAP, dollarBalance, rebalancerLive, unzappable, variantsOf, zapCreate, 
 import { CREATOR_MIN_SHARE, canSeedTogether, liveInverseTokens, openBasketSeed, sharedSeedTarget, type LiveInverse } from "../seeding";
 import { reloadBaskets } from "../baskets";
 import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "../wallet";
+import { shortReasonOf } from "../errors";
+import { retryRateLimit } from "../rpc";
 import { Steps } from "../components/Steps";
 import { InverseCert, StockCert } from "../components/Cert";
 import { BasketToken } from "../components/BasketToken";
@@ -119,7 +121,9 @@ export function Builder({ first }: { first?: string }) {
     }, () => undefined);
   }, []);
   const [shared, setShared] = useState<{ targetUsd: number; minFirstUsd: number } | null>(null);
-  const [sharedErr, setSharedErr] = useState<string | null>(null);
+  // why a shared seed can't start: the full sentence, and a few words for the button
+  const [sharedErr, setSharedErr] = useState<{ text: string; short: string } | null>(null);
+  const [recheck, setRecheck] = useState(0);
   // variations of the same holdings: at most 5 live, the seed doubling for each ($10, $20, $40, $80, $160)
   const [variants, setVariants] = useState<{ live: number; max: number; nextSeedUsd: number | null; hypeUsd: number | null } | null>(null);
   useEffect(() => {
@@ -158,20 +162,21 @@ export function Builder({ first }: { first?: string }) {
     if (!sharedAvail || !readyToCheck) return;
     let on = true;
     const t = setTimeout(() => {
-      sharedSeedTarget({ name: name.trim(), symbol, thesis: thesis.trim(), legs: legs(), mode }).then(
+      // a busy network is tried again a few times before it counts as a failure
+      retryRateLimit(() => sharedSeedTarget({ name: name.trim(), symbol, thesis: thesis.trim(), legs: legs(), mode })).then(
         (r) => {
           if (!on) return;
           setShared(r);
           if (sharedOnly) setSeed((cur) => ((parseFloat(cur) || 0) < r.minFirstUsd ? String(Math.ceil(r.minFirstUsd)) : cur));
         },
-        (e) => on && setSharedErr(friendly(e)),
+        (e) => on && setSharedErr({ text: friendly(e), short: shortReasonOf(e) }),
       );
     }, 400);
     return () => {
       on = false;
       clearTimeout(t);
     };
-  }, [sharedAvail, readyToCheck, chosen.join(), JSON.stringify(weights), name, symbol, thesis, mode]);
+  }, [sharedAvail, readyToCheck, chosen.join(), JSON.stringify(weights), name, symbol, thesis, mode, recheck]);
 
   async function create() {
     setErr(null);
@@ -218,8 +223,8 @@ export function Builder({ first }: { first?: string }) {
               ? "5 variations already exist"
               : !together && !alone0
                 ? `Seeding alone isn't open yet`
-                : together && sharedErr
-                  ? "Can't start this seed"
+                : sharedErr
+                  ? sharedErr.short
                   : together && !shared
                     ? "Checking the seed target…"
                     : together && shared && seedUsd < shared.minFirstUsd
@@ -242,8 +247,10 @@ export function Builder({ first }: { first?: string }) {
                                   ? "Start the seed"
                                   : "Create basket";
   const sharedBad = together && (!shared || !!sharedErr || seedUsd < shared.minFirstUsd || seedUsd > shared.targetUsd);
+  // a factory rule that fails blocks either path; a busy network only asks for another check
+  const ruleErr = !!sharedErr && !/busy/i.test(sharedErr.short);
   const disabled =
-    PREVIEW || !ok || !weightsOk || !named || !thesisOk || full || busy || !usable || short || (together ? sharedBad : !alone0 || !minKnown || seedUsd < minSeed || noRoute.length > 0);
+    PREVIEW || !ok || !weightsOk || !named || !thesisOk || full || busy || !usable || short || ruleErr || (together ? sharedBad : !alone0 || !minKnown || seedUsd < minSeed || noRoute.length > 0);
 
   // the basket as it will look: its token and its holdings
   const preview: Pick<Basket, "symbol" | "parts"> = { symbol: symbol || "NEW", parts: chosen.map((t) => ({ t, w: weights[t] ?? 0 })) };
@@ -326,7 +333,7 @@ export function Builder({ first }: { first?: string }) {
           {chosen.map((t) => (
             <div key={t} className="wrow">
               <span className="wrow-name">
-                <StockLogo t={t.replace(/^i(?=[A-Z])/, "")} size={22} />
+                <StockLogo t={t} size={22} />
                 <b>{t}</b>
               </span>
               <input
@@ -392,7 +399,7 @@ export function Builder({ first }: { first?: string }) {
         {variants && variants.live > 0 && (
           <div className="dim" style={{ fontSize: 12, marginTop: 10, lineHeight: 1.5 }}>
             {full
-              ? `These holdings already have ${variants.max} live baskets, the most allowed. Buy into one, or change a holding.`
+              ? `These holdings already have ${variants.max} live baskets, the most allowed. Mint into one, or change a holding.`
               : `${variants.live} of ${variants.max} variations of these holdings exist. The next needs a ${usd(baseSeed, 0)} seed and weights at least 10% apart from each.`}
           </div>
         )}
@@ -424,7 +431,7 @@ export function Builder({ first }: { first?: string }) {
         <div className="dim" style={{ fontSize: 12, margin: "8px 0 20px", lineHeight: 1.5 }}>
           {together
             ? sharedErr
-              ? sharedErr
+              ? null
               : !readyToCheck
                 ? "Pick your holdings, set the weights, name the basket and write the thesis, then we check the seed target."
                 : !shared
@@ -435,11 +442,22 @@ export function Builder({ first }: { first?: string }) {
             : USES_DESK
               ? `${pay === "HYPE" ? `${seedUsd || 0} HYPE is about ${usd(seedWorth, 2)}. ` : ""}Your ${pay} goes into an order; the stocks are delivered at your weights at the price feed, and the basket is created with you as its creator. Cancel any time before it fills. 1% seed fee, half of it back to you. At least ${usd(minSeed, 0)}${pay === "HYPE" && hype ? ` (${(minSeed / hype).toFixed(2)} HYPE)` : ""}.`
               : noRoute.length
-              ? `${noRoute.join(", ")} can't be bought with ${dollar} yet. Pick another.`
+              ? `${noRoute.join(", ")} can't be swapped from ${dollar} yet. Pick another.`
               : !minKnown
                 ? <Shimmer w={280} />
-              : `You need at least ${usd(minSeed, 0)} to make the basket live now. We buy the holdings at your weights with your ${dollar}. 1% seed fee, half of it back to you as the creator, plus pool costs.${sharedAvail && shared ? ` Or start with as little as ${usd(shared.minFirstUsd, 2)} and others can add the rest within 7 days; if it doesn't fill, everyone gets their money back.` : ""}`}
+              : `You need at least ${usd(minSeed, 0)} to make the basket live now. Your ${dollar} is swapped into the stocks at your weights. 1% seed fee, half of it back to you as the creator, plus pool costs.${sharedAvail && shared ? ` Or start with as little as ${usd(shared.minFirstUsd, 2)} and others can add the rest within 7 days; if it doesn't fill, everyone gets their money back.` : ""}`}
         </div>
+        {sharedErr && (
+          // the reason the seed can't start, in full and right above the button
+          <div className="modal-err" role="alert" style={{ margin: "0 0 12px" }}>
+            {sharedErr.text}{" "}
+            {/busy/i.test(sharedErr.short) && (
+              <button className="btn-text" style={{ fontSize: 12, height: "auto" }} onClick={() => setRecheck((x) => x + 1)}>
+                Check again
+              </button>
+            )}
+          </div>
+        )}
         <button className="btn btn-lime" disabled={disabled} onClick={create}>
           {label}
         </button>
