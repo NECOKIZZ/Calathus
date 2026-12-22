@@ -5,7 +5,7 @@ import { CURRENT } from "../chains";
 import { LIVE, reloadBaskets, useBasketStatus } from "../baskets";
 import { ZAP, claimOwed, dollarBalance, readPositions, type Position, type Step } from "../onchain";
 import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "../wallet";
-import { BasketMark, Change, Stat, go } from "../components/shared";
+import { BasketMark, Change, Stat, go, Shimmer } from "../components/shared";
 import { Steps } from "../components/Steps";
 import { refreshITokens, useITokens } from "../itokenView";
 
@@ -91,13 +91,20 @@ export function Portfolio() {
       ) : (
         <>
           <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 32, marginTop: 48 }}>
-            <Stat label="Worth now" value={pos ? usd(total) : "…"} sub={pos && dayAgo ? <Change v={(total / dayAgo - 1) * 100} /> : undefined} />
-            <Stat label="Holdings" value={pos ? held : "…"} sub={pos ? `${rows.filter((r) => r.sh > 0).length} baskets · ${iRows.length} iTokens` : undefined} />
+            <Stat label="Worth now" value={pos ? usd(total) : <Shimmer w={110} h="0.9em" />} sub={pos && dayAgo ? <Change v={(total / dayAgo - 1) * 100} /> : undefined} />
+            <Stat label="Holdings" value={pos ? held : <Shimmer w={40} h="0.9em" />} sub={pos ? `${rows.filter((r) => r.sh > 0).length} baskets · ${iRows.length} iTokens` : undefined} />
             <Stat label={`${ZAP?.dollar.symbol ?? CHAIN.dollar} in wallet`} value={cash === null ? "—" : usd(Number(formatUnits(cash, ZAP?.dollar.decimals ?? 6)))} />
             <Stat label="To claim" value={owed.length} sub={owed.length ? "set aside while paused" : "nothing waiting"} />
           </div>
 
           <section style={{ marginTop: 64 }}>
+            {!pos && (
+              <div style={{ display: "grid", gap: 12 }}>
+                {[0, 1].map((i) => (
+                  <Shimmer key={i} w="100%" h={64} style={{ borderRadius: 14 }} />
+                ))}
+              </div>
+            )}
             {pos && held === 0 && (
               <div className="ruled" style={{ maxWidth: 640 }}>
                 <p className="muted" style={{ fontSize: 15, marginBottom: 20 }}>

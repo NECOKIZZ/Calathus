@@ -4,7 +4,7 @@ import { BASKETS, CHAIN, MODE_LABEL, MODE_NOTE, PREVIEW, STOCKS, tracking, usd }
 import { TradePanel } from "../components/TradePanel";
 import { useBasketStatus } from "../baskets";
 import { TokenCert } from "../components/Cert";
-import { BasketMark, Change, Line, Reveal, Stat, go } from "../components/shared";
+import { BasketMark, Change, Line, Reveal, Stat, go, Shimmer } from "../components/shared";
 import { CURRENT } from "../chains";
 import { CopyAddress } from "./Stocks";
 import { WeightBar } from "../components/WeightBar";
@@ -55,6 +55,14 @@ function Score({ v }: { v: number }) {
 export function BasketPage({ id }: { id: string }) {
   const st = useBasketStatus();
   const b = BASKETS.find((x) => x.id === id.toLowerCase()) ?? (PREVIEW ? BASKETS[0] : undefined);
+  if (!b && st.loading)
+    return (
+      <div className="wrap" style={{ padding: "80px 0", display: "grid", gap: 20 }}>
+        <Shimmer w={180} h={14} />
+        <Shimmer w="60%" h={48} />
+        <Shimmer w="100%" h={240} style={{ borderRadius: 16 }} />
+      </div>
+    );
   if (!b)
     return (
       <div className="wrap" style={{ padding: "120px 0" }}>

@@ -23,7 +23,7 @@ import {
 } from "../data";
 import { FlipCert } from "../components/Cert";
 import { BasketTable } from "../components/BasketTable";
-import { Change, Line, StockLogo, go } from "../components/shared";
+import { Change, Line, Pnl, Shimmer, StockLogo, go } from "../components/shared";
 import {
   I_STATUS,
   iTokenOf,
@@ -664,41 +664,15 @@ function ITokenBody({ v }: { v: ITokenView }) {
         {v.price > 0 && <Change v={v.change24h} />}
         {v.example && <span className="ex-tag">Example</span>}
       </div>
-      <p className="muted tok-explain">
-        {v.symbol} goes up when {t} goes down, one for one, reset every day at
-        the US close. If {t} falls 2% today, {v.symbol} rises about 2%. Over
-        many days the daily resets compound, so a long move won't come out at
-        exactly −1×.
-      </p>
       <ShortPosition v={v} short={short} />
       <div className="facts">
         <Fact
           k="Circulating supply"
-          v={circ !== null ? units(circ) : "—"}
-          sub={
-            v.status === "seeding" && v.seed
-              ? `Issued when the seed fills. ${usd(v.seed.committedUsd, 0)} of ${usd(v.seed.targetUsd, 0)} in`
-              : v.status === "not-launched"
-                ? "None until it's seeded"
-                : circ !== null
-                  ? `Minted minus redeemed, ${usd(circ * v.price, 0)}${v.example ? ", example" : ""}`
-                  : "Minted minus redeemed"
-          }
+          v={circ !== null ? units(circ) : v.status === "loading" ? <Shimmer w={80} /> : "—"}
+          sub={circ !== null && v.price > 0 ? usd(circ * v.price, 0) : undefined}
         />
-        <Fact
-          k="30 days"
-          v={month !== null ? <Change v={month} digits={1} /> : "—"}
-          sub={`${t} ${sign(stockMonth, 1)} over the same days`}
-        />
-        <Fact
-          k="Tracking, average day"
-          v={v.gapAvg !== null ? `${v.gapAvg.toFixed(3)}%` : "—"}
-          sub={
-            v.gapAvg !== null
-              ? `off exact −1×. Worst day ${v.gapMax!.toFixed(3)}%`
-              : "Shows once it has a few days of prices"
-          }
-        />
+        {month !== null && <Fact k="30 days" v={<Change v={month} digits={1} />} />}
+        {v.gapAvg !== null && <Fact k="Tracking, average day" v={`${v.gapAvg.toFixed(3)}%`} />}
       </div>
       {(track.length > 1 || short.s) && (
         <div className="tok-chart">
@@ -737,16 +711,7 @@ function ITokenBody({ v }: { v: ITokenView }) {
           ) : (
             track.length > 1 && <TrackChart pts={track} />
           )}
-          {!v.example && view === "price" && (
-            <p className="dim" style={{ fontSize: 12, marginTop: 10 }}>
-              Dotted: {v.symbol}'s value per share. Solid: {t} (inverted), the
-              price {v.symbol}'s short trades at on Hyperliquid, turned upside
-              down from the same start. If {v.symbol} tracks exactly −1×, the
-              two lines sit on top of each other, and any space between them is
-              drift. A point is added at each daily reset and rebalance, and the
-              last one is now.
-            </p>
-          )}
+
         </div>
       )}
     </>
@@ -876,7 +841,6 @@ function ShortPosition({
 }) {
   const { s, example, loading } = short;
   const t = v.stock.ticker;
-  const signed = (x: number) => `${x >= 0 ? "+" : "−"}${usd(Math.abs(x), 2)}`;
   return (
     <section className="short-pos">
       <div className="tok-chart-head">
@@ -887,47 +851,26 @@ function ShortPosition({
       </div>
       {s ? (
         <div className="facts">
-          <Fact
-            k="Short"
-            v={`${s.size.toLocaleString(undefined, { maximumFractionDigits: 4 })} ${t}`}
-            sub={`${usd(s.notional, 2)} at ${usd(s.mark, 2)}`}
-          />
-          <Fact
-            k="Opened at"
-            v={usd(s.entry, 2)}
-            sub={`Unrealised ${signed(s.pnl)}`}
-          />
-          <Fact
-            k="Leverage"
-            v={`${s.leverage.toFixed(2)}×`}
-            sub={
-              s.liqPx
-                ? `Liquidated only if ${t} reaches ${usd(s.liqPx, 2)}, ${s.mark > 0 ? `+${Math.round((s.liqPx / s.mark - 1) * 100)}% from here` : "far above today"}`
-                : "No liquidation price"
-            }
-          />
-          <Fact
-            k="Funding"
-            v={signed(s.funding)}
-            sub="Received (+) or paid (−) since it opened"
-          />
+          <Fact k="Short" v={`${s.size.toLocaleString(undefined, { maximumFractionDigits: 4 })} ${t}`} />
+          <Fact k="Position value" v={usd(s.account, 2)} />
+          <Fact k="Unrealised P&L" v={<Pnl x={s.pnl} />} />
+          <Fact k="Leverage" v={`${s.leverage.toFixed(2)}×`} />
+          <Fact k="Entry" v={usd(s.entry, 2)} />
+          <Fact k="Mark" v={usd(s.mark, 2)} />
+          <Fact k="Liquidation" v={s.liqPx ? usd(s.liqPx, 2) : "None"} />
+          <Fact k="Funding" v={<Pnl x={s.funding} />} />
+        </div>
+      ) : loading ? (
+        <div className="facts">
+          {[0, 1, 2, 3].map((i) => (
+            <Fact key={i} k="" v={<Shimmer w={90} />} />
+          ))}
         </div>
       ) : (
         <p className="dim" style={{ fontSize: 13, margin: "12px 0 0" }}>
-          {loading
-            ? "Reading Hyperliquid…"
-            : v.token
-              ? `No open short on xyz:${t} right now. It opens once the seed is in and money reaches Hyperliquid.`
-              : `${v.symbol} opens its short on Hyperliquid's xyz:${t} market once it's seeded.`}
+          {v.token ? `No open short on xyz:${t} yet.` : `Opens once it's seeded.`}
         </p>
       )}
-      <p
-        className="dim"
-        style={{ fontSize: 12, margin: "10px 0 0", lineHeight: 1.5 }}
-      >
-        The token keeps about 10% of its money as cash on HyperEVM for sales,
-        and shorts {t} with the rest, at about 1× and reset every day.
-      </p>
     </section>
   );
 }
@@ -1247,9 +1190,11 @@ function BasketsAndActivity({ t, v }: { t: string; v: ITokenView }) {
             </p>
           )
         ) : txs === null ? (
-          <p className="dim" style={{ fontSize: 13 }}>
-            Reading {t}'s history…
-          </p>
+          <div style={{ display: "grid", gap: 10, marginTop: 8 }}>
+            {[0, 1, 2].map((i) => (
+              <Shimmer key={i} w="100%" h={40} style={{ borderRadius: 10 }} />
+            ))}
+          </div>
         ) : txs.length === 0 ? (
           <p className="dim" style={{ fontSize: 13 }}>
             Nothing has happened to {t} yet.

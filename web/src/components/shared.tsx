@@ -294,6 +294,18 @@ export function BasketMark({ basket, size = 36 }: { basket: Basket; size?: numbe
   return <BasketToken symbol={basket.symbol} parts={basket.parts} theme={i >= 0 ? i : undefined} size={size} />;
 }
 
+/** A dollar gain or loss: green when up, red when down, plain at zero. */
+export function Pnl({ x, digits = 2 }: { x: number; digits?: number }) {
+  const z = Math.abs(x) < 0.005;
+  const txt = `${z ? "" : x > 0 ? "+" : "−"}$${Math.abs(x).toFixed(digits)}`;
+  return <span className={z ? "num" : x > 0 ? "up num" : "down num"}>{txt}</span>;
+}
+
+/** A shimmering placeholder where a value is still loading. */
+export function Shimmer({ w = 64, h = "1em", style }: { w?: number | string; h?: number | string; style?: CSSProperties }) {
+  return <span className="shimmer" aria-busy="true" aria-label="Loading" style={{ width: w, height: h, ...style }} />;
+}
+
 export function Change({ v, digits = 2 }: { v: number; digits?: number }) {
   return <span className={v >= 0 ? "up num" : "down num"}>{`${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(digits)}%`}</span>;
 }

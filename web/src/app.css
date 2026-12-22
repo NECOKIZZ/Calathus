@@ -1150,3 +1150,25 @@
 .tx-tbl td {
   font-size: 13.5px;
 }
+
+/* loading placeholders: a soft band that sweeps across where a value will appear */
+.shimmer {
+  display: inline-block;
+  vertical-align: middle;
+  min-height: 0.8em;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--line-2) 0%, color-mix(in srgb, var(--line-2) 40%, transparent) 50%, var(--line-2) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.3s ease-in-out infinite;
+}
+.shimmer-card {
+  display: block;
+  border-radius: 16px;
+}
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shimmer { animation: none; }
+}
