@@ -95,20 +95,19 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
         <a href="#/markets">MARKETS</a> <ChevronRight size={13} /> <span className="muted">{b.name.toUpperCase()}</span>
       </div>
 
-      {/* header, like a token page: the basket as one token, its name, its contract at the side */}
+      {/* header, like a token page: the basket as one token and its name */}
       <header className="tok-head" style={{ marginTop: 32 }}>
         <BasketMark basket={b} size={72} />
         <div style={{ minWidth: 0 }}>
           <h1 className="display tok-title">
             {b.name} <span className="dim" style={{ fontFamily: "var(--f-text)", fontSize: 20, letterSpacing: 0 }}>{b.symbol}</span>
           </h1>
-          <div className="tok-sub">{[b.creator && `by ${b.creator}`, MODE_LABEL[b.mode]].filter(Boolean).join(" · ")}</div>
-        </div>
-        <div className="tok-head-side">
-          <span className="eyebrow" style={{ fontSize: 10 }}>
-            Contract
-          </span>
-          {b.address ? <CopyAddress a={b.address} /> : <span className="dim mono" style={{ fontSize: 13 }}>Deployed at launch</span>}
+          {/* the contract on the same line as the creator and the Wild/Balanced tag */}
+          <div className="tok-sub" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "6px 10px" }}>
+            <span>{[b.creator && `by ${b.creator}`, MODE_LABEL[b.mode]].filter(Boolean).join(" · ")}</span>
+            <span aria-hidden>·</span>
+            {b.address ? <CopyAddress a={b.address} /> : <span className="dim">Contract deployed at launch</span>}
+          </div>
         </div>
       </header>
       <div className="tok-meta">
