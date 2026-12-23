@@ -19,6 +19,10 @@ import {IPriceAdapter} from "./interfaces/IPriceAdapter.sol";
 ///   - neither crosses its target afterwards, so a trade only ever moves the basket toward its weights;
 ///   - what comes in is worth at least what goes out, less `discountBps` (at most 1%): the keeper's pay;
 ///   - every holding has a fresh price, and the stock bought is still allowlisted.
+/// The basket's settled cash (USDC from a settled outcome, weight 0, `BasketVault.cash`) counts at $1 and
+/// may be sold down to nothing whatever its size: it only ever waits to be spread over the holdings.
+/// Outcome tokens are priced by the factory's adapter (OutcomePriceAdapter, at the best bid); with no bid
+/// the basket waits, as it does for any holding without a fresh price.
 /// The most a trade can cost holders is that discount on the part traded. The keeper sources the stocks
 /// however it likes (a DEX on Robinhood Chain, Hyperliquid and the bridge on Elysium).
 contract BasketRebalancer is Ownable, ReentrancyGuard {
@@ -69,6 +73,8 @@ contract BasketRebalancer is Ownable, ReentrancyGuard {
         nonReentrant
     {
         if (!isKeeper[msg.sender]) revert NotKeeper();
+        if (!factory.isBasket(basket)) revert NotBasket(basket);
+        BasketVault(basket).sync(); // record any issuer burn first, so the check values what is really held
         check(basket, sellIndex, buyIndex, sellAmount, buyAmount);
         BasketVault v = BasketVault(basket);
         address[] memory ts = v.tokens();
@@ -100,12 +106,13 @@ contract BasketRebalancer is Ownable, ReentrancyGuard {
         if (!factory.mintable(ts[buyIndex])) revert NotMintable(ts[buyIndex]);
 
         IPriceAdapter pa = factory.priceAdapter();
+        address cash = v.cash();
         uint256 total;
         uint256[] memory value = new uint256[](n);
         uint256 sellPx;
         uint256 buyPx;
         for (uint256 i; i < n; ++i) {
-            (uint256 px, bool ok) = pa.priceOf(ts[i]);
+            (uint256 px, bool ok) = ts[i] == cash ? (uint256(1e18), true) : pa.priceOf(ts[i]);
             if (!ok || px == 0) revert NoPrice(ts[i]);
             value[i] = Math.mulDiv(v.held(ts[i]), px, 10 ** IERC20Metadata(ts[i]).decimals());
             total += value[i];
@@ -120,7 +127,8 @@ contract BasketRebalancer is Ownable, ReentrancyGuard {
         uint16[] memory w = v.weights();
         uint256 ws = w[sellIndex];
         uint256 wb = w[buyIndex];
-        if (value[sellIndex] * 10_000 <= (ws + BAND_BPS) * total) revert NotOutOfBand();
+        // settled cash (weight 0) is sold whenever there is any; every other holding only out of band
+        if (ws != 0 && value[sellIndex] * 10_000 <= (ws + BAND_BPS) * total) revert NotOutOfBand();
         if (wb <= BAND_BPS || value[buyIndex] * 10_000 >= (wb - BAND_BPS) * total) revert NotOutOfBand();
         uint256 after_ = total - outUsd + inUsd;
         if ((value[sellIndex] - outUsd) * 10_000 < ws * after_) revert Overshoot();

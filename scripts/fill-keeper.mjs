@@ -135,8 +135,10 @@ async function tick() {
         const net = o.pay - (o.pay * 25n) / 10_000n - (o.pay * creatorFeeBps) / 10_000n;
         const [netUsd] = await read(D, "payValue", [o.payToken, net]);
         const tokens = await read(V, "tokens");
+        // a basket's settled cash (USDC from a settled outcome) counts at $1, as the desk counts it
+        const cash = (await read(V, "cash")).toLowerCase();
         let navUsd = 0n;
-        for (const t of tokens) navUsd += usdOf(await read(V, "held", [t]), await price(t), await decimalsOf(t));
+        for (const t of tokens) navUsd += usdOf(await read(V, "held", [t]), t.toLowerCase() === cash ? 10n ** 18n : await price(t), await decimalsOf(t));
         const supply = await read(V, "totalSupply");
         const shares = sharesForBuy({ netUsd, navUsd, supply, discountBps });
         if (shares < o.minShares) {

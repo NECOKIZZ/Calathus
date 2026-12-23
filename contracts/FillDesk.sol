@@ -36,6 +36,10 @@ contract FillDesk is Ownable, ReentrancyGuard {
     uint16 public constant SEED_FEE_BPS = 100; //        1% on seeds, half to the creator
     uint16 public constant MAX_FILL_DISCOUNT_BPS = 100; // a filler may undercut the adapter by 1% at most
     uint256 public constant MIN_ORDER_USD = 1e18; //      $1
+    /// An order can be filled for this long after it opens, and no longer: a filler can't sit on an
+    /// order and fill it later at a price that has since gone stale or moved its way. After that the
+    /// owner, or anyone for them, takes the money back with `refundExpired` (cancel works too).
+    uint64 public constant ORDER_TTL = 1 days;
 
     enum PayKind {
         NONE,
@@ -79,6 +83,7 @@ contract FillDesk is Ownable, ReentrancyGuard {
     event Opened(uint256 indexed id, address indexed owner, address indexed basket, address payToken, uint256 pay, bool seed);
     event Filled(uint256 indexed id, address indexed filler, address indexed basket, uint256 shares, uint256 stocksUsd, uint256 paidUsd);
     event Cancelled(uint256 indexed id);
+    event OrderExpired(uint256 indexed id);
 
     error BadPayToken(address token);
     error TooSmall(uint256 usd);
@@ -95,6 +100,8 @@ contract FillDesk is Ownable, ReentrancyGuard {
     error LengthMismatch();
     error NativeRefundFailed();
     error ZeroAddress();
+    error Expired(uint256 id);
+    error NotExpired(uint256 id);
 
     constructor(address owner_, BasketFactory factory_, address wrappedNative_, address feeTo_) Ownable(owner_) {
         if (address(factory_) == address(0) || wrappedNative_ == address(0) || feeTo_ == address(0)) revert ZeroAddress();
@@ -174,12 +181,22 @@ contract FillDesk is Ownable, ReentrancyGuard {
         emit Cancelled(id);
     }
 
+    /// @notice Once an order is past `ORDER_TTL` unfilled, anyone can send its money back to its owner,
+    /// exactly as paid (as HYPE if paid in HYPE). Nobody else can receive it.
+    function refundExpired(uint256 id) external nonReentrant {
+        Order storage o = _order(id);
+        if (block.timestamp <= uint256(o.openedAt) + ORDER_TTL) revert NotExpired(id);
+        o.status = Status.CANCELLED;
+        _send(o.payToken, o.native, o.owner, o.pay);
+        emit OrderExpired(id);
+    }
+
     // ------------------------------------------------------------------ fill
     /// @notice Fill a buy: the desk takes the basket's in-kind amounts for `shares` from the filler and
     /// mints the shares to the buyer. The filler gets the buyer's money, less the fees.
     function fillBuy(uint256 id, uint256 shares) external nonReentrant returns (uint256[] memory amounts) {
         if (!isFiller[msg.sender]) revert NotFiller();
-        Order storage o = _order(id);
+        Order storage o = _fillable(id);
         if (o.seed) revert NotOpen(id);
         if (shares < o.minShares || shares == 0) revert TooFewShares(shares, o.minShares);
         o.status = Status.FILLED;
@@ -197,7 +214,7 @@ contract FillDesk is Ownable, ReentrancyGuard {
         uint256 basketFee = o.pay * BASKET_FEE_BPS / 10_000;
         uint256 creatorFee = o.pay * vault.creatorFeeBps() / 10_000;
         uint256 net = o.pay - basketFee - creatorFee;
-        (uint256 stocksUsd, uint256 paidUsd) = _checkValue(tokens, amounts, o.payToken, net);
+        (uint256 stocksUsd, uint256 paidUsd) = _checkValue(tokens, amounts, vault.cash(), o.payToken, net);
         _send(o.payToken, false, feeTo, basketFee);
         _send(o.payToken, false, vault.creator(), creatorFee);
         _send(o.payToken, false, msg.sender, net);
@@ -209,7 +226,7 @@ contract FillDesk is Ownable, ReentrancyGuard {
     /// the 1% seed fee.
     function fillSeed(uint256 id, uint256[] calldata seedAmounts) external nonReentrant returns (address basket) {
         if (!isFiller[msg.sender]) revert NotFiller();
-        Order storage o = _order(id);
+        Order storage o = _fillable(id);
         if (!o.seed) revert NotOpen(id);
         o.status = Status.FILLED;
 
@@ -227,7 +244,7 @@ contract FillDesk is Ownable, ReentrancyGuard {
 
         uint256 fee = o.pay * SEED_FEE_BPS / 10_000;
         uint256 net = o.pay - fee;
-        (uint256 stocksUsd, uint256 paidUsd) = _checkValue(p.tokens, seedAmounts, o.payToken, net);
+        (uint256 stocksUsd, uint256 paidUsd) = _checkValue(p.tokens, seedAmounts, address(0), o.payToken, net);
         _send(o.payToken, false, feeTo, fee / 2);
         _send(o.payToken, false, o.owner, fee - fee / 2); // as WHYPE: a fill must never fail on a refund
         _send(o.payToken, false, msg.sender, net);
@@ -293,15 +310,17 @@ contract FillDesk is Ownable, ReentrancyGuard {
         if (usd < MIN_ORDER_USD) revert TooSmall(usd);
     }
 
-    /// The stocks delivered must be worth at least the money the filler gets, less the discount.
-    function _checkValue(address[] memory tokens, uint256[] memory amounts, address payToken, uint256 net)
+    /// The stocks delivered must be worth at least the money the filler gets, less the discount. A
+    /// basket's settled cash (USDC, `BasketVault.cash`) counts at $1; outcome tokens and stocks are priced
+    /// by the factory's adapter, and a holding with no usable price blocks the fill until it has one.
+    function _checkValue(address[] memory tokens, uint256[] memory amounts, address cash, address payToken, uint256 net)
         private
         view
         returns (uint256 stocksUsd, uint256 paidUsd)
     {
         IPriceAdapter pa = factory.priceAdapter();
         for (uint256 i; i < tokens.length; ++i) {
-            (uint256 px, bool ok) = pa.priceOf(tokens[i]);
+            (uint256 px, bool ok) = cash != address(0) && tokens[i] == cash ? (uint256(1e18), true) : pa.priceOf(tokens[i]);
             if (!ok || px == 0) revert NoPrice(tokens[i]);
             stocksUsd += Math.mulDiv(amounts[i], px, 10 ** IERC20Metadata(tokens[i]).decimals());
         }
@@ -310,6 +329,11 @@ contract FillDesk is Ownable, ReentrancyGuard {
         if (!good) revert NoPrice(payToken);
         uint256 minUsd = Math.mulDiv(paidUsd, 10_000 - fillDiscountBps, 10_000, Math.Rounding.Ceil);
         if (stocksUsd < minUsd) revert UnderDelivered(stocksUsd, minUsd);
+    }
+
+    function _fillable(uint256 id) private view returns (Order storage o) {
+        o = _order(id);
+        if (block.timestamp > uint256(o.openedAt) + ORDER_TTL) revert Expired(id);
     }
 
     function _order(uint256 id) private view returns (Order storage o) {

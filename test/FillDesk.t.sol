@@ -36,7 +36,7 @@ contract FillDeskTest is Test {
         msft = stock("Microsoft", "MSFT", 8, 500e18);
         amd = stock("AMD", "AMD", 18, 150e18);
         desk = new FillDesk(address(this), factory, address(whype), treasury);
-        factory.setZapper(address(desk));
+        factory.setZapper(address(desk), true);
         desk.setPayToken(address(usdc), FillDesk.PayKind.DOLLAR);
         desk.setFiller(filler, true);
         desk.setFillDiscountBps(50);

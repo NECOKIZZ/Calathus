@@ -26,7 +26,9 @@ export function planRebalance(h, { bandBps = 200n, discountBps, slackBps = 100n,
   h.forEach((x, i) => {
     const target = (total * BigInt(x.weightBps)) / BPS;
     const band = (total * bandBps) / BPS;
-    if (values[i] > target + band && values[i] - target > over) [sell, over] = [i, values[i] - target];
+    // settled cash has a weight of 0 and is sold whatever its size, as the rebalancer allows
+    const outOfBand = x.weightBps === 0 ? values[i] > 0n : values[i] > target + band;
+    if (outOfBand && values[i] - target > over) [sell, over] = [i, values[i] - target];
     if (values[i] + band < target && target - values[i] > under) [buy, under] = [i, target - values[i]];
   });
   if (sell < 0 || buy < 0) return null;

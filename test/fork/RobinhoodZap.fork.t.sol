@@ -54,7 +54,7 @@ contract RobinhoodZapForkTest is Test {
         factory = new BasketFactory(address(this), prices);
         factory.setHypePriceUsd18(66.47e18);
         zap = new ZapRouter(address(this), IERC20(USDG), address(factory), IPoolManager(0x8366a39CC670B4001A1121B8F6A443A643e40951), treasury);
-        factory.setZapper(address(zap));
+        factory.setZapper(address(zap), true);
         // tokens sorted ascending for the factory, with their feeds, pools and weights
         for (uint256 i; i < 4; ++i) {
             for (uint256 j = i + 1; j < 4; ++j) {

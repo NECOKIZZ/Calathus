@@ -58,7 +58,7 @@ const desk = await deploy("FillDesk", Desk, [account.address, factory, whype, ac
 await send("desk takes USDC", { address: desk, abi: Desk.abi, functionName: "setPayToken", args: [usdc, 1] });
 await send("desk filler", { address: desk, abi: Desk.abi, functionName: "setFiller", args: [account.address, true] });
 await send("desk discount 0.5%", { address: desk, abi: Desk.abi, functionName: "setFillDiscountBps", args: [50] });
-await send("factory zapper = desk", { address: factory, abi: Factory.abi, functionName: "setZapper", args: [desk] });
+await send("factory zapper = desk", { address: factory, abi: Factory.abi, functionName: "setZapper", args: [desk, true] });
 const rebalancer = await deploy("BasketRebalancer", Rebalancer, [account.address, factory, 50]);
 await send("rebalancer keeper", { address: rebalancer, abi: Rebalancer.abi, functionName: "setKeeper", args: [account.address, true] });
 // local only: Balanced on, so the rehearsal can make and trade one

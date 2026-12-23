@@ -92,6 +92,26 @@ const ely = JSON.parse(readFileSync(new URL("markets/elysium.json", ROOT), "utf8
 const FUNDS = new Set(["SPY", "QQQ"]);
 const KIND = { STOCK: 1, FUND: 2 };
 console.log("\nmarkets");
+// Once the fill desk and the rebalancer exist, adapter prices decide how much stock a filler or keeper
+// must deliver, so one price key could move value on its own. A second, separately held key (REF_KEEPER)
+// posts reference prices, and the adapter refuses any price more than MAX_DEVIATION_BPS from them.
+// Deploying the desk without it takes the owner's explicit ACCEPT_SINGLE_PRICE_KEY=1.
+const REF_KEEPER = process.env.REF_KEEPER ? getAddress(process.env.REF_KEEPER) : null;
+const WITH_REF = !!REF_KEEPER;
+const MAX_DEVIATION_BPS = Number(process.env.MAX_DEVIATION_BPS ?? 200);
+if (process.env.WHYPE && process.env.USDC && !WITH_REF && process.env.ACCEPT_SINGLE_PRICE_KEY !== "1") {
+  console.error("REF_KEEPER is not set: the fill desk and rebalancer would trust one price key alone.");
+  console.error("Set REF_KEEPER to a second, separately held address, or ACCEPT_SINGLE_PRICE_KEY=1 to accept that risk.");
+  process.exit(1);
+}
+if (REF_KEEPER && REF_KEEPER === getAddress(keeper)) {
+  console.error("REF_KEEPER must not be the price keeper's address.");
+  process.exit(1);
+}
+if (REF_KEEPER && (await pub.readContract({ address: d.reader, abi: Reader.abi, functionName: "refKeeper" })) !== REF_KEEPER) {
+  await send("reader  setRefKeeper", { address: d.reader, abi: Reader.abi, functionName: "setRefKeeper", args: [REF_KEEPER] });
+}
+
 for (const t of ely.tokens) {
   if (!t.bridged) {
     console.log(`  ${t.token.padEnd(7)} not bridged to Elysium yet: skipped`);
@@ -103,10 +123,11 @@ for (const t of ely.tokens) {
     spotPxDecimals: 8 - t.szDecimals,
     maxSpreadBps: 100, // 1%
     maxAge: 300, //       the keeper pushes every minute
-    hasRef: false, //     no perp oracle on the pushed reader; turned on with the precompile
-    refAsset: 0,
-    refPxDecimals: 0,
-    maxDeviationBps: 0,
+    // the reference keeper's independent price, under the same id and in the same units
+    hasRef: WITH_REF,
+    refAsset: WITH_REF ? t.spotIndex : 0,
+    refPxDecimals: WITH_REF ? 8 - t.szDecimals : 0,
+    maxDeviationBps: WITH_REF ? MAX_DEVIATION_BPS : 0,
     set: true,
   };
   const kind = FUNDS.has(t.underlying) ? KIND.FUND : KIND.STOCK;
@@ -128,21 +149,31 @@ if (process.env.WHYPE && process.env.USDC) {
   const usdcTok = meta.tokens.find((t) => t.name === "USDC");
   const pair = meta.universe.find((u) => u.tokens[0] === hypeTok.index && u.tokens[1] === usdcTok.index);
   if (!pair) throw new Error("no HYPE/USDC spot pair in Hyperliquid's spotMeta");
-  const hypeMarket = { spotIndex: pair.index, spotPxDecimals: 8 - hypeTok.szDecimals, maxSpreadBps: 100, maxAge: 300, hasRef: false, refAsset: 0, refPxDecimals: 0, maxDeviationBps: 0, set: true };
+  const hypeMarket = { spotIndex: pair.index, spotPxDecimals: 8 - hypeTok.szDecimals, maxSpreadBps: 100, maxAge: 300, hasRef: WITH_REF, refAsset: WITH_REF ? pair.index : 0, refPxDecimals: WITH_REF ? 8 - hypeTok.szDecimals : 0, maxDeviationBps: WITH_REF ? MAX_DEVIATION_BPS : 0, set: true };
   await send(`HYPE    setMarket(${pair.index})`, { address: d.adapter, abi: Adapter.abi, functionName: "setMarket", args: [whype, hypeMarket] });
   // the price keeper pushes every entry in d.markets; HYPE is priced but never allowlisted in baskets
   d.markets.HYPE = { token: whype, underlying: "HYPE", spotIndex: pair.index, szDecimals: hypeTok.szDecimals, decimals: 18, kind: "PAY" };
   if (!d.fillDesk) {
     d.fillDesk = await deploy("FillDesk", Desk, [account.address, d.factory, whype, process.env.FEE_TO ? getAddress(process.env.FEE_TO) : (finalOwner ?? account.address)]);
-    await send("desk    setPayToken(USDC)", { address: d.fillDesk, abi: Desk.abi, functionName: "setPayToken", args: [usdc, 1] });
-    await send("desk    setFiller", { address: d.fillDesk, abi: Desk.abi, functionName: "setFiller", args: [filler, true] });
     await send("desk    setFillDiscountBps(50)", { address: d.fillDesk, abi: Desk.abi, functionName: "setFillDiscountBps", args: [50] });
-    // Elysium has no zap router: the desk is the one contract that creates baskets for a creator
-    await send("factory setZapper(desk)", { address: d.factory, abi: Factory.abi, functionName: "setZapper", args: [d.fillDesk] });
   }
-  if (!d.rebalancer) {
-    d.rebalancer = await deploy("BasketRebalancer", Rebalancer, [account.address, d.factory, 50]);
-    // the same wallet as the filler: both trade from its stock
+  if (!d.rebalancer) d.rebalancer = await deploy("BasketRebalancer", Rebalancer, [account.address, d.factory, 50]);
+  writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
+  // Reconcile on every run, not only on first deploy: each setting is read and set only if it differs,
+  // so a re-run after an interrupted deploy (or a new FILLER) finishes the job instead of skipping it.
+  const read = (address, abi, functionName, args) => pub.readContract({ address, abi, functionName, args });
+  if ((await read(d.fillDesk, Desk.abi, "payKind", [usdc])) !== 1) {
+    await send("desk    setPayToken(USDC)", { address: d.fillDesk, abi: Desk.abi, functionName: "setPayToken", args: [usdc, 1] });
+  }
+  if (!(await read(d.fillDesk, Desk.abi, "isFiller", [filler]))) {
+    await send("desk    setFiller", { address: d.fillDesk, abi: Desk.abi, functionName: "setFiller", args: [filler, true] });
+  }
+  // the desk is one of the factory's zappers; a zap router added later is another, not a replacement
+  if (!(await read(d.factory, Factory.abi, "isZapper", [d.fillDesk]))) {
+    await send("factory setZapper(desk, true)", { address: d.factory, abi: Factory.abi, functionName: "setZapper", args: [d.fillDesk, true] });
+  }
+  // the same wallet as the filler: both trade from its stock
+  if (!(await read(d.rebalancer, Rebalancer.abi, "isKeeper", [filler]))) {
     await send("rebalancer setKeeper", { address: d.rebalancer, abi: Rebalancer.abi, functionName: "setKeeper", args: [filler, true] });
   }
   Object.assign(d, { whype, usdc, filler });

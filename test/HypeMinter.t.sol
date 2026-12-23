@@ -66,6 +66,25 @@ contract HypeMinterTest is Test {
         assertEq(whype.balanceOf(address(minter)), 0);
     }
 
+    function test_strayWhypeIsNotSweptToTheNextBuyer() public {
+        // 5 WHYPE sent to the minter by mistake, then a partial fill
+        vm.deal(address(this), 5 ether);
+        whype.deposit{value: 5 ether}();
+        whype.transfer(address(minter), 5 ether);
+        pool.setFillBps(5000); // the pool takes half the HYPE
+        vm.prank(tolu);
+        minter.buyWithHype{value: 4 ether}(address(inv), 0, 0, tolu);
+        assertEq(whype.balanceOf(tolu), 2 ether, "only this buy's unsold HYPE comes back");
+        assertEq(whype.balanceOf(address(minter)), 5 ether, "the stray WHYPE stays put");
+    }
+
+    function test_priceLimitBuyMatchesThePlainBuy() public {
+        vm.prank(tolu);
+        (uint256 usdcOut, uint256 shares) = minter.buyWithHypeLimit{value: 4 ether}(address(inv), 99e6, 99e18, tolu, 0);
+        assertEq(usdcOut, 99.7e6);
+        assertEq(shares, 99.7e18);
+    }
+
     function test_minUsdc() public {
         vm.prank(tolu);
         vm.expectRevert(abi.encodeWithSelector(HypeMinter.TooLittleUsdc.selector, uint256(99.7e6), uint256(100e6)));

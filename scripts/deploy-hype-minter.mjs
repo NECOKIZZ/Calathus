@@ -12,6 +12,11 @@ import { getAddress } from "viem";
 import { ROOT, artifact, connect } from "./lib/deployer.mjs";
 
 const chainKey = process.argv[2] && !process.argv[2].startsWith("--") ? process.argv[2] : "hyperevm";
+// HypeMinter mints HyperEVM iTokens through a HyperEVM pool: any other chain key is a mistake
+if (!["hyperevm", "hyperevmTestnet"].includes(chainKey)) {
+  console.error(`deploy-hype-minter: HyperEVM only (hyperevm or hyperevmTestnet), not "${chainKey}"`);
+  process.exit(1);
+}
 const REHEARSE = process.argv.includes("--rehearse");
 const file = `deployments/${chainKey === "hyperevmTestnet" ? "hyperevm.testnet" : "hyperevm"}${REHEARSE ? ".rehearsal" : ""}.json`;
 const OUT = new URL(file, ROOT);

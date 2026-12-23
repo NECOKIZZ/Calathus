@@ -34,7 +34,7 @@ contract TestPoolTest is Test {
         factory = new BasketFactory(address(this), prices);
         factory.setHypePriceUsd18(40e18);
         zap = new ZapRouter(address(this), usdc, address(factory), IPoolManager(address(0)), treasury);
-        factory.setZapper(address(zap));
+        factory.setZapper(address(zap), true);
         string[3] memory n = ["TSLA", "NVDA", "MSFT"];
         for (uint256 i; i < 3; ++i) {
             st[i] = new TestStock(n[i], n[i], address(this));

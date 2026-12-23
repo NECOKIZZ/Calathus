@@ -71,8 +71,10 @@ async function tick() {
     const weights = await read(V, "weights");
     const holdings = [];
     let priced = true;
+    // settled cash (USDC from a settled outcome, weight 0) counts at $1, as the rebalancer counts it
+    const cash = (await read(V, "cash")).toLowerCase();
     for (let k = 0; k < tokens.length; k++) {
-      const [px, ok] = await read(adapter, "priceOf", [tokens[k]]);
+      const [px, ok] = tokens[k].toLowerCase() === cash ? [10n ** 18n, true] : await read(adapter, "priceOf", [tokens[k]]);
       if (!ok) priced = false;
       holdings.push({ decimals: await decimalsOf(tokens[k]), px, held: await read(V, "held", [tokens[k]]), weightBps: Number(weights[k]) });
     }

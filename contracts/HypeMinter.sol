@@ -83,9 +83,30 @@ contract HypeMinter is Ownable, ReentrancyGuard {
         nonReentrant
         returns (uint256 usdcOut, uint256 shares)
     {
+        return _buy(itoken, minUsdc, minShares, receiver, 0);
+    }
+
+    /// @notice As `buyWithHype`, with a price limit on the swap (a Uniswap v3 sqrtPriceLimitX96): the swap
+    /// stops at that price instead of walking the pool, the HYPE it didn't sell comes back to you, and
+    /// `minUsdc` still applies to what it did fetch. Zero means no limit beyond `minUsdc`.
+    function buyWithHypeLimit(address itoken, uint256 minUsdc, uint256 minShares, address receiver, uint160 sqrtPriceLimitX96)
+        external
+        payable
+        nonReentrant
+        returns (uint256 usdcOut, uint256 shares)
+    {
+        return _buy(itoken, minUsdc, minShares, receiver, sqrtPriceLimitX96);
+    }
+
+    function _buy(address itoken, uint256 minUsdc, uint256 minShares, address receiver, uint160 limit)
+        private
+        returns (uint256 usdcOut, uint256 shares)
+    {
         if (!listed[itoken]) revert NotListed(itoken);
         if (msg.value == 0) revert ZeroAmount();
         if (pool == address(0)) revert BadPool();
+        // anything already here (sent by mistake) is not this buyer's: only what this buy leaves goes back
+        uint256 whypeBefore = IERC20(whype).balanceOf(address(this));
         IWHYPE(whype).deposit{value: msg.value}();
 
         uint256 before = usdc.balanceOf(address(this));
@@ -96,15 +117,16 @@ contract HypeMinter is Ownable, ReentrancyGuard {
             address(this),
             zeroForOne,
             int256(msg.value),
-            zeroForOne ? MIN_SQRT_RATIO_PLUS_1 : MAX_SQRT_RATIO_MINUS_1,
+            limit != 0 ? limit : (zeroForOne ? MIN_SQRT_RATIO_PLUS_1 : MAX_SQRT_RATIO_MINUS_1),
             ""
         );
         _active = address(0);
         _activeIn = 0;
         usdcOut = usdc.balanceOf(address(this)) - before;
         if (usdcOut < minUsdc) revert TooLittleUsdc(usdcOut, minUsdc);
-        // a partial fill leaves WHYPE behind: hand it back
-        uint256 left = IERC20(whype).balanceOf(address(this));
+        // a partial fill (or a price limit) leaves some of this buyer's WHYPE behind: hand that back
+        uint256 bal = IERC20(whype).balanceOf(address(this));
+        uint256 left = bal > whypeBefore ? bal - whypeBefore : 0;
         if (left != 0) IERC20(whype).safeTransfer(msg.sender, left);
 
         usdc.forceApprove(itoken, usdcOut);

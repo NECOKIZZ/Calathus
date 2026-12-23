@@ -71,3 +71,16 @@ test("seed amounts follow the declared weights", () => {
   const worth = a.reduce((s, x, i) => s + usdOf(x, legs[i].px, legs[i].decimals), 0n);
   assert.ok(worth >= (99n * e18 * 9950n) / 10000n);
 });
+
+test("sells settled cash (weight 0) even when it is small", () => {
+  // NVDA 50% target at 48.5%, MSFT 50% at 50%, $1.50 of USDC cash at weight 0
+  const h = [
+    { decimals: 18, px: 10n ** 18n * 200n, held: 10n ** 18n * 4850n / 10000n * 100n / 200n, weightBps: 5000 },
+    { decimals: 18, px: 10n ** 18n * 500n, held: 10n ** 18n * 5000n / 10000n * 100n / 500n, weightBps: 5000 },
+    { decimals: 6, px: 10n ** 18n, held: 1_500_000n, weightBps: 0 },
+  ];
+  const p = planRebalance(h, { discountBps: 50, bandBps: 100n });
+  assert.ok(p, "a trade");
+  assert.equal(p.sell, 2, "the cash is sold");
+  assert.equal(p.buy, 0, "for the underweight stock");
+});

@@ -4,21 +4,30 @@
 //
 //   KEEPER_KEY=0x… node scripts/elysium-keeper.mjs [--once] [--rehearse]
 //
+// With --ref it is the reference keeper instead: REF_KEEPER_KEY (a different, separately held key)
+// posts each market's reference price with pushRef, from a different source where one exists: the
+// perp oracle price (Hyperliquid's own oracle, xyz dex for stocks, main dex for HYPE), else the spot
+// book's mid. The adapter refuses a pushed price more than maxDeviationBps from its reference.
+//
 // Retired at the upgrade: the adapter's owner calls setReader(<precompile reader>).
 import { readFileSync } from "node:fs";
 import { createPublicClient, createWalletClient, http, defineChain } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
 const REHEARSE = process.argv.includes("--rehearse");
+const REF = process.argv.includes("--ref");
 const ONCE = process.argv.includes("--once");
 const INTERVAL = Number(process.env.INTERVAL ?? 60);
 const ROOT = new URL("../", import.meta.url);
 const d = JSON.parse(readFileSync(new URL(REHEARSE ? "deployments/elysium.rehearsal.json" : "deployments/elysium.json", ROOT), "utf8"));
 const Reader = JSON.parse(readFileSync(new URL("artifacts/contracts/hypercore/PushedHyperCoreReader.sol/PushedHyperCoreReader.json", ROOT), "utf8"));
 const rpcUrl = REHEARSE ? "http://127.0.0.1:8545" : (process.env.ELYSIUM_RPC_URL ?? "https://rpc.elysium.kinetiq.xyz");
-const key = REHEARSE ? "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80" : process.env.KEEPER_KEY;
+// rehearsal keys: hardhat accounts 0 (price) and 1 (reference)
+const key = REHEARSE
+  ? REF ? "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d" : "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
+  : REF ? process.env.REF_KEEPER_KEY : process.env.KEEPER_KEY;
 if (!key) {
-  console.error("KEEPER_KEY is not set");
+  console.error(REF ? "REF_KEEPER_KEY is not set" : "KEEPER_KEY is not set");
   process.exit(1);
 }
 const chain = defineChain({ id: d.chainId, name: "Elysium", nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } });
@@ -64,10 +73,46 @@ async function tick() {
   console.log(`${new Date().toISOString()} pushed ${idx.length} markets at HyperCore time ${t}: ${rc.status} ${hash}`);
 }
 
-if (ONCE) await tick();
+/** Reference prices: the perp oracle where the asset has a perp, else the spot book's mid. */
+async function refTick() {
+  const [[xMeta, xCtx], [mMeta, mCtx], [sMeta]] = await Promise.all([
+    post({ type: "metaAndAssetCtxs", dex: "xyz" }),
+    post({ type: "metaAndAssetCtxs" }),
+    post({ type: "spotMetaAndAssetCtxs" }),
+  ]);
+  const oracle = new Map();
+  xMeta.universe.forEach((u, i) => !u.isDelisted && xCtx[i]?.oraclePx && oracle.set(u.name.replace(/^xyz:/, ""), xCtx[i].oraclePx));
+  mMeta.universe.forEach((u, i) => !u.isDelisted && mCtx[i]?.oraclePx && !oracle.has(u.name) && oracle.set(u.name, mCtx[i].oraclePx));
+  const pairName = new Map(sMeta.universe.map((u) => [u.index, u.name]));
+  const assets = [], px = [];
+  let time = Math.floor(Date.now() / 1000);
+  for (const [name, m] of markets) {
+    let p = oracle.get(m.underlying);
+    if (!p) {
+      const book = await post({ type: "l2Book", coin: pairName.get(m.spotIndex) });
+      const [bids, asks] = book.levels ?? [[], []];
+      if (!bids[0] || !asks[0]) {
+        console.log(`  ${name}: no reference, skipped`);
+        continue;
+      }
+      p = (Number(bids[0].px) + Number(asks[0].px)) / 2;
+    }
+    assets.push(m.spotIndex);
+    px.push(units(p, m.szDecimals));
+  }
+  if (!assets.length) return console.log("nothing to push");
+  const block = await pub.getBlock();
+  const t = BigInt(Math.min(time, Number(block.timestamp) + 2));
+  const hash = await wallet.writeContract({ address: d.reader, abi: Reader.abi, functionName: "pushRef", args: [assets, px, t] });
+  const rc = await pub.waitForTransactionReceipt({ hash });
+  console.log(`${new Date().toISOString()} pushed ${assets.length} references: ${rc.status} ${hash}`);
+}
+const run = REF ? refTick : tick;
+
+if (ONCE) await run();
 else {
   for (;;) {
-    await tick().catch((e) => console.error("tick failed:", e.shortMessage ?? e.message));
+    await run().catch((e) => console.error("tick failed:", e.shortMessage ?? e.message));
     await new Promise((r) => setTimeout(r, INTERVAL * 1000));
   }
 }

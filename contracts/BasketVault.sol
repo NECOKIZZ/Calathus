@@ -315,11 +315,18 @@ contract BasketVault is ERC20, ReentrancyGuard {
         nonReentrant
     {
         if (mode != Mode.REBALANCER || msg.sender != IBasketFactoryView(factory).rebalancer()) revert NotRebalancer();
+        if (sellIndex == buyIndex) revert LengthMismatch();
+        // a shortfall (an issuer burn) is recorded first, as for mints and redeems, so the trade can
+        // never sell what owed claims are waiting on
+        _syncAll();
         address sold = _tokens[sellIndex];
         address bought = _tokens[buyIndex];
         held[sold] -= sellAmount; // never more than the basket holds
-        held[bought] += buyAmount;
+        uint256 before = IERC20(bought).balanceOf(address(this));
         IERC20(bought).safeTransferFrom(msg.sender, address(this), buyAmount);
+        uint256 got = IERC20(bought).balanceOf(address(this)) - before;
+        if (got != buyAmount) revert BadTransfer(bought, buyAmount, got);
+        held[bought] += got;
         IERC20(sold).safeTransfer(msg.sender, sellAmount); // BasketRebalancer logs the trade (Traded)
     }
 

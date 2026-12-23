@@ -76,7 +76,10 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     /// holds every trade to the price adapter). Zero until a rebalancing keeper runs: Balanced baskets
     /// can't be created until then (spec v1 §9.1).
     address public rebalancer;
-    address public zapper; //      the zap router: may create baskets for a creator, with the seed bought in dollars
+    /// Contracts that may create baskets for a creator with the seed paid by them: the zap router (seed
+    /// bought in dollars, shared seeding) and, on chains without pools, the fill desk. Several at once,
+    /// so turning one on never turns another off.
+    mapping(address => bool) public isZapper;
 
     address[] public baskets;
     mapping(address => bool) public isBasket;
@@ -95,7 +98,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     event TokenSet(address indexed token, Kind kind, bool mintable);
     event PriceAdapterSet(address adapter);
     event RebalancerSet(address rebalancer);
-    event ZapperSet(address zapper);
+    event ZapperSet(address indexed zapper, bool ok);
     event HypePriceSet(uint256 hypePriceUsd18);
     event SeedTargetFixed(address indexed basket, uint256 seedTargetUsd);
     event BasketCreated(
@@ -232,7 +235,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     /// buys the seed with dollars. Only the router the owner set may call it; the rules, the clone check
     /// and the seed check are exactly those of `createBasket`, and the creator gets the shares.
     function createBasketFor(NewBasket calldata p, address creator) external nonReentrant returns (address basket) {
-        if (msg.sender != zapper || creator == address(0)) revert NotZapper();
+        if (!isZapper[msg.sender] || creator == address(0)) revert NotZapper();
         basket = _create(p, creator, creator, 0);
     }
 
@@ -246,7 +249,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         nonReentrant
         returns (address basket)
     {
-        if (msg.sender != zapper || creator == address(0) || sharesTo == address(0) || fixedRequiredUsd18 == 0) {
+        if (!isZapper[msg.sender] || creator == address(0) || sharesTo == address(0) || fixedRequiredUsd18 == 0) {
             revert NotZapper();
         }
         basket = _create(p, creator, sharesTo, fixedRequiredUsd18);
@@ -261,9 +264,9 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         (, requiredUsd18,) = _required(p, 0);
     }
 
-    function setZapper(address zapper_) external onlyOwner {
-        zapper = zapper_;
-        emit ZapperSet(zapper_);
+    function setZapper(address zapper_, bool ok) external onlyOwner {
+        isZapper[zapper_] = ok;
+        emit ZapperSet(zapper_, ok);
     }
 
     /// The seed comes from msg.sender (the creator, or the zap router paying for them).
