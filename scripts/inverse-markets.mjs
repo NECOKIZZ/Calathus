@@ -1,10 +1,10 @@
 // Builds config/inverse-markets.json entries from the Hyperliquid info API, so the market ids are
 // read, not typed by hand. Read-only: it only calls the public info endpoint.
 //
-//   node scripts/inverse-markets.mjs [--testnet] [--write] NVDA[:NVDAX] [TSLA[:TSLAX] …]
+//   node scripts/inverse-markets.mjs [--testnet] [--write] NVDA[:NVDAX] [TSLA[:TSLAX] …] [AAPL:-]
 //
 // Each argument is a stock and, after a colon, the spot token that prices it (default: the stock
-// with an X, as on mainnet). The perp is the xyz builder dex's `xyz:<STOCK>` (DEX=… for another).
+// with an X, as on mainnet; "-" for none). The perp is the xyz builder dex's `xyz:<STOCK>` (DEX=… for another).
 // Without --write it prints the entries and how they compare with the config; with --write it puts
 // them in the network's list (replacing entries with the same symbol). deploy-inverse.mjs still
 // checks every value on chain with verifyMarket() before it deploys a token.
@@ -30,6 +30,9 @@ async function info(body) {
   return r.json();
 }
 
+/** HyperCoreAccountReader.SPOT_UNCONFIGURED (type(uint32).max): no spot pair. */
+export const SPOT_UNCONFIGURED = 4294967295;
+
 /** Pure: turn the three info answers into config entries. Exported for the test. */
 export function buildEntries({ perpDexs, meta, spotMeta, dex, wanted }) {
   const dexIndex = perpDexs.findIndex((d) => d && d.name === dex);
@@ -43,11 +46,20 @@ export function buildEntries({ perpDexs, meta, spotMeta, dex, wanted }) {
     if (pos < 0) throw new Error(`${coin} is not listed on the ${dex} dex here`);
     const perp = meta.universe[pos];
     if (perp.isDelisted) throw new Error(`${coin} is delisted`);
+    const readIndex = dexIndex * 10000 + pos;
+    // "-" = no spot pair: the reader is built with SPOT_UNCONFIGURED and the token's spot
+    // tracking check is skipped (testnet, where most stocks have a perp but no spot token)
+    if (spot === "-") {
+      return {
+        symbol: `i${stock}`, name: `Inverse ${NAMES[stock] ?? stock}`, stock, coin,
+        perpReadIndex: readIndex, perpAssetId: 100000 + readIndex, perpDexIndex: dexIndex, perpSzDecimals: perp.szDecimals,
+        spotPairIndex: SPOT_UNCONFIGURED, spotSzDecimals: 0, spotBaseToken: "",
+      };
+    }
     const base = tokens.get(spot);
-    if (!base) throw new Error(`no spot token named ${spot} (for ${stock}); pass ${stock}:<token>`);
+    if (!base) throw new Error(`no spot token named ${spot} (for ${stock}); pass ${stock}:<token> or ${stock}:- for none`);
     const pair = spotMeta.universe.find((p) => p.tokens[0] === base.index && p.tokens[1] === 0);
     if (!pair) throw new Error(`no ${spot}/USDC spot pair`);
-    const readIndex = dexIndex * 10000 + pos;
     return {
       symbol: `i${stock}`,
       name: `Inverse ${NAMES[stock] ?? stock}`,
@@ -71,7 +83,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   }
   const wanted = stocks.map((a) => {
     const [stock, spot] = a.split(":");
-    return { stock: stock.toUpperCase(), spot: (spot ?? `${stock}X`).toUpperCase() };
+    return { stock: stock.toUpperCase(), spot: spot === "-" ? "-" : (spot ?? `${stock}X`).toUpperCase() };
   });
   const [perpDexs, meta, spotMeta] = await Promise.all([info({ type: "perpDexs" }), info({ type: "meta", dex: DEX }), info({ type: "spotMeta" })]);
   const entries = buildEntries({ perpDexs, meta, spotMeta, dex: DEX, wanted });

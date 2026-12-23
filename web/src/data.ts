@@ -99,7 +99,24 @@ function elysium(): Row[] {
     });
 }
 
-const rows = CURRENT.key === "robinhood" ? robinhood() : CURRENT.key === "base" ? base() : elysium();
+/** HyperEVM testnet: the stand-in test stocks the testnet deploy recorded, at the price it last read. */
+function testnet(): Row[] {
+  return Object.entries(DEPLOYMENT?.markets ?? {}).map(([ticker, m], i) => ({
+    ticker,
+    name: `${NAMES[ticker] ?? ticker} (testnet)`,
+    kind: FUNDS.has(ticker) ? "etf" : "stock",
+    price: m.price ?? 0,
+    token: m.token,
+    symbol: m.symbol ?? `t${ticker}`,
+    decimals: m.decimals ?? 18,
+    issuer: "Testnet",
+    liquidityUsd: m.routes?.[0]?.liquidityUsd ?? 0,
+    liquidityRank: i,
+  }));
+}
+
+const rows =
+  CURRENT.key === "robinhood" ? robinhood() : CURRENT.key === "base" ? base() : CURRENT.key === "hyperevmTestnet" ? testnet() : elysium();
 
 export const STOCKS: Record<string, Stock> = Object.fromEntries(
   rows
@@ -111,7 +128,9 @@ export const STOCKS: Record<string, Stock> = Object.fromEntries(
 );
 export const stockByToken = (addr: string) => Object.values(STOCKS).find((s) => s.token.toLowerCase() === addr.toLowerCase());
 
-export const PRICES_AT = (CURRENT.key === "robinhood" ? rh.generatedAt : CURRENT.key === "base" ? bs.generatedAt : hl.generatedAt) as string;
+export const PRICES_AT = (
+  CURRENT.key === "robinhood" ? rh.generatedAt : CURRENT.key === "base" ? bs.generatedAt : CURRENT.key === "hyperevmTestnet" ? (DEPLOYMENT?.pricesAt ?? hl.generatedAt) : hl.generatedAt
+) as string;
 
 export interface Basket {
   id: string;
@@ -144,7 +163,8 @@ function makeBasket(b: Omit<Basket, "price" | "change24h" | "week" | "history">,
   return { ...b, price, change24h: (price / history[history.length - 2] - 1) * 100, week: [...week, 0, 0], history };
 }
 
-const DEMO_BASKETS: Basket[] = [
+/** Every demo basket, whatever this chain lists (the landing page shows them all). */
+export const ALL_DEMO_BASKETS: Basket[] = [
   makeBasket(
     {
       id: "ai-kings",
@@ -307,7 +327,8 @@ const DEMO_BASKETS: Basket[] = [
     },
     0.003,
   ),
-].filter((b) => b.parts.every((p) => STOCKS[p.t]));
+];
+const DEMO_BASKETS = ALL_DEMO_BASKETS.filter((b) => b.parts.every((p) => STOCKS[p.t]));
 
 /** The baskets the pages show. On a chain with a deployment this starts empty and is filled from the
  *  chain (baskets.ts); otherwise it holds the demo baskets above. */

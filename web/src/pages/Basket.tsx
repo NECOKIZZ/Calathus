@@ -1,13 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { BASKETS, CHAIN, MODE_LABEL, MODE_NOTE, PREVIEW, STOCKS, tracking, usd, weekReturn } from "../data";
+import { BASKETS, CHAIN, MODE_LABEL, MODE_NOTE, PREVIEW, STOCKS, tracking, usd } from "../data";
 import { TradePanel } from "../components/TradePanel";
 import { useBasketStatus } from "../baskets";
 import { TokenCert } from "../components/Cert";
-import { BasketMark, Change, Line, Reveal, Stat, go } from "../components/shared";
+import { BasketMark, Change, Line, Reveal, Stat, go, Shimmer } from "../components/shared";
 import { CURRENT } from "../chains";
 import { CopyAddress } from "./Stocks";
 import { WeightBar } from "../components/WeightBar";
+import { Steps } from "../components/Steps";
+import { basketTokens, settleBasketOutcome, type Step } from "../onchain";
+import { HAS_OUTCOMES, readOutcomes, type OutcomeSide } from "../outcomes";
+import { friendly } from "../wallet";
 
 
 /** Two series on one scale: the token's market price and its NAV (what's inside). */
@@ -55,12 +59,28 @@ function Score({ v }: { v: number }) {
 export function BasketPage({ id }: { id: string }) {
   const st = useBasketStatus();
   const b = BASKETS.find((x) => x.id === id.toLowerCase()) ?? (PREVIEW ? BASKETS[0] : undefined);
+  if (!b && st.loading)
+    return (
+      <div className="wrap" style={{ padding: "80px 0", display: "grid", gap: 20 }}>
+        <Shimmer w={180} h={14} />
+        <Shimmer w="60%" h={48} />
+        <Shimmer w="100%" h={240} style={{ borderRadius: 16 }} />
+      </div>
+    );
+  if (!b && st.loading)
+    return (
+      <div className="wrap" style={{ padding: "80px 0", display: "grid", gap: 20 }}>
+        <Shimmer w={180} h={14} />
+        <Shimmer w="60%" h={48} />
+        <Shimmer w="100%" h={240} style={{ borderRadius: 16 }} />
+      </div>
+    );
   if (!b)
     return (
       <div className="wrap" style={{ padding: "120px 0" }}>
-        <div className="eyebrow">{st.loading ? "Reading the chain…" : "Not found"}</div>
+        <div className="eyebrow">Not found</div>
         <h1 className="display" style={{ fontSize: 48, marginTop: 16 }}>
-          {st.loading ? "Loading basket" : "No such basket on " + CHAIN.name}
+          {"No such basket on " + CHAIN.name}
         </h1>
         {st.error && <p className="muted">{st.error}</p>}
       </div>
@@ -78,6 +98,8 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
   const price = live ? b.price : tr.market[tr.market.length - 1];
   const navNow = tr.nav[tr.nav.length - 1];
   const month = (b.history[b.history.length - 1] / b.history[0] - 1) * 100;
+  // shares out: the vault's own supply once live; on the preview, the League stake at today's price
+  const supplyNow = live ? b.supply ?? 0 : price > 0 ? b.staked / price : 0;
 
   return (
     <div className="wrap" style={{ paddingTop: 32 }}>
@@ -85,26 +107,28 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
         <a href="#/markets">MARKETS</a> <ChevronRight size={13} /> <span className="muted">{b.name.toUpperCase()}</span>
       </div>
 
-      {/* header, like a token page: the basket as one token, its name, its contract at the side */}
+      {/* header, like a token page: the basket as one token and its name */}
       <header className="tok-head" style={{ marginTop: 32 }}>
         <BasketMark basket={b} size={72} />
         <div style={{ minWidth: 0 }}>
           <h1 className="display tok-title">
             {b.name} <span className="dim" style={{ fontFamily: "var(--f-text)", fontSize: 20, letterSpacing: 0 }}>{b.symbol}</span>
           </h1>
-          <div className="tok-sub">
-            {[b.creator && `by ${b.creator}`, `${b.parts.length} holdings`, MODE_LABEL[b.mode], CHAIN.name].filter(Boolean).join(" · ")}
+          {/* the contract on the same line as the creator and the Wild/Balanced tag */}
+          <div className="tok-sub" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "6px 10px" }}>
+            <span>{[b.creator && `by ${b.creator}`, MODE_LABEL[b.mode]].filter(Boolean).join(" · ")}</span>
+            <span aria-hidden>·</span>
+            {b.address ? <CopyAddress a={b.address} /> : <span className="dim">Contract deployed at launch</span>}
           </div>
         </div>
       </header>
       <div className="tok-meta">
-        {b.address ? <CopyAddress a={b.address} /> : <span className="dim">Example basket: no contract on the preview</span>}
-        {!live && <span className="dim">{b.holders} holders</span>}
         <span className="dim" title={MODE_NOTE[b.mode]}>
           {MODE_LABEL[b.mode]}: {MODE_NOTE[b.mode].split(".")[0].toLowerCase()}
         </span>
       </div>
       <WeightBar parts={b.parts} />
+      {b.address && HAS_OUTCOMES && <SettleOutcomes basket={b.address as `0x${string}`} />}
       <div style={{ display: "flex", alignItems: "baseline", gap: 16, marginTop: 36, flexWrap: "wrap" }}>
         <span className="figure" style={{ fontSize: 64 }}>
           {usd(price)}
@@ -116,21 +140,15 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
         </span>
       </div>
       <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 32, marginTop: 40 }}>
-        {live ? (
-          <>
-            <Stat label="Shares" value={(b.supply ?? 0).toLocaleString("en-US", { maximumFractionDigits: 2 })} />
-            <Stat label="Held inside" value={usd(b.price * (b.supply ?? 0))} />
-            <Stat label="Stocks" value={b.parts.length} />
-            <Stat label="Kind" value={MODE_LABEL[b.mode]} />
-          </>
-        ) : (
-          <>
-            <Stat label="30 days" value={<Change v={month} digits={1} />} />
-            <Stat label="This week" value={<Change v={weekReturn(b)} digits={1} />} />
-            <Stat label="In League" value={usd(b.staked, 0)} />
-            <Stat label="Holders" value={b.holders} />
-          </>
-        )}
+        <Stat
+          label="Circulating supply"
+          value={supplyNow.toLocaleString("en-US", { maximumFractionDigits: supplyNow >= 100 ? 0 : 2 })}
+          size={32}
+          sub={live ? "Minted minus redeemed" : "Minted minus redeemed, example"}
+        />
+        <Stat label="Held inside" value={usd((live ? b.price : navNow) * supplyNow, 0)} size={32} sub={`${b.parts.length} stocks at the price feed`} />
+        <Stat label="30 days" value={<Change v={month} digits={1} />} size={32} sub={live ? undefined : "Example"} />
+        <Stat label="In League" value={usd(b.staked, 0)} size={32} sub="Staked behind it this week" />
       </div>
 
       {/* the creator's case */}
@@ -288,6 +306,58 @@ function LiveFacts({ b }: { b: (typeof BASKETS)[number] }) {
           </span>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** A settled outcome token in this basket: anyone can turn it into USDC for the basket (a loser just
+ *  drops out). The cash waits for the next rebalance. */
+function SettleOutcomes({ basket }: { basket: `0x${string}` }) {
+  const [due, setDue] = useState<OutcomeSide[]>([]);
+  const [steps, setSteps] = useState<Step[]>([]);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    let on = true;
+    Promise.all([basketTokens(basket), readOutcomes()]).then(([ts, outs]) => {
+      const held = new Set(ts.map((t) => t.toLowerCase()));
+      on && setDue(outs.filter((o) => o.status === "settled" && held.has(o.address.toLowerCase())));
+    }, () => undefined);
+    return () => {
+      on = false;
+    };
+  }, [basket, tick]);
+  if (!due.length) return null;
+  return (
+    <div className="plate" style={{ padding: 16, marginTop: 20, display: "grid", gap: 10, fontSize: 13.5 }}>
+      {due.map((o) => (
+        <div key={o.address} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+          <span>
+            <span className="nocase">{o.symbol}</span> settled{o.payout ? ` at ${usd(o.payout)}` : " at $0"}.
+          </span>
+          <button
+            className="btn btn-white btn-sm"
+            disabled={busy}
+            onClick={async () => {
+              setErr(null);
+              setBusy(true);
+              try {
+                await settleBasketOutcome(basket, o.address, setSteps);
+                setTick((x) => x + 1);
+              } catch (e) {
+                setErr(friendly(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {o.payout ? "Settle to USDC" : "Drop it"}
+          </button>
+        </div>
+      ))}
+      {steps.length > 0 && <Steps steps={steps} />}
+      {err && <div className="modal-err">{err}</div>}
     </div>
   );
 }

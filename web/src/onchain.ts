@@ -1,10 +1,12 @@
 // Talking to the contracts: reading the baskets a factory has made, and the three things a person
 // does: create a basket (with a seed of the stocks), mint shares (paying in the stocks), redeem shares
 // (receiving the stocks). All in kind; buying with dollars needs the zap, which isn't built yet.
-import { createPublicClient, defineChain, http, parseAbi, parseEventLogs, maxUint256, type Address, type TransactionReceipt } from "viem";
+import { createPublicClient, defineChain, maxUint256, parseAbi, parseEventLogs, type Address, type TransactionReceipt } from "viem";
+import { MULTICALL3, multicallBatch, rpcTransport, retryRateLimit, txEnd, txStart } from "./rpc";
 import { CURRENT, DEPLOYMENT, LOCAL_FORK, TARGET } from "./chains";
 import { walletClient } from "./wallet";
 import { unpricedLegs, waitingMinShares } from "./zapLogic";
+import { plainRevert, reasonOf } from "./errors";
 import { stockByToken } from "./data";
 
 /** Creator fee a new basket gets unless its creator picks another (0 to 0.5% on chain). */
@@ -16,14 +18,15 @@ export const chain = defineChain({
   nativeCurrency: CURRENT.gas,
   rpcUrls: { default: { http: [TARGET.rpc] } },
   // Multicall3 sits at the same address on Robinhood Chain and Base (and so on their forks)
-  ...(CURRENT.key === "elysium" ? {} : { contracts: { multicall3: { address: "0xcA11bde05977b3631167028862bE2a173976CA11" as const } } }),
+  ...(CURRENT.key === "elysium" ? {} : { contracts: { multicall3: { address: MULTICALL3 } } }),
 });
-export const client = createPublicClient({ chain, transport: http(TARGET.rpc) });
+export const client = createPublicClient({ chain, transport: rpcTransport(TARGET.rpc), ...(CURRENT.key === "elysium" ? {} : multicallBatch) });
 
 export const factoryAbi = parseAbi([
   "function basketCount() view returns (uint256)",
   "function variantsOf(address[] tokens) view returns (uint256 live, uint256 nextMinSeedUsd)",
   "function MAX_VARIANTS() view returns (uint256)",
+  "function hypePriceUsd18() view returns (uint256)",
   "error TooManyVariants()",
   "error BadThesis(uint256 length)",
   "function baskets(uint256) view returns (address)",
@@ -47,9 +50,10 @@ export const factoryAbi = parseAbi([
   "error SeedOffWeights(uint256 index, uint256 actualBps, uint16 declaredBps)",
   "error BadTransfer(address token, uint256 expected, uint256 received)",
   "error InverseNotLive(address token)",
+  "error TooMuchOutcome(uint256 outcomeBps)",
   "error HypePriceStale()",
   "function inverseLive(address token) view returns (bool)",
-  "function rebalancerLive() view returns (bool)",
+  "function rebalancer() view returns (address)",
   "function previewCreate((string name, string symbol, address[] tokens, uint16[] weightsBps, uint256[] seedAmounts, uint16 creatorFeeBps, uint8 mode, string thesis) p) view returns (uint256)",
 ]);
 export const vaultAbi = parseAbi([
@@ -75,11 +79,21 @@ export const vaultAbi = parseAbi([
 ]);
 export const erc20Abi = parseAbi([
   "function decimals() view returns (uint8)",
+  "function totalSupply() view returns (uint256)",
   "function balanceOf(address) view returns (uint256)",
   "function allowance(address owner, address spender) view returns (uint256)",
   "function approve(address spender, uint256 amount) returns (bool)",
 ]);
 export const zapAbi = parseAbi([
+  "error SeedTooSmall(uint256 usd)",
+  "error BadThesis(uint256 length)",
+  "error HypePriceStale()",
+  "error NoPrice(address token)",
+  "error BasketTooSimilar(address existing, uint256 gapBps)",
+  "error TooManyVariants()",
+  "error SeedOffWeights(uint256 index, uint256 actualBps, uint16 declaredBps)",
+  "error InverseNotLive(address token)",
+  "error TooFewShares(uint256 shares, uint256 minShares)",
   "function zapIn(address basket, uint256 usdIn, uint256[] split, uint16[] firstBps, uint256 minShares, address receiver) returns (uint256 shares)",
   "function zapInOrQueue(address basket, uint256 usdIn, uint256[] split, uint16[] firstBps, uint256 minShares, address receiver) returns (uint256 shares, uint256 id)",
   "function zapOut(address basket, uint256 shares, uint16[] firstBps, uint256 minUsdOut, address receiver) returns (uint256 usdOut)",
@@ -107,6 +121,9 @@ export const zapAbi = parseAbi([
   "error BadName()",
   "error NotBasket(address basket)",
   "error NoPool(address token)",
+  // raised inside an iToken the router mints, so the create can say which rule stopped it
+  "error Frozen()",
+  "error NotSeeded()",
   "error BadSplit()",
   "error TooFewShares(uint256 shares, uint256 minShares)",
   "error TooLittleOut(uint256 usdOut, uint256 minUsdOut)",
@@ -167,6 +184,7 @@ export async function pricesOf(tokens: Address[]) {
   );
 }
 
+export const totalSupplyOf = (t: Address) => client.readContract({ address: t, abi: erc20Abi, functionName: "totalSupply" });
 export const decimalsOf = (t: Address) => client.readContract({ address: t, abi: erc20Abi, functionName: "decimals" });
 export const balanceOf = (t: Address, who: Address) => client.readContract({ address: t, abi: erc20Abi, functionName: "balanceOf", args: [who] });
 
@@ -176,6 +194,18 @@ export type OnStep = (steps: Step[]) => void;
 
 /** Send each step in turn, waiting for each to land (on `waiter`, this chain's client unless a page
  *  talks to another chain). Returns each step's receipt (null for a step that needed no transaction). */
+/** A transaction that was mined but reverted carries no reason in its receipt. Replay it as a call
+ *  against the latest state to read why; if the replay passes, say so plainly. */
+async function minedRevert(hash: `0x${string}`, label: string): Promise<Error> {
+  try {
+    const tx = await client.getTransaction({ hash });
+    await client.call({ account: tx.from, to: tx.to ?? undefined, data: tx.input, value: tx.value });
+    return new Error(`${label} was refused on chain, and trying it again now would pass. Try again.`);
+  } catch (e) {
+    return new Error(`${label} was refused on chain: ${reasonOf(e, ZAP?.dollar.symbol)}`);
+  }
+}
+
 export async function run(
   steps: { label: string; go: () => Promise<`0x${string}` | null> }[],
   onStep: OnStep,
@@ -185,17 +215,20 @@ export async function run(
   const view: Step[] = steps.map((s) => ({ label: s.label, state: "todo" }));
   const show = () => onStep(view.map((s) => ({ ...s })));
   show();
+  txStart(); // the page's polling stands aside while this runs
+  try {
   for (let i = 0; i < steps.length; i++) {
     view[i].state = "busy";
     show();
     try {
-      const hash = await steps[i].go();
+      // a step refused for RPC load (before anything was sent) is tried again a few seconds later
+      const hash = await retryRateLimit(steps[i].go);
       let rc: TransactionReceipt | null = null;
       if (hash) {
         view[i].hash = hash;
         show();
         rc = await waiter.waitForTransactionReceipt({ hash });
-        if (rc.status !== "success") throw new Error(`${steps[i].label} failed on chain`);
+        if (rc.status !== "success") throw await minedRevert(hash, steps[i].label);
       }
       receipts.push(rc);
       view[i].state = "done";
@@ -205,6 +238,9 @@ export async function run(
       show();
       throw e;
     }
+  }
+  } finally {
+    txEnd();
   }
   return receipts;
 }
@@ -216,6 +252,9 @@ export function approveStep(token: Address, symbol: string, spender: Address, am
     go: async () => {
       const have = await client.readContract({ address: token, abi: erc20Abi, functionName: "allowance", args: [owner, spender] });
       if (have >= amount) return null;
+      // One standing approval per spender, as Uniswap's app asks for on its first trade of a token
+      // (one approval for a maximum amount, then no approval step again). The wallet shows the
+      // amount and lets the user lower it.
       return walletClient().writeContract({ chain, address: token, abi: erc20Abi, functionName: "approve", args: [spender, maxUint256] });
     },
   };
@@ -402,7 +441,7 @@ export async function zapIn(b: LiveBasket, usdIn: bigint, owner: Address, slippa
     [
       approveStep(ZAP.dollar.token, ZAP.dollar.symbol, router, usdIn, owner),
       {
-        label: `Buy ${b.symbol}`,
+        label: `Mint ${b.symbol}`,
         go: async () => {
           if (!queue) {
             const s = await simIn(b, usdIn, split, owner);
@@ -501,7 +540,7 @@ export async function zapOut(b: LiveBasket, shares: bigint, owner: Address, navU
     [
       approveStep(b.address, b.symbol, ZAP.router, shares, owner),
       {
-        label: `Sell ${b.symbol}`,
+        label: `Redeem ${b.symbol}`,
         go: async () => {
           const s = await simOut(b, shares, owner, navUsd);
           got = s.result;
@@ -525,6 +564,43 @@ export async function quoteZap(b: LiveBasket, side: "buy" | "sell", amount: bigi
 }
 
 /** Create a basket with dollars: the router buys the seed at the weights and creates it for you. */
+/** A plain-text revert (a token's require message) in words. */
+export function revertWords(msg: string): string {
+  return plainRevert(msg, ZAP?.dollar.symbol);
+}
+
+/** A basket-creation revert in words, where the contract says why. */
+function createReason(e: unknown): string | null {
+  const err = (e as { walk?: (f: (x: unknown) => boolean) => unknown }).walk?.((x) => !!(x as { data?: { errorName?: string } })?.data?.errorName) as { data?: { errorName: string; args?: readonly unknown[] } } | undefined;
+  const d = err?.data;
+  if (!d) return reasonOf(e, ZAP?.dollar.symbol);
+  const usd = (x: unknown) => `$${(Number(x as bigint) / 1e18).toFixed(2)}`;
+  switch (d.errorName) {
+    case "SeedTooSmall":
+      return `After the 1% seed fee and pool costs the seed comes to ${usd(d.args?.[0])}, under this basket's minimum. Seed a little more.`;
+    case "BadThesis":
+      return "The thesis has to be 40 to 1,000 characters.";
+    case "HypePriceStale":
+      return "The factory's HYPE price is more than a day old, so baskets can't be created right now.";
+    case "BasketTooSimilar":
+      return "A live basket already holds these stocks at nearly the same weights. Move a weight by 10 points or more.";
+    case "TooManyVariants":
+      return "These holdings already have the most live baskets allowed.";
+    case "InverseNotLive":
+      return "One of the iTokens hasn't finished its seed yet, so it can't go into a basket.";
+    case "NoPrice":
+      return "One of the holdings has no fresh price right now. Try again in a minute.";
+    case "NoPool":
+      return "One of the stocks has no dollar pool on this router yet, so the seed can't be swapped into it.";
+    case "NotSeeded":
+      return "One of the iTokens hasn't finished its seed yet, so it can't go into a basket.";
+    case "Frozen":
+      return "One of the iTokens is paused while its money moves between chains. Try again once it reopens.";
+  }
+  // everything else through the shared reader, so the reason reads the same as on every other screen
+  return reasonOf(e, ZAP?.dollar.symbol);
+}
+
 export async function zapCreate(p: { name: string; symbol: string; thesis: string; legs: Leg[]; usdIn: bigint; owner: Address; mode?: number }, slippage: number, onStep: OnStep): Promise<Address> {
   if (!ZAP) throw new Error("No zap on this chain.");
   const legs = [...p.legs].sort((a, b) => (BigInt(a.token) < BigInt(b.token) ? -1 : 1));
@@ -534,10 +610,12 @@ export async function zapCreate(p: { name: string; symbol: string; thesis: strin
     [
       approveStep(ZAP.dollar.token, ZAP.dollar.symbol, ZAP.router, p.usdIn, p.owner),
       {
-        label: "Buy the seed and create",
+        label: "Create the basket",
         go: async () => {
           const firstBps = legs.map(() => 10_000);
-          const sim = await client.simulateContract({ account: p.owner, address: ZAP.router, abi: zapAbi, functionName: "zapCreate", args: [args, p.usdIn, firstBps, 1n] });
+          const sim = await client.simulateContract({ account: p.owner, address: ZAP.router, abi: zapAbi, functionName: "zapCreate", args: [args, p.usdIn, firstBps, 1n] }).catch((e) => {
+            throw new Error(createReason(e) ?? (e as Error).message);
+          });
           basket = sim.result;
           // the shares you'd get are about the seed's value at $10 a share; protect that with the slippage
           const expected = (p.usdIn * 10n ** 12n * 998n) / 1000n / 10n; // 18-dp shares for a 6-dp dollar seed
@@ -551,14 +629,18 @@ export async function zapCreate(p: { name: string; symbol: string; thesis: strin
 }
 
 /** How many live baskets already hold exactly these stocks, and the seed (USD) the next one needs. */
-export async function variantsOf(tokens: Address[]): Promise<{ live: number; max: number; nextSeedUsd: number | null }> {
-  if (!DEPLOYMENT) return { live: 0, max: 5, nextSeedUsd: 10 };
+/** Variations of these holdings, the seed the next one needs, and the HYPE price the factory holds:
+ *  a new basket's seed must also reach the larger of 1 HYPE at that price and $12 over its smallest
+ *  weight (BasketFactory.seedTargetFor). */
+export async function variantsOf(tokens: Address[]): Promise<{ live: number; max: number; nextSeedUsd: number | null; hypeUsd: number | null }> {
+  if (!DEPLOYMENT) return { live: 0, max: 5, nextSeedUsd: 10, hypeUsd: null };
   const sorted = [...tokens].sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1));
-  const [[live, next], max] = await Promise.all([
+  const [[live, next], max, hype] = await Promise.all([
     client.readContract({ address: DEPLOYMENT.factory, abi: factoryAbi, functionName: "variantsOf", args: [sorted] }),
     client.readContract({ address: DEPLOYMENT.factory, abi: factoryAbi, functionName: "MAX_VARIANTS" }),
+    client.readContract({ address: DEPLOYMENT.factory, abi: factoryAbi, functionName: "hypePriceUsd18" }).catch(() => 0n),
   ]);
-  return { live: Number(live), max: Number(max), nextSeedUsd: next > 10n ** 40n ? null : Number(next) / 1e18 };
+  return { live: Number(live), max: Number(max), nextSeedUsd: next > 10n ** 40n ? null : Number(next) / 1e18, hypeUsd: hype > 0n ? Number(hype) / 1e18 : null };
 }
 
 // ------------------------------------------------------------------ the visitor's positions
@@ -691,7 +773,32 @@ export async function leagueUnstake(id: bigint, onStep: OnStep) {
 
 /** Whether this chain's factory takes Balanced baskets (BasketVault.Mode.REBALANCER). Its owner turns
  *  this on; until then the factory refuses them, so the builder only offers Wild. */
+/** Which of these tokens the basket factory takes (listed and not paused). Outcome tokens are listed
+ *  one by one by the factory's owner, as Kind.OUTCOME. */
+export async function factoryTakes(tokens: Address[]): Promise<Record<string, boolean>> {
+  if (!DEPLOYMENT || !tokens.length) return {};
+  const dep = DEPLOYMENT;
+  const ok = await Promise.all(tokens.map((t) => client.readContract({ address: dep.factory, abi: factoryAbi, functionName: "mintable", args: [t] }).catch(() => false)));
+  return Object.fromEntries(tokens.map((t, i) => [t.toLowerCase(), ok[i]]));
+}
+
+/** Turn a settled outcome token in a basket into USDC (a winner) or drop it (a loser). Anyone may call it. */
+export async function settleBasketOutcome(basket: Address, token: Address, onStep: OnStep) {
+  await run(
+    [{ label: "Settle the outcome", go: () => walletClient().writeContract({ chain, address: basket, abi: settleAbi, functionName: "settleOutcome", args: [token] }) }],
+    onStep,
+  );
+}
+const settleAbi = parseAbi(["function settleOutcome(address token) returns (uint256)", "function tokens() view returns (address[])", "error NotOutcome(address token)", "error NotSettled(address token)"]);
+
+/** A basket's holdings, by address. */
+export async function basketTokens(basket: Address): Promise<Address[]> {
+  return [...(await client.readContract({ address: basket, abi: settleAbi, functionName: "tokens" }))];
+}
+
 export async function rebalancerLive(): Promise<boolean> {
   if (!DEPLOYMENT) return false;
-  return client.readContract({ address: DEPLOYMENT.factory, abi: factoryAbi, functionName: "rebalancerLive" }).catch(() => false);
+  // Balanced baskets are on once the factory names its rebalancer (BasketRebalancer)
+  const r = await client.readContract({ address: DEPLOYMENT.factory, abi: factoryAbi, functionName: "rebalancer" }).catch(() => null);
+  return !!r && !/^0x0+$/.test(r);
 }

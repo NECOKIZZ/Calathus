@@ -29,7 +29,7 @@
   --field: #0a1710;
   --accent: #d2e39a;
   --up: #d2e39a;
-  --down: #b9b4a6;
+  --down: #f87171;
   --nav-bg: rgba(7, 18, 12, 0.82);
 
   /* metal: the primary button, lit from above */
@@ -76,7 +76,7 @@
     --field: #ffffff;
     --accent: #123e2b;
     --up: #123e2b;
-    --down: #8a8c90;
+    --down: #dc2626;
     --nav-bg: rgba(250, 250, 247, 0.85);
     --metal: linear-gradient(180deg, #3a3b3d 0%, #18191b 55%, #050505 100%);
     --metal-ink: #ffffff;
@@ -108,7 +108,7 @@
   --field: #ffffff;
   --accent: #123e2b;
   --up: #123e2b;
-  --down: #8a8c90;
+  --down: #dc2626;
   --nav-bg: rgba(250, 250, 247, 0.85);
   --metal: linear-gradient(180deg, #3a3b3d 0%, #18191b 55%, #050505 100%);
   --metal-ink: #ffffff;
@@ -1172,7 +1172,14 @@ img {
   width: max-content;
   /* room under the cards for their whole shadow, so the clip never draws a line between the rows */
   padding: 20px 0 76px;
-  animation: tape 90s linear infinite;
+  /* one step is exactly one set of cards (measured, gap included), so the loop has no jump */
+  animation: deck-loop 40s linear infinite;
+}
+
+@keyframes deck-loop {
+  to {
+    transform: translateX(calc(-1 * var(--shift, 50%)));
+  }
 }
 
 .deck-2 {
@@ -1270,12 +1277,14 @@ img {
   flex-wrap: wrap;
 }
 .hero-fan {
+  /* no transform here: a transform would make the fan its own layer, and a hovered card could then never
+     rise above the veils (z 30). Spanning the hero and centring gives the same position. */
   position: absolute;
   right: 32px;
-  top: 50%;
-  transform: translateY(-50%);
+  top: 0;
+  bottom: 0;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
   padding: 120px 44px 170px;
 }
@@ -1633,6 +1642,7 @@ img {
 }
 .thesis blockquote {
   margin: 18px 0 0;
+  overflow-wrap: anywhere; /* a long word with no spaces wraps instead of running off the page */
   font-family: var(--f-display);
   font-size: 30px;
   line-height: 1.25;
@@ -1767,13 +1777,28 @@ img {
 .seed-act {
   display: flex;
   gap: 8px;
-  align-items: center;
+  align-items: stretch;
   margin-top: 14px;
 }
+/* an input's default width is about 20 characters, so without min-width: 0 it pushes the button
+   out of a narrow card; the button keeps its own width and the field takes the rest */
 .seed-act .field {
-  flex: 1;
-  height: 34px;
+  flex: 1 1 0;
+  min-width: 0;
+  width: 0;
+  height: 38px;
+  padding: 0 12px;
   font-size: 14px;
+}
+.seed-act .btn {
+  flex: none;
+  height: 38px;
+  white-space: nowrap;
+}
+.seed-hint {
+  font-size: 12px;
+  line-height: 1.5;
+  margin-top: 8px;
 }
 .seeded-alert {
   display: flex;
@@ -1813,6 +1838,22 @@ img {
 }
 .nav-side-r {
   justify-content: flex-end;
+  gap: 12px;
+}
+.nav-landing .icon-btn {
+  width: 36px;
+  height: 36px;
+}
+.theme-sm {
+  display: none !important;
+}
+@media (max-width: 560px) {
+  .theme-sm {
+    display: inline-grid !important;
+  }
+  .theme-lg {
+    display: none !important;
+  }
 }
 
 /* ------------------------------------------------------------ landing: how it works */
@@ -1922,6 +1963,88 @@ img {
   transform: translateY(-6px) rotateY(180deg);
 }
 
+/* Core: the block stays on screen while the page scrolls through its track, and the cards trade places */
+.core-track {
+  position: relative;
+}
+.core-sticky {
+  position: sticky;
+  top: 56px;
+  min-height: calc(100vh - 56px);
+  display: flex;
+  align-items: center;
+}
+.core-sticky .prim-grid {
+  width: 100%;
+}
+.core-stack {
+  position: relative;
+  width: 460px;
+  max-width: 100%;
+  height: 360px;
+}
+.core-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transition: transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.8s ease, opacity 0.8s ease;
+  will-change: transform, filter;
+}
+.core-front {
+  z-index: 3;
+  transform: translate(-50%, -50%);
+}
+.core-right {
+  z-index: 1;
+  transform: translate(-50%, -50%) translateX(118px) scale(0.84) rotate(6deg);
+  filter: blur(4px);
+  opacity: 0.7;
+}
+.core-left {
+  z-index: 2;
+  transform: translate(-50%, -50%) translateX(-118px) scale(0.84) rotate(-6deg);
+  filter: blur(4px);
+  opacity: 0.7;
+}
+/* the stack is a picture of the three tokens: no buy button on any card */
+.core-card button {
+  display: none;
+}
+@media (max-width: 900px) {
+  .core-sticky .prim-grid {
+    gap: 24px;
+  }
+  .core-sticky .prim-faces {
+    margin-top: 20px;
+    gap: 4px;
+  }
+  .core-sticky .prim-face-text {
+    padding: 8px 0 8px 16px;
+  }
+  .core-sticky .prim-face-text:not(.on) .prim-body,
+  .core-sticky .prim-face-text:not(.on) .prim-eg {
+    display: none;
+  }
+  .core-sticky .prim-name {
+    font-size: 24px;
+  }
+  .core-stack {
+    height: 330px;
+    margin: 0 auto;
+  }
+  .core-right {
+    transform: translate(-50%, -50%) translateX(72px) scale(0.8) rotate(6deg);
+  }
+  .core-left {
+    transform: translate(-50%, -50%) translateX(-72px) scale(0.8) rotate(-6deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .core-card {
+    transition: none;
+  }
+}
+
 /* ------------------------------------------------------------ landing: inside the app */
 .shots {
   display: grid;
@@ -1934,35 +2057,78 @@ img {
   position: relative;
   z-index: 2;
 }
+/* the windows are always light, in dark mode too, with green and red for the day's moves */
 .shot {
-  border: 1px solid var(--line-2);
-  border-radius: 10px;
+  --bg: #ffffff;
+  --bg-1: #f4f4f0;
+  --bg-2: #ebebe6;
+  --text: #0b0c0e;
+  --text-2: #55575b;
+  --text-3: #8a8c90;
+  --faint: #c4c4c0;
+  --line: #e6e6e1;
+  --line-2: #d2d2cc;
+  --hover: rgba(11, 12, 14, 0.025);
+  --field: #ffffff;
+  --accent: #123e2b;
+  --up: #16a34a;
+  --down: #dc2626;
+  color-scheme: light;
+  color: var(--text);
+  border: 1px solid rgba(11, 12, 14, 0.12);
+  border-radius: 12px;
   background: var(--bg);
-  box-shadow: var(--card-shadow);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 2px 6px rgba(11, 12, 14, 0.06), 0 30px 70px -24px rgba(11, 12, 14, 0.35);
   overflow: hidden;
 }
+/* a macOS window: red, yellow and green lights, the page's address centred in the bar */
 .shot-bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: 64px 1fr 64px;
   align-items: center;
-  gap: 14px;
-  height: 36px;
+  height: 40px;
   padding: 0 14px;
   border-bottom: 1px solid var(--line);
-  background: var(--bg-1);
+  background: linear-gradient(#fbfbf9, #f0f0ec);
 }
 .shot-dots {
   display: inline-flex;
-  gap: 6px;
+  gap: 8px;
 }
 .shot-dots i {
-  width: 9px;
-  height: 9px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  background: var(--line-2);
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.18);
+}
+.shot-dots i:nth-child(1) {
+  background: #ff5f57;
+}
+.shot-dots i:nth-child(2) {
+  background: #febc2e;
+}
+.shot-dots i:nth-child(3) {
+  background: #28c840;
 }
 .shot-title {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 14px;
+  border-radius: 6px;
+  background: rgba(11, 12, 14, 0.05);
   font-size: 11px;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.02em;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shot-title svg {
+  flex: none;
   color: var(--text-3);
 }
 .shot-body {
@@ -2114,4 +2280,9 @@ img {
 /* the landing's flip card is a picture of the two tokens: no buy button on the iToken side */
 .prim-flip-in button {
   display: none;
+}
+
+/* in the app windows a rising line is green, like its number */
+.shot polyline[stroke="var(--accent)"] {
+  stroke: var(--up);
 }

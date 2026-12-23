@@ -6,7 +6,7 @@
 // transactions. Building with VITE_LOCAL_FORK=1 points the app at a local fork (127.0.0.1:8545,
 // `npx hardhat node --fork …`) and at deployments/<chain>.rehearsal.json, for end-to-end testing.
 
-export type ChainKey = "robinhood" | "base" | "elysium";
+export type ChainKey = "robinhood" | "base" | "elysium" | "hyperevmTestnet";
 
 export interface ChainInfo {
   key: ChainKey;
@@ -54,9 +54,25 @@ export const CHAINS: Record<ChainKey, ChainInfo> = {
     dollar: "USDC",
     priceSource: "Hyperliquid",
   },
+  // TESTNET: the whole app on HyperEVM testnet, with test stand-in stocks priced from Hyperliquid
+  // testnet's perps (scripts/deploy-testnet-baskets.mjs). No real money.
+  hyperevmTestnet: {
+    key: "hyperevmTestnet",
+    name: "HyperEVM testnet",
+    short: "Testnet",
+    id: 998,
+    rpc: "https://rpc.hyperliquid-testnet.xyz/evm",
+    explorer: "",
+    gas: { name: "HYPE", symbol: "HYPE", decimals: 18 },
+    dollar: "USDC",
+    priceSource: "Hyperliquid testnet",
+  },
 };
 
-export const CHAIN_ORDER: ChainKey[] = ["robinhood", "base", "elysium"];
+/** The chains the app offers. Elysium only for now (owner's call, 21 Dec 2026): Robinhood Chain and
+ *  Base stay defined so their code and deployments keep working, but the switcher doesn't offer them. */
+export const CHAIN_ORDER: ChainKey[] = ["elysium", "hyperevmTestnet"];
+const offered = (k: string | null): k is ChainKey => !!k && (CHAIN_ORDER as string[]).includes(k);
 
 export const LOCAL_FORK = import.meta.env.VITE_LOCAL_FORK === "1";
 export const LOCAL = { id: 31337, rpc: "http://127.0.0.1:8545" };
@@ -65,25 +81,28 @@ const KEY = "calathus-chain";
 
 function readChain(): ChainKey {
   const q = new URLSearchParams(window.location.search).get("chain");
-  if (q && q in CHAINS) {
+  if (offered(q)) {
     try {
       localStorage.setItem(KEY, q);
     } catch {
       /* storage blocked */
     }
-    return q as ChainKey;
+    return q;
   }
   try {
     const s = localStorage.getItem(KEY);
-    if (s && s in CHAINS) return s as ChainKey;
+    if (offered(s)) return s;
   } catch {
     /* storage blocked */
   }
-  return "robinhood"; // where the liquidity is
+  return CHAIN_ORDER[0];
 }
 
 /** The chain this page load is showing. */
 export const CURRENT: ChainInfo = CHAINS[readChain()];
+export const IS_TESTNET = CURRENT.key === "hyperevmTestnet";
+/** Hyperliquid's info API for the chain being shown: testnet's for the testnet chain. */
+export const HL_INFO = IS_TESTNET ? "https://api.hyperliquid-testnet.xyz/info" : "https://api.hyperliquid.xyz/info";
 
 /** The chain id and RPC the app actually talks to (a local fork in end-to-end tests). */
 export const TARGET = LOCAL_FORK ? { id: LOCAL.id, rpc: LOCAL.rpc } : { id: CURRENT.id, rpc: CURRENT.rpc };
@@ -115,7 +134,17 @@ export interface Deployment {
   /** Calathus inverse tokens on this chain, live or still seeding, by symbol (iNVDA => NVDA). */
   inverse?: Record<string, { token: `0x${string}`; stock: string; deployBlock?: number }>;
   dollar?: { symbol: string; token: `0x${string}`; decimals: number };
-  markets: Record<string, { token: `0x${string}`; routes?: { dex: string; kind: string; pool: string; liquidityUsd: number }[] }>;
+  /** Elysium: the FillDesk (buy or seed with HYPE or USDC, filled in kind), wrapped HYPE, USDC. */
+  fillDesk?: `0x${string}`;
+  whype?: `0x${string}`;
+  usdc?: `0x${string}`;
+  /** OutcomeZap: dollar orders on baskets that hold outcome tokens, filled a batch later (HIP-4). */
+  outcomeZap?: `0x${string}`;
+  /** BasketRebalancer: keeps Balanced baskets at their weights (on only once the factory names it). */
+  rebalancer?: `0x${string}`;
+  markets: Record<string, { token: `0x${string}`; routes?: { dex: string; kind: string; pool: string; liquidityUsd: number }[]; symbol?: string; price?: number; decimals?: number; test?: boolean }>;
+  /** Testnet: when the deploy script last read the stand-in stocks' prices. */
+  pricesAt?: string;
 }
 
 const files = import.meta.glob("../../deployments/*.json", { eager: true, import: "default" }) as Record<string, Deployment>;
@@ -124,3 +153,9 @@ const fileFor = (key: ChainKey) => `../../deployments/${key}${LOCAL_FORK ? ".reh
 /** The deployed contracts on the current chain, or null while it's in preview. */
 export const DEPLOYMENT: Deployment | null = files[fileFor(CURRENT.key)] ?? null;
 export const isLive = (key: ChainKey) => !!files[fileFor(key)];
+
+// ------------------------------------------------------------------ logos
+// A chain's logo, if one is in src/assets/chains/<key>.(svg|png|webp); the app shows a plain dot otherwise.
+const chainLogos = import.meta.glob("./assets/chains/*.{svg,png,webp}", { eager: true, import: "default" }) as Record<string, string>;
+export const chainLogo = (key: ChainKey): string | null =>
+  Object.entries(chainLogos).find(([path]) => path.includes(`/chains/${key}.`))?.[1] ?? null;

@@ -4,6 +4,7 @@
 import { BRAND_COLOR } from "../brandColors";
 
 // the basket card themes (Cert.tsx CARD_THEMES): light, middle and dark stops, and the ink on them
+// the symbol sits on the coin in white, so each theme's middle is dark enough to carry it
 const THEMES = [
   { stops: ["#C5DAC5", "#5E8C78", "#293234"], ink: "#0B0C0E" },
   { stops: ["#C9A6E0", "#6E5A9E", "#241F33"], ink: "#F6F8F5" },
@@ -51,7 +52,7 @@ export function BasketToken({ symbol, parts, theme, size = 40, title }: { symbol
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor={th.stops[0]} />
-          <stop offset="55%" stopColor={th.stops[1]} />
+          <stop offset="42%" stopColor={th.stops[1]} />
           <stop offset="100%" stopColor={th.stops[2]} />
         </linearGradient>
       </defs>
@@ -64,7 +65,20 @@ export function BasketToken({ symbol, parts, theme, size = 40, title }: { symbol
       <circle cx="50" cy="50" r={r - ring - 2.5} fill={`url(#${id})`} />
       <circle cx="50" cy="50" r={r - ring - 2.5} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="1" />
       {size >= 28 && (
-        <text x="50" y="50" textAnchor="middle" dominantBaseline="central" fontFamily="Archivo Black, Inter, sans-serif" fontSize={fs} letterSpacing="-0.5" fill={th.ink}>
+        <text
+          x="50"
+          y="50"
+          textAnchor="middle"
+          dominantBaseline="central"
+          style={{ fontFamily: "var(--f-text), system-ui, sans-serif" }}
+          fontWeight={600}
+          fontSize={fs * 0.92}
+          letterSpacing="0.2"
+          fill="#fff"
+          stroke="rgba(11,12,14,0.28)"
+          strokeWidth={1.6}
+          paintOrder="stroke"
+        >
           {label}
         </text>
       )}

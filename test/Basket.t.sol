@@ -4,7 +4,9 @@ pragma solidity ^0.8.28;
 import {Test} from "forge-std/Test.sol";
 import {BasketFactory} from "../contracts/BasketFactory.sol";
 import {BasketVault} from "../contracts/BasketVault.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {MockStock} from "../contracts/mocks/MockStock.sol";
+import {MockSettledOutcome} from "../contracts/mocks/MockSettledOutcome.sol";
 import {MockPriceAdapter} from "../contracts/mocks/MockPriceAdapter.sol";
 
 /// Spec v1 §3: creating a basket, minting and redeeming in kind, paused and blocked tokens.
@@ -139,6 +141,31 @@ contract BasketTest is Test {
         assertEq(v.creator(), kemi);
     }
 
+    function test_basket_is_a_clone_that_cannot_be_initialized_again() public {
+        BasketFactory.NewBasket memory p = aiKings(100e18);
+        BasketVault v = create(p);
+        assertEq(v.name(), p.name, "name");
+        assertEq(v.symbol(), p.symbol, "symbol");
+        assertEq(v.factory(), address(factory), "factory");
+        assertEq(v.thesis(), p.thesis, "thesis");
+        assertLt(address(v).code.length, 100, "a minimal clone, not a full vault");
+        vm.expectRevert(BasketVault.AlreadyInitialized.selector);
+        v.initialize("x", "x", p.tokens, p.weightsBps, address(this), 0, BasketVault.Mode.RIDER, "x");
+        // the shared implementation can never become a basket itself
+        BasketVault impl = BasketVault(factory.vaultImplementation());
+        vm.expectRevert(BasketVault.AlreadyInitialized.selector);
+        impl.initialize("x", "x", p.tokens, p.weightsBps, address(this), 0, BasketVault.Mode.RIDER, "x");
+    }
+
+    function test_create_costs_well_under_a_small_block() public {
+        BasketFactory.NewBasket memory p = aiKings(100e18);
+        uint256 g = gasleft();
+        create(p);
+        uint256 used = g - gasleft();
+        emit log_named_uint("gas for a 4-stock create, seed transfers included", used);
+        assertLt(used, 1_500_000, "fits HyperEVM's 2M small block with room for a zap's swaps");
+    }
+
     function test_create_reverts_when_hype_price_unset_or_stale_until_refreshed() public {
         BasketFactory.NewBasket memory p = aiKings(100e18);
         factory.setHypePriceUsd18(0);
@@ -159,14 +186,31 @@ contract BasketTest is Test {
     }
 
     function test_rules_token_count() public {
+        // Two holdings is the least: one is refused.
+        MockStock[] memory one = new MockStock[](1);
+        one[0] = nvda;
+        uint16[] memory w1 = new uint16[](1);
+        w1[0] = 10_000;
+        BasketFactory.NewBasket memory p = params(one, w1, 100e18);
+        vm.prank(kemi);
+        vm.expectRevert(abi.encodeWithSelector(BasketFactory.BadTokenCount.selector, 1));
+        factory.createBasket(p);
+    }
+
+    function test_two_holdings_go_in_at_half_each() public {
         MockStock[] memory ts = new MockStock[](2);
         (ts[0], ts[1]) = (nvda, msft);
         uint16[] memory ws = new uint16[](2);
         (ws[0], ws[1]) = (5000, 5000);
-        BasketFactory.NewBasket memory p = params(ts, ws, 100e18);
+        BasketVault v = create(params(ts, ws, 100e18));
+        assertEq(v.tokens().length, 2);
+
+        // with two holdings the 50% cap leaves only an even split
+        (ws[0], ws[1]) = (6000, 4000);
+        BasketFactory.NewBasket memory q = params(ts, ws, 100e18);
         vm.prank(kemi);
-        vm.expectRevert(abi.encodeWithSelector(BasketFactory.BadTokenCount.selector, 2));
-        factory.createBasket(p);
+        vm.expectRevert(abi.encodeWithSelector(BasketFactory.BadWeight.selector, 0, 6000));
+        factory.createBasket(q);
     }
 
     function test_rules_sorted_and_no_duplicates() public {
@@ -245,12 +289,130 @@ contract BasketTest is Test {
         (t3[0], t3[1], t3[2]) = (nvda, msft, btc);
         uint16[] memory w3 = new uint16[](3);
         (w3[0], w3[1], w3[2]) = (4000, 4000, 2000);
-        {
-            BasketFactory.NewBasket memory q = params(t3, w3, 100e18);
-            vm.prank(kemi);
-            vm.expectRevert(abi.encodeWithSelector(BasketFactory.TooFewStocks.selector, 2));
-            factory.createBasket(q);
+        // two stocks and 20% crypto: allowed now that two holdings is the least
+        create(params(t3, w3, 100e18));
+    }
+
+    function test_rules_outcome_slice_5_each_10_together() public {
+        MockStock yes = stock("BTC above 44,800: Yes", "yBTC", 6, 0.5e18, BasketFactory.Kind.OUTCOME);
+        MockStock no = stock("BTC above 44,800: No", "nBTC", 6, 0.5e18, BasketFactory.Kind.OUTCOME);
+        MockStock third = stock("ETH above 4,000: Yes", "yETH", 6, 0.4e18, BasketFactory.Kind.OUTCOME);
+        factory.setRebalancer(address(this));
+
+        MockStock[] memory ts = new MockStock[](4);
+        uint16[] memory ws = new uint16[](4);
+        BasketFactory.NewBasket memory q;
+
+        // a Wild (Rider) basket takes one at 5%
+        (ts[0], ts[1], ts[2], ts[3]) = (nvda, msft, avgo, yes);
+        (ws[0], ws[1], ws[2], ws[3]) = (4000, 3000, 2500, 500);
+        create(params(ts, ws, 300e18));
+
+        // more than 5% in one outcome
+        (ts[0], ts[1], ts[2], ts[3]) = (nvda, msft, avgo, yes);
+        (ws[0], ws[1], ws[2], ws[3]) = (4000, 3000, 2400, 600);
+        q = params(ts, ws, 300e18);
+        q.mode = BasketVault.Mode.REBALANCER;
+        uint256 at;
+        for (uint256 i; i < 4; ++i) if (q.tokens[i] == address(yes)) at = i;
+        vm.prank(kemi);
+        vm.expectRevert(abi.encodeWithSelector(BasketFactory.BadWeight.selector, at, uint16(600)));
+        factory.createBasket(q);
+
+        // three outcomes at 5% is 15% together
+        MockStock[] memory t5 = new MockStock[](5);
+        uint16[] memory w5 = new uint16[](5);
+        (t5[0], t5[1], t5[2], t5[3], t5[4]) = (nvda, msft, yes, no, third);
+        (w5[0], w5[1], w5[2], w5[3], w5[4]) = (4500, 4000, 500, 500, 500);
+        q = params(t5, w5, 300e18);
+        q.mode = BasketVault.Mode.REBALANCER;
+        vm.prank(kemi);
+        vm.expectRevert(abi.encodeWithSelector(BasketFactory.TooMuchOutcome.selector, 1500));
+        factory.createBasket(q);
+
+        // two at 5% each in a Rebalancer basket: allowed
+        (ts[0], ts[1], ts[2], ts[3]) = (nvda, msft, yes, no);
+        (ws[0], ws[1], ws[2], ws[3]) = (5000, 4000, 500, 500);
+        q = params(ts, ws, 300e18);
+        q.mode = BasketVault.Mode.REBALANCER;
+        BasketVault v = create(q);
+        assertEq(v.tokens().length, 4);
+    }
+
+    function outcome(string memory sym, MockStock usdc_) internal returns (MockSettledOutcome o) {
+        o = new MockSettledOutcome(sym, sym, IERC20(address(usdc_)));
+        prices.set(address(o), 0.5e18);
+        factory.setToken(address(o), BasketFactory.Kind.OUTCOME, true);
+        address[3] memory who = [kemi, tolu, ada];
+        for (uint256 i; i < 3; ++i) {
+            o.mint(who[i], 1_000_000e6);
+            vm.prank(who[i]);
+            o.approve(address(factory), type(uint256).max);
         }
+        usdc_.mint(address(o), 10_000_000e6); // the payout pool
+    }
+
+    /// nvda 50%, msft 40%, yes 5%, no 5%, as a Wild basket
+    function outcomeBasket(MockSettledOutcome yes, MockSettledOutcome no) internal returns (BasketVault v) {
+        MockStock[] memory ts = new MockStock[](4);
+        uint16[] memory ws = new uint16[](4);
+        (ts[0], ts[1], ts[2], ts[3]) = (nvda, msft, MockStock(address(yes)), MockStock(address(no)));
+        (ws[0], ws[1], ws[2], ws[3]) = (5000, 4000, 500, 500);
+        BasketFactory.NewBasket memory q = params(ts, ws, 300e18);
+        v = create(q);
+    }
+
+    function test_settle_outcome_winner_becomes_cash_loser_drops_out() public {
+        MockStock usdc = new MockStock("USD Coin", "USDC", 6);
+        MockSettledOutcome yes = outcome("yBTC", usdc);
+        MockSettledOutcome no = outcome("nBTC", usdc);
+        BasketVault v = outcomeBasket(yes, no);
+        uint256 yesHeld = v.held(address(yes));
+        assertGt(yesHeld, 0);
+
+        // not settled yet: refused
+        vm.expectRevert(abi.encodeWithSelector(BasketVault.NotSettled.selector, address(yes)));
+        v.settleOutcome(address(yes));
+        // a stock isn't an outcome
+        vm.expectRevert(abi.encodeWithSelector(BasketVault.NotOutcome.selector, address(nvda)));
+        v.settleOutcome(address(nvda));
+
+        yes.settle(1e18); // $1 a share
+        no.settle(0);
+
+        // anyone can settle; the winner turns into USDC that stays in the basket
+        vm.prank(ada);
+        uint256 usd = v.settleOutcome(address(yes));
+        assertEq(usd, yesHeld, "1 share = $1, both 6 decimals");
+        assertEq(v.cash(), address(usdc));
+        assertEq(v.held(address(usdc)), usd);
+        assertEq(v.held(address(yes)), 0);
+        assertEq(usdc.balanceOf(address(v)), usd);
+        assertEq(v.tokenCount(), 4, "cash takes the winner's place");
+
+        // the loser pays nothing and leaves the holdings
+        assertEq(v.settleOutcome(address(no)), 0);
+        assertEq(v.tokenCount(), 3);
+        address[] memory ts = v.tokens();
+        uint16[] memory ws = v.weights();
+        uint256 sum;
+        for (uint256 i; i < ts.length; ++i) {
+            assertTrue(ts[i] != address(yes) && ts[i] != address(no));
+            if (ts[i] == address(usdc)) assertEq(ws[i], 0, "cash waits at weight 0 for the rebalance");
+            sum += ws[i];
+        }
+        assertEq(sum, 9000);
+
+        // mints and redeems keep working with the cash as a holding
+        approveAll(v, tolu);
+        vm.prank(tolu);
+        usdc.mint(tolu, 1_000e6);
+        vm.prank(tolu);
+        v.mint(1e18, tolu, maxes(3));
+        uint256 before = usdc.balanceOf(tolu);
+        vm.prank(tolu);
+        v.redeem(1e18, tolu, zeros(3));
+        assertGt(usdc.balanceOf(tolu), before, "redeem pays your share of the cash");
     }
 
     function test_rules_fund_with_6_decimals_counts_as_a_stock() public {

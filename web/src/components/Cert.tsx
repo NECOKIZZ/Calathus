@@ -4,10 +4,12 @@
 import type { CSSProperties } from "react";
 import { useState } from "react";
 import { BASKETS, STOCKS, logoOf, usd, type Basket } from "../data";
-import { iTokenOf, isIToken, useITokens } from "../itokenView";
-import { Mark, go } from "./shared";
+import { hasIToken, iTokenOf, isIToken, useITokens } from "../itokenView";
+import { Mark, go, Shimmer } from "./shared";
 import { BRAND_COLOR } from "../brandColors";
 import { CARD_COLOR } from "../cardColors";
+import { SHOW_STOCKS, showIToken, showThemeIndex, useShowcase } from "../showcase";
+import { OUT_DIM, OutcomeTile, type OutcomeCardSide } from "./OutcomeCard";
 
 /** IndX's card themes: gradient stops and the ink that reads on them. */
 export const CARD_THEMES = [
@@ -18,7 +20,10 @@ export const CARD_THEMES = [
   { stops: ["#9FD3C7", "#3E8A7B", "#142A26"], ink: "#0B0C0E" },
 ] as const;
 
-export const basketThemeIndex = (b: Basket) => BASKETS.indexOf(b) % CARD_THEMES.length;
+export const basketThemeIndex = (b: Basket) => {
+  const i = BASKETS.indexOf(b);
+  return (i >= 0 ? i : showThemeIndex(b)) % CARD_THEMES.length;
+};
 
 type CardTheme = { stops: readonly [string, string, string] | readonly string[]; ink: string };
 
@@ -161,7 +166,8 @@ const arrow = (v: number) => `${v >= 0 ? "▲" : "▼"} ${Math.abs(v).toFixed(2)
  *  The + starts a basket with this stock (`plus` shows it on the medium card too). `plain`: no + at all,
  *  for cards on the landing page, which only show the product. */
 export function StockCert({ t, size = "md", weight, style, onClick, plain, plus }: { t: string; size?: Size; weight?: number; style?: CSSProperties; onClick?: () => void; plain?: boolean; plus?: boolean }) {
-  const s = STOCKS[t];
+  const show = useShowcase();
+  const s = show ? SHOW_STOCKS[t] : STOCKS[t];
   if (!s) return null;
   const d = SC[size];
   const col = CARD_COLOR[t] ?? { c: "#4FAE12", l: "#EBF7E2" };
@@ -243,8 +249,9 @@ function fitTicker(sym: string, size: Size) {
  *  on the stock's card. `t` is the stock's ticker (NVDA for iNVDA). */
 export function InverseCert({ t, size = "md", weight, style, onClick, plus }: { t: string; size?: Size; weight?: number; style?: CSSProperties; onClick?: () => void; plus?: boolean }) {
   useITokens();
-  const s = STOCKS[t];
-  const v = iTokenOf(t);
+  const show = useShowcase();
+  const s = show ? SHOW_STOCKS[t] : STOCKS[t];
+  const v = show ? showIToken(t) : iTokenOf(t);
   if (!s || !v) return null;
   const d = SC[size];
   const col = CARD_COLOR[t] ?? { c: "#4FAE12", l: "#EBF7E2" };
@@ -286,13 +293,13 @@ export function InverseCert({ t, size = "md", weight, style, onClick, plus }: { 
           <div className={`scard-bar ${size === "lg" ? "" : "scard-bar-md"}`}>
             <div>
               <div className="scard-p">{priced ? usd(v.price, v.price < 10 ? 4 : 2) : "—"}</div>
-              <div className={`scard-c ${up ? "u" : "d"}`}>{priced ? arrow(v.change24h) : "Not live yet"}</div>
+              <div className={`scard-c ${up ? "u" : "d"}`}>{priced ? (v.priceSettling ? "Settling" : arrow(v.change24h)) : v.status === "loading" ? <Shimmer w={56} h="0.9em" /> : "Not live yet"}</div>
             </div>
             {(size === "lg" || plus) && (
               <button
                 className="scard-plus"
-                aria-label={`Buy ${sym}`}
-                title={`Buy ${sym}`}
+                aria-label={`Mint ${sym}`}
+                title={`Mint ${sym}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   go(`/stock/${sym}`);
@@ -333,6 +340,18 @@ export function FlipCert({ t, size = "md", flipped, onFlip, plus, open = true }:
   const f = flipped ?? own;
   const d = SC[size];
   const set = (b: boolean) => (onFlip ? onFlip(b) : setOwn(b));
+  const show = useShowcase();
+  // no short market on Hyperliquid: no iToken to turn over to
+  if (!(show ? !!SHOW_STOCKS[t] : hasIToken(t))) {
+    return (
+      <div className="flip" style={{ width: d.w }}>
+        <StockCert t={t} size={size} plus={plus} onClick={open ? () => go(`/stock/${t}`) : undefined} />
+        <span className="flip-btn flip-none" title={`Hyperliquid has no short market for ${t} yet, so it has no iToken`}>
+          No iToken yet
+        </span>
+      </div>
+    );
+  }
   return (
     <div className={`flip${f ? " is-flipped" : ""}`} style={{ width: d.w }}>
       <div className="flip-in" style={{ width: d.w, height: d.h }}>
@@ -358,4 +377,47 @@ export function FlipCert({ t, size = "md", flipped, onFlip, plus, open = true }:
 export function BasketCert({ b, size = "md", style, onClick }: { b: Basket; size?: Exclude<Size, "sm">; style?: CSSProperties; onClick?: () => void }) {
   const month = (b.history[b.history.length - 1] / b.history[0] - 1) * 100;
   return <Card theme={basketThemeIndex(b)} size={size} name={b.name} logos={b.parts.map((p) => p.t)} big={pct(month)} sub={`${usd(b.price)} · 30d`} style={style} onClick={onClick} />;
+}
+
+// ------------------------------------------------------------------ outcome cards (HIP-4)
+export type { OutcomeCardSide } from "./OutcomeCard";
+
+/** One side of an outcome as a card (OutcomeCard.tsx): the odds as a ring, the price, today's move
+ *  and the symbol. Everything else is on its page. */
+export function OutcomeCert({ o, chance, move, size = "md", weight, style, onClick }: { o: OutcomeCardSide; chance: number | null | undefined; move?: number | null; size?: Size; weight?: number; style?: CSSProperties; onClick?: () => void }) {
+  return <OutcomeTile o={o} chance={chance} move={move} logo={o.asset ? logoOf(o.asset) : undefined} size={size} weight={weight} style={style} onClick={onClick} />;
+}
+
+/** A market as one card: Yes on the front, No on the back. A click on a face opens that side's page. */
+export function OutcomeFlip({ yes, no, chance, move = () => null, size = "md", flipped, onFlip, open = true }: { yes: OutcomeCardSide; no: OutcomeCardSide | null; chance: (o: OutcomeCardSide) => number | null | undefined; move?: (o: OutcomeCardSide) => number | null; size?: Size; flipped?: boolean; onFlip?: (b: boolean) => void; open?: boolean }) {
+  const [own, setOwn] = useState(false);
+  const f = flipped ?? own;
+  const d = SC[size];
+  const set = (b: boolean) => (onFlip ? onFlip(b) : setOwn(b));
+  const page = (o: OutcomeCardSide) => go(`/outcome/${o.symbol}`);
+  if (!no)
+    return (
+      <div className="flip" style={{ width: d.w }}>
+        <OutcomeCert o={yes} chance={chance(yes)} move={move(yes)} size={size} onClick={open ? () => page(yes) : undefined} />
+      </div>
+    );
+  return (
+    <div className={`flip${f ? " is-flipped" : ""}`} style={{ width: d.w }}>
+      <div className="flip-in" style={{ width: d.w, height: d.h }}>
+        <div className="flip-face" aria-hidden={f}>
+          <OutcomeCert o={yes} chance={chance(yes)} move={move(yes)} size={size} onClick={open ? () => page(yes) : () => set(true)} />
+        </div>
+        <div className="flip-face flip-back" aria-hidden={!f}>
+          <OutcomeCert o={no} chance={chance(no)} move={move(no)} size={size} onClick={open ? () => page(no) : () => set(false)} />
+        </div>
+      </div>
+      <button className="flip-btn" onClick={() => set(!f)} aria-pressed={f} title={f ? `Show ${yes.sideName}` : `Show ${no.sideName}`}>
+        <span className={f ? undefined : "on"}>{yes.sideName}</span>
+        <svg width="14" height="10" viewBox="0 0 14 10" aria-hidden>
+          <path d="M1 3h11l-2.5-2.5M13 7H2l2.5 2.5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <span className={f ? "on" : undefined}>{no.sideName}</span>
+      </button>
+    </div>
+  );
 }

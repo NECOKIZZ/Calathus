@@ -22,6 +22,9 @@ interface ICoreDepositWallet {
 library CoreActions {
     uint24 internal constant SEND_ASSET = 13; // hyper-evm-lib HLConstants.SEND_ASSET_ACTION
     uint24 internal constant ADD_API_WALLET = 9; // hyper-evm-lib HLConstants.ADD_API_WALLET_ACTION
+    uint24 internal constant LIMIT_ORDER = 1; // Hyperliquid docs, "Interacting with HyperCore"
+    uint24 internal constant OUTCOME_OP = 17; // same page: split, merge, mergeQuestion, negate
+    uint8 internal constant TIF_IOC = 3;
     uint32 internal constant SPOT_DEX = type(uint32).max;
     uint64 internal constant USDC_TOKEN = 0;
     /// USDC is 6 decimals on HyperEVM and 8 on HyperCore (evmExtraWeiDecimals = -2).
@@ -46,5 +49,21 @@ library CoreActions {
     {
         uint64 amountWei = uint64(usdEvm * USDC_EVM_TO_CORE);
         return encode(SEND_ASSET, abi.encode(destination, address(0), sourceDex, destinationDex, USDC_TOKEN, amountWei));
+    }
+
+    /// Action 1, limit order. limitPx and sz are 10^8 times the human value for every asset
+    /// (docs). `cloid` 0 means none.
+    function limitOrder(uint32 asset, bool isBuy, uint64 limitPx, uint64 sz, uint8 tif, uint128 cloid)
+        internal
+        pure
+        returns (bytes memory)
+    {
+        return encode(LIMIT_ORDER, abi.encode(asset, isBuy, limitPx, sz, false, tif, cloid));
+    }
+
+    /// Action 17, outcome operation: 0 split, 1 merge, 2 mergeQuestion, 3 negate. Unused fields
+    /// must be 0 or Core drops the action (docs).
+    function outcomeOp(uint8 op, uint32 question, uint32 outcome, uint64 amountWei) internal pure returns (bytes memory) {
+        return encode(OUTCOME_OP, abi.encode(op, question, outcome, amountWei));
     }
 }

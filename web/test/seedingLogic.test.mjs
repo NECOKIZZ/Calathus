@@ -112,8 +112,8 @@ test("event recovery scan starts at the deploy block when recorded", () => {
 test("creator fee and weights disclosure", () => {
   assert.equal(bpsPercent(25), "0.25%");
   assert.equal(bpsPercent(50), "0.5%");
-  assert.equal(creatorFeeLabel(25), "Creator fee 0.25% on buys");
-  assert.equal(creatorFeeLabel(50), "Creator fee 0.5% on buys");
+  assert.equal(creatorFeeLabel(25), "Creator fee 0.25% on mints");
+  assert.equal(creatorFeeLabel(50), "Creator fee 0.5% on mints");
   assert.equal(creatorFeeLabel(0), "No creator fee");
   assert.equal(creatorFeeLabel(undefined), undefined);
   assert.equal(

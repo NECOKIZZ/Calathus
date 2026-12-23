@@ -8,7 +8,8 @@
 // Hyperliquid (a few seconds, about 1 buy in 300 in the 19 Dec simulation), the dollars wait in the
 // token's buy queue and are filled at the NAV once the money lands. Selling uses redeemUpTo: it pays
 // what cash on hand covers now and queues the rest, paid as the agents bring cash back.
-import { createPublicClient, defineChain, http, maxUint256, parseAbi, type Address } from "viem";
+import { createPublicClient, defineChain, maxUint256, parseAbi, type Address } from "viem";
+import { MULTICALL3, multicallBatch, rpcTransport } from "./rpc";
 import { buyResult, sellResult } from "./itokenLogic";
 import { LOCAL, LOCAL_FORK } from "./chains";
 import { erc20Abi, run, type OnStep } from "./onchain";
@@ -17,7 +18,9 @@ import { walletClient } from "./wallet";
 interface HyperEvmDeployment {
   chainId: number;
   usdc: Address;
-  inverse: Record<string, { token: Address; stock: string }>;
+  inverse: Record<string, { token: Address; stock: string; deployBlock?: number }>;
+  /** HypeMinter: buy an iToken with HYPE in one transaction (scripts/deploy-hype-minter.mjs). */
+  hypeMinter?: Address;
 }
 
 const files = import.meta.glob("../../deployments/hyperevm*.json", { eager: true, import: "default" }) as Record<string, HyperEvmDeployment>;
@@ -39,12 +42,13 @@ export const HYPER: { dep: HyperEvmDeployment; id: number; name: string; rpc: st
 
 export const HYPER_GAS = { name: "HYPE", symbol: "HYPE", decimals: 18 as const };
 export const hyperChain = HYPER
-  ? defineChain({ id: HYPER.id, name: HYPER.name, nativeCurrency: HYPER_GAS, rpcUrls: { default: { http: [HYPER.rpc] } } })
+  ? defineChain({ id: HYPER.id, name: HYPER.name, nativeCurrency: HYPER_GAS, rpcUrls: { default: { http: [HYPER.rpc] } }, ...(LOCAL_FORK ? {} : { contracts: { multicall3: { address: MULTICALL3 } } }) })
   : null;
-const hyper = hyperChain && HYPER ? createPublicClient({ chain: hyperChain, transport: http(HYPER.rpc) }) : null;
+export const hyper = hyperChain && HYPER ? createPublicClient({ chain: hyperChain, transport: rpcTransport(HYPER.rpc), ...(LOCAL_FORK ? {} : multicallBatch) }) : null;
 
 export const inverseAbi = parseAbi([
   "function balanceOf(address) view returns (uint256)",
+  "function totalSupply() view returns (uint256)",
   "function seeded() view returns (bool)",
   "function mintsPaused() view returns (bool)",
   "function breakerTripped() view returns (bool)",
@@ -87,34 +91,71 @@ export interface IToken {
   token: Address;
   status: ITokenStatus;
   navUsd: number | null; // dollars per share, null while the price can't be trusted
+  lastNavUsd: number | null; // the same reading while money settles: shown, never traded on
+  supply: number | null; // shares in circulation
   held: bigint | null; //   the wallet's shares
   fresh: bigint | null; //  of those, the ones that are still fresh (quick-resale charge)
 }
 
 const NOT_QUEUED = maxUint256; // mintOrQueue's queueId when the buy went through at once
 
-export async function readITokens(me?: Address | null): Promise<IToken[]> {
+/** Shares in circulation: everything minted (seed and buys) minus everything redeemed. 18 decimals. */
+export async function iTokenSupply(token: Address): Promise<number | null> {
+  if (!hyper) return null;
+  try {
+    const n = await hyper.readContract({ address: token, abi: inverseAbi, functionName: "totalSupply" });
+    return Number(n) / 1e18;
+  } catch {
+    return null;
+  }
+}
+
+/** Every iToken's state. A read that fails (the public RPC rate-limits, or times out) never stands in
+ *  for an answer: a token whose state reads didn't all come back keeps its previous reading
+ *  (`prev`), so a live token never flips back to "seeding" or "not live yet" on one bad read. A token
+ *  with no previous reading and a failed read is left out until a read succeeds. */
+export async function readITokens(me?: Address | null, prev: IToken[] = []): Promise<IToken[]> {
   if (!HYPER || !hyper) return [];
   const h = hyper;
   const list = Object.entries(HYPER.dep.inverse);
-  return Promise.all(
+  const FAIL = Symbol("fail");
+  const got = await Promise.all(
     list.map(async ([symbol, { token, stock }]) => {
       const c = { address: token, abi: inverseAbi } as const;
-      const [seeded, paused, breaker, wound, frozen, nav, held, fresh] = await Promise.all([
-        h.readContract({ ...c, functionName: "seeded" }).catch(() => false),
-        h.readContract({ ...c, functionName: "mintsPaused" }).catch(() => true),
-        h.readContract({ ...c, functionName: "breakerTripped" }).catch(() => true),
-        h.readContract({ ...c, functionName: "woundDown" }).catch(() => false),
-        h.readContract({ ...c, functionName: "isFrozen" }).catch(() => false),
-        h.readContract({ ...c, functionName: "navPerShareChecked" }).catch(() => [0n, false] as const),
-        me ? h.readContract({ ...c, functionName: "balanceOf", args: [me] }).catch(() => null) : Promise.resolve(null),
-        me ? h.readContract({ ...c, functionName: "quickSharesOf", args: [me] }).catch(() => null) : Promise.resolve(null),
+      const r = <T,>(p: Promise<T>) => p.catch(() => FAIL as typeof FAIL);
+      const [seeded, paused, breaker, wound, frozen, nav, supply, held, fresh] = await Promise.all([
+        r(h.readContract({ ...c, functionName: "seeded" })),
+        r(h.readContract({ ...c, functionName: "mintsPaused" })),
+        r(h.readContract({ ...c, functionName: "breakerTripped" })),
+        r(h.readContract({ ...c, functionName: "woundDown" })),
+        r(h.readContract({ ...c, functionName: "isFrozen" })),
+        r(h.readContract({ ...c, functionName: "navPerShareChecked" })),
+        r(h.readContract({ ...c, functionName: "totalSupply" })),
+        me ? r(h.readContract({ ...c, functionName: "balanceOf", args: [me] })) : Promise.resolve(null),
+        me ? r(h.readContract({ ...c, functionName: "quickSharesOf", args: [me] })) : Promise.resolve(null),
       ]);
+      const before = prev.find((x) => x.symbol === symbol) ?? null;
+      if ([seeded, paused, breaker, wound, frozen, nav, supply].some((x) => x === FAIL)) {
+        // keep the last good reading, with fresh holdings if those came back
+        return before ? { ...before, held: held === FAIL ? before.held : held, fresh: fresh === FAIL ? before.fresh : fresh } : null;
+      }
       const status: ITokenStatus = wound ? "closed" : !seeded ? "seeding" : paused || breaker ? "buys-paused" : frozen ? "settling" : "open";
-      const [px, ok] = nav;
-      return { symbol, stock, token, status, navUsd: ok && px > 0n ? Number(px) / 1e18 : null, held, fresh };
+      const [px, ok] = nav as readonly [bigint, boolean];
+      const lastNavUsd = seeded && px > 0n ? Number(px) / 1e18 : (before?.lastNavUsd ?? null);
+      return {
+        symbol,
+        stock,
+        token,
+        status,
+        navUsd: ok && seeded && px > 0n ? Number(px) / 1e18 : null,
+        lastNavUsd,
+        supply: Number(supply as bigint) / 1e18,
+        held: held === FAIL ? (before?.held ?? null) : (held as bigint | null),
+        fresh: fresh === FAIL ? (before?.fresh ?? null) : (fresh as bigint | null),
+      } satisfies IToken;
     }),
   );
+  return got.filter((x): x is IToken => x !== null);
 }
 
 export async function hyperUsdcBalance(me: Address): Promise<bigint | null> {
@@ -124,6 +165,48 @@ export async function hyperUsdcBalance(me: Address): Promise<bigint | null> {
 
 const withSlippage = (x: bigint, slippage: number) => (x * BigInt(Math.round((1 - slippage) * 10_000))) / 10_000n;
 const EST_COST = 0.0005; // the 0.05% trade cost kept in the token on a buy
+
+const hypeMinterAbi = parseAbi([
+  "function buyWithHype(address itoken, uint256 minUsdc, uint256 minShares, address receiver) payable returns (uint256 usdcOut, uint256 shares)",
+  "error TooLittleUsdc(uint256 got, uint256 min)",
+  "error NotListed(address itoken)",
+]);
+
+/** Whether iTokens can be bought with HYPE here (a HypeMinter is deployed). */
+export const HYPE_BUYS = !!HYPER?.dep.hypeMinter;
+
+/** Your HYPE on HyperEVM. */
+export async function hyperHypeBalance(me: Address): Promise<bigint | null> {
+  if (!hyper) return null;
+  return hyper.getBalance({ address: me }).catch(() => null);
+}
+
+/** Buy shares with HYPE (18 decimals): sold for USDC in one pool, then minted at NAV, in one
+ *  transaction. The minimums come from a simulation, less the slippage. While the token is settling
+ *  a transfer its mint is closed and a HYPE buy fails (USDC buys wait in its queue instead). */
+export async function buyITokenWithHype(t: IToken, hype: bigint, owner: Address, slippage: number, onStep: OnStep): Promise<{ shares: bigint }> {
+  if (!HYPER?.dep.hypeMinter || !hyper || !hyperChain) throw new Error("Minting iTokens with HYPE isn't open yet.");
+  const chain = hyperChain;
+  const h = hyper;
+  const minter = HYPER.dep.hypeMinter;
+  let shares = 0n;
+  await run(
+    [
+      {
+        label: `Mint ${t.symbol} with HYPE`,
+        go: async () => {
+          const sim = await h.simulateContract({ account: owner, address: minter, abi: hypeMinterAbi, functionName: "buyWithHype", args: [t.token, 0n, 0n, owner], value: hype });
+          const [usdcOut, s] = sim.result;
+          shares = s;
+          return walletClient().writeContract({ chain, account: owner, address: minter, abi: hypeMinterAbi, functionName: "buyWithHype", args: [t.token, withSlippage(usdcOut, slippage), withSlippage(s, slippage), owner], value: hype });
+        },
+      },
+    ],
+    onStep,
+    h,
+  );
+  return { shares };
+}
 
 /** Buy shares with USDC (6 decimals). `settling` is true when the buy waits in the token's buy
  *  queue (read from the receipt); its minimum then comes from the last trusted price, since it
@@ -140,11 +223,12 @@ export async function buyIToken(t: IToken, usd: bigint, owner: Address, slippage
         go: async () => {
           const have = await h.readContract({ address: usdc, abi: erc20Abi, functionName: "allowance", args: [owner, t.token] });
           if (have >= usd) return null;
+          // one standing approval, as in approveStep (onchain.ts)
           return walletClient().writeContract({ chain, address: usdc, abi: erc20Abi, functionName: "approve", args: [t.token, maxUint256] });
         },
       },
       {
-        label: `Buy ${t.symbol}`,
+        label: `Mint ${t.symbol}`,
         go: async () => {
           // simulate once with no minimum to see whether it buys now or waits
           const probe = await h.simulateContract({ account: owner, address: t.token, abi: inverseAbi, functionName: "mintOrQueue", args: [usd, 0n, owner] });
@@ -176,7 +260,7 @@ export async function sellIToken(t: IToken, shares: bigint, owner: Address, slip
   const receipts = await run(
     [
       {
-        label: `Sell ${t.symbol}`,
+        label: `Redeem ${t.symbol}`,
         go: async () => {
           const sim = await h.simulateContract({ account: owner, address: t.token, abi: inverseAbi, functionName: "redeemUpTo", args: [shares, 0n, owner] });
           const [payout] = sim.result;

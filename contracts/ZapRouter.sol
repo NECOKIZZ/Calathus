@@ -45,6 +45,7 @@ interface IPoolManager {
 interface IFactoryView {
     function isBasket(address) external view returns (bool);
     function isInverse(address) external view returns (bool);
+    function isOutcome(address) external view returns (bool);
 }
 
 /// The slice of an inverse token the router uses. Buys mint at NAV, sells
@@ -99,6 +100,9 @@ contract ZapRouter is Ownable, ReentrancyGuard {
     address public feeTo;
     /// The shared-seeding contract (BasketSeeder), the only caller of seedCreate.
     address public seeder;
+    /// The outcome desk (OutcomeZap): it buys a basket's outcome legs first (they fill a minute later on
+    /// Hyperliquid), then brings them here in kind. Only it may create a basket for someone else.
+    address public outcomeZap;
 
     struct Route {
         bool v4;
@@ -143,6 +147,7 @@ contract ZapRouter is Ownable, ReentrancyGuard {
     event ZappedOut(address indexed basket, address indexed by, address indexed receiver, uint256 shares, uint256 usdOut, uint256 protocolFee);
     event ZappedCreate(address indexed basket, address indexed creator, uint256 usdIn, uint256 protocolFee);
     event SeederSet(address seeder);
+    event OutcomeZapSet(address outcomeZap);
     event SeedCreated(address indexed basket, address indexed creator, uint256 usdIn);
     event ZapInQueued(uint256 indexed id, address indexed basket, address indexed payer, uint256 usdIn);
     event ZapInFilled(uint256 indexed id, uint256 shares);
@@ -161,6 +166,7 @@ contract ZapRouter is Ownable, ReentrancyGuard {
     error FeeRaiseNotDue();
     error ZeroAddress();
     error NotSeeder();
+    error NotOutcomeZap();
     error LegsClosed();
     error NotPayer();
     error AlreadyDone();
@@ -253,7 +259,34 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         address receiver
     ) external nonReentrant returns (uint256 shares) {
         usd.safeTransferFrom(msg.sender, address(this), usdIn);
-        return _zapIn(msg.sender, basket, usdIn, split, firstBps, minShares, receiver);
+        return _zapIn(msg.sender, basket, usdIn, split, firstBps, minShares, receiver, new uint256[](0));
+    }
+
+    /// Zap in with some legs brought in kind (`inKind`, raw units per token; 0 where the dollars buy
+    /// the leg). The dollars buy only the other legs, so a leg in kind needs a 0 in `split`. The
+    /// outcome desk uses it: outcome tokens can't be bought at once, so it mints them first.
+    function zapInWith(
+        address basket,
+        uint256 usdIn,
+        uint256[] calldata split,
+        uint16[] calldata firstBps,
+        uint256 minShares,
+        address receiver,
+        uint256[] calldata inKind
+    ) external nonReentrant returns (uint256 shares) {
+        address[] memory tokens = BasketVault(basket).tokens();
+        if (inKind.length != tokens.length) revert BadSplit();
+        _pullInKind(tokens, inKind, split);
+        if (usdIn != 0) usd.safeTransferFrom(msg.sender, address(this), usdIn);
+        return _zapIn(msg.sender, basket, usdIn, split, firstBps, minShares, receiver, inKind);
+    }
+
+    function _pullInKind(address[] memory tokens, uint256[] calldata inKind, uint256[] memory split) private {
+        for (uint256 i; i < tokens.length; ++i) {
+            if (inKind[i] == 0) continue;
+            if (split[i] != 0) revert BadSplit();
+            IERC20(tokens[i]).safeTransferFrom(msg.sender, address(this), inKind[i]);
+        }
     }
 
     /// Buy now if every i token in the basket is taking money; if one is paused, wait in the
@@ -271,7 +304,7 @@ contract ZapRouter is Ownable, ReentrancyGuard {
     ) external nonReentrant returns (uint256 shares, uint256 id) {
         usd.safeTransferFrom(msg.sender, address(this), usdIn);
         if (legsOpen(basket)) {
-            return (_zapIn(msg.sender, basket, usdIn, split, firstBps, minShares, receiver), type(uint256).max);
+            return (_zapIn(msg.sender, basket, usdIn, split, firstBps, minShares, receiver, new uint256[](0)), type(uint256).max);
         }
         if (!IFactoryView(factory).isBasket(basket)) revert NotBasket(basket);
         if (usdIn == 0 || receiver == address(0)) revert ZeroAmount();
@@ -294,7 +327,7 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         if (!legsOpen(q.basket)) revert LegsClosed();
         q.done = true;
         queuedZapUsd -= q.usdIn;
-        shares = _zapIn(q.payer, q.basket, q.usdIn, q.split, q.firstBps, q.minShares, q.receiver);
+        shares = _zapIn(q.payer, q.basket, q.usdIn, q.split, q.firstBps, q.minShares, q.receiver, new uint256[](0));
         emit ZapInFilled(id, shares);
         _advanceZapHead();
     }
@@ -346,10 +379,11 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         uint256[] memory split,
         uint16[] memory firstBps,
         uint256 minShares,
-        address receiver
+        address receiver,
+        uint256[] memory inKind
     ) private returns (uint256 shares) {
         if (!IFactoryView(factory).isBasket(basket)) revert NotBasket(basket);
-        if (usdIn == 0) revert ZeroAmount();
+        if (usdIn == 0 && inKind.length == 0) revert ZeroAmount();
         BasketVault v = BasketVault(basket);
         address[] memory tokens = v.tokens();
         uint256 n = tokens.length;
@@ -361,6 +395,7 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         if (creatorFee != 0) usd.safeTransfer(v.creator(), creatorFee);
         (uint256[] memory bought, uint256 unspent) = _buyAll(tokens, split, firstBps, usdIn - protocolFee - creatorFee);
         if (unspent != 0) usd.safeTransfer(payer, unspent); // change goes to whoever paid, never strands here
+        for (uint256 i; i < inKind.length; ++i) bought[i] += inKind[i];
 
         // the most shares what was bought covers, at the basket's current proportions
         uint256 supply = v.totalSupply();
@@ -403,7 +438,11 @@ contract ZapRouter is Ownable, ReentrancyGuard {
             // a paused token is set aside by the vault, not sent: redeem in kind instead
             if (IERC20(tokens[i]).balanceOf(address(this)) - before[i] != got[i]) revert TokenUnavailable(tokens[i]);
             if (got[i] == 0) continue;
-            if (IFactoryView(factory).isInverse(tokens[i])) {
+            if (IFactoryView(factory).isOutcome(tokens[i])) {
+                // no pool can buy an outcome token back at once: it goes out in kind, and the
+                // outcome desk (or the holder, on its page) sells it in the next batch
+                IERC20(tokens[i]).safeTransfer(receiver, got[i]);
+            } else if (IFactoryView(factory).isInverse(tokens[i])) {
                 // Sell back at NAV, cutting the short in the same step; any
                 // part cash cannot cover queues for the receiver.
                 (uint256 payout,, uint256 queued) =
@@ -431,30 +470,69 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         nonReentrant
         returns (address basket)
     {
-        uint256 n = p.tokens.length;
         if (usdIn == 0) revert ZeroAmount();
-        if (p.weightsBps.length != n || firstBps.length != n) revert BadSplit();
-        usd.safeTransferFrom(msg.sender, address(this), usdIn);
-        // Seed fee first (SPEC section 5): 1%, half to the creator, half to
-        // the treasury. No basket fee on top of seeding.
-        uint256 protocolFee = usdIn * SEED_FEE_BPS / 10_000;
-        if (protocolFee != 0) {
-            usd.safeTransfer(feeTo, protocolFee / 2);
-            usd.safeTransfer(msg.sender, protocolFee - protocolFee / 2);
-        }
-        uint256[] memory split = new uint256[](n);
-        for (uint256 i; i < n; ++i) split[i] = p.weightsBps[i];
-        (uint256[] memory bought, uint256 unspent) = _buyAll(p.tokens, split, firstBps, usdIn - protocolFee);
-        if (unspent != 0) usd.safeTransfer(msg.sender, unspent);
+        return _zapCreate(p, usdIn, firstBps, minShares, new uint256[](p.tokens.length), msg.sender);
+    }
 
+    /// Create a basket with some legs brought in kind (the outcome desk's outcome tokens). Only the
+    /// outcome desk may name a creator other than itself; anyone else creates for themselves.
+    function zapCreateWith(
+        BasketFactory.NewBasket calldata p,
+        uint256 usdIn,
+        uint16[] calldata firstBps,
+        uint256 minShares,
+        uint256[] calldata inKind,
+        address creator
+    ) external nonReentrant returns (address basket) {
+        if (creator != msg.sender && msg.sender != outcomeZap) revert NotOutcomeZap();
+        if (inKind.length != p.tokens.length) revert BadSplit();
+        uint256[] memory split = new uint256[](p.tokens.length);
+        for (uint256 i; i < split.length; ++i) split[i] = inKind[i] == 0 ? p.weightsBps[i] : 0;
+        _pullInKind(p.tokens, inKind, split);
+        return _zapCreate(p, usdIn, firstBps, minShares, inKind, creator);
+    }
+
+    function _zapCreate(
+        BasketFactory.NewBasket calldata p,
+        uint256 usdIn,
+        uint16[] calldata firstBps,
+        uint256 minShares,
+        uint256[] memory inKind,
+        address creator
+    ) private returns (address basket) {
+        uint256 n = p.tokens.length;
+        if (p.weightsBps.length != n || firstBps.length != n) revert BadSplit();
+        uint256 protocolFee;
+        uint256[] memory bought = new uint256[](n);
+        if (usdIn != 0) {
+            usd.safeTransferFrom(msg.sender, address(this), usdIn);
+            // Seed fee first (SPEC section 5): 1%, half to the creator, half to
+            // the treasury. No basket fee on top of seeding.
+            protocolFee = usdIn * SEED_FEE_BPS / 10_000;
+            if (protocolFee != 0) {
+                usd.safeTransfer(feeTo, protocolFee / 2);
+                usd.safeTransfer(creator, protocolFee - protocolFee / 2);
+            }
+            uint256[] memory split = new uint256[](n);
+            for (uint256 i; i < n; ++i) split[i] = inKind[i] == 0 ? p.weightsBps[i] : 0;
+            uint256 unspent;
+            (bought, unspent) = _buyAll(p.tokens, split, firstBps, usdIn - protocolFee);
+            if (unspent != 0) usd.safeTransfer(msg.sender, unspent);
+        }
         BasketFactory.NewBasket memory q = p;
+        for (uint256 i; i < n; ++i) bought[i] += inKind[i];
         q.seedAmounts = bought;
         for (uint256 i; i < n; ++i) IERC20(p.tokens[i]).forceApprove(factory, bought[i]);
-        basket = BasketFactory(factory).createBasketFor(q, msg.sender);
+        basket = BasketFactory(factory).createBasketFor(q, creator);
         for (uint256 i; i < n; ++i) IERC20(p.tokens[i]).forceApprove(factory, 0);
-        uint256 shares = IERC20(basket).balanceOf(msg.sender);
+        uint256 shares = IERC20(basket).balanceOf(creator);
         if (shares < minShares) revert TooFewShares(shares, minShares);
-        emit ZappedCreate(basket, msg.sender, usdIn, protocolFee);
+        emit ZappedCreate(basket, creator, usdIn, protocolFee);
+    }
+
+    function setOutcomeZap(address outcomeZap_) external onlyOwner {
+        outcomeZap = outcomeZap_;
+        emit OutcomeZapSet(outcomeZap_);
     }
 
     function setSeeder(address seeder_) external onlyOwner {

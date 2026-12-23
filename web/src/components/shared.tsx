@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowUpRight, Sun, Moon } from "lucide-react";
 import { BASKETS, STOCKS, logoOf, usd, type Basket } from "../data";
+import { showThemeIndex } from "../showcase";
 import { BasketToken } from "./BasketToken";
 import { NetworkSwitcher, WalletButton } from "./WalletUi";
 
@@ -9,9 +10,14 @@ export function useRoute(): string[] {
   const read = () => (window.location.hash.replace(/^#/, "") || "/").split("/").filter(Boolean);
   const [r, setR] = useState(read);
   useEffect(() => {
+    let page = read()[0];
     const on = () => {
-      setR(read());
-      window.scrollTo({ top: 0 });
+      const next = read();
+      setR(next);
+      // a new page starts at the top; switching tabs within a page (Markets' Baskets, New, Activity…)
+      // keeps the scroll where it was
+      if (next[0] !== page) window.scrollTo({ top: 0 });
+      page = next[0];
     };
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
@@ -81,7 +87,7 @@ export const LINKS = [
   { href: "#/learn", label: "Docs", key: "learn" },
 ];
 /** Pages that sit under Markets light up its tab. */
-export const MARKET_ROUTES = ["markets", "basket", "stock", "stocks", "itokens", "seeding", "seed", "create"];
+export const MARKET_ROUTES = ["markets", "basket", "stock", "stocks", "itokens", "seeding", "seed", "create", "activity", "outcome"];
 
 /** Light or dark: follows the device until the visitor picks one (remembered on this browser). */
 function useTheme(): ["light" | "dark", () => void] {
@@ -149,7 +155,12 @@ export function Nav({ route }: { route: string[] }) {
 /** The landing page's bar: the name in the middle, a way to read on at the left and Launch app at the right.
     The app's own links, the network, the wallet and the light/dark switch live inside the app. */
 export function LandingNav() {
-  useTheme(); // no switch here, but a choice made in the app still applies
+  const [theme, toggle] = useTheme();
+  const themeBtn = (cls: string) => (
+    <button className={`icon-btn ${cls}`} onClick={toggle} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}>
+      {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+    </button>
+  );
   const toHow = (e: React.MouseEvent) => {
     // the app routes on the hash, so scroll instead of changing it
     e.preventDefault();
@@ -163,9 +174,12 @@ export function LandingNav() {
             How it works
           </a>
           <a href="#/learn">Docs</a>
+          {/* on phones the switch sits on the left, so both sides stay the same width and the logo stays centred */}
+          {themeBtn("theme-sm")}
         </nav>
         <Logo />
         <div className="nav-side nav-side-r">
+          {themeBtn("theme-lg")}
           <a href="#/markets" className="btn btn-white btn-sm">
             Launch app
           </a>
@@ -198,7 +212,7 @@ export function Tape() {
 // ------------------------------------------------------------------ footer
 const COLS: { title: string; links: [string, string][] }[] = [
   { title: "Product", links: [["Markets", "#/markets"], ["Stocks and iTokens", "#/markets/stocks"], ["League", "#/league"], ["Create a basket", "#/create"]] },
-  { title: "Chains", links: [["Elysium", "?chain=elysium#/markets"], ["Robinhood Chain", "?chain=robinhood#/markets"], ["Base", "?chain=base#/markets"]] },
+  { title: "Chains", links: [["Elysium", "#/markets"]] },
   { title: "Developers", links: [["Docs", "#/learn"], ["Contracts", "#/"], ["GitHub", "#/"]] },
   { title: "Company", links: [["About", "#/"], ["Careers", "#/"], ["Contact", "#/"]] },
   { title: "Legal", links: [["Terms", "#/"], ["Privacy", "#/"], ["Risk disclosure", "#/"]] },
@@ -245,11 +259,25 @@ export function Footer() {
 }
 
 // ------------------------------------------------------------------ data cells
-export function StockLogo({ t, size = 28 }: { t: string; size?: number }) {
-  const src = logoOf(t);
-  return (
-    <span style={{ width: size, height: size, borderRadius: "50%", overflow: "hidden", background: "#fff", flex: "none", boxShadow: "0 0 0 2px var(--bg)", display: "inline-block" }}>
+/** A stock's logo. An iToken (`inverse`, or a ticker like iTSLA) gets the same logo in a ring with a white, dark-edged −1× tag at its top-right corner. */
+export function StockLogo({ t, size = 28, inverse }: { t: string; size?: number; inverse?: boolean }) {
+  const inv = inverse ?? /^i(?=[A-Z])/.test(t);
+  const src = logoOf(t.replace(/^i(?=[A-Z])/, ""));
+  const face = (
+    <span
+      className={inv ? "logo-inv" : undefined}
+      style={{ width: size, height: size, borderRadius: "50%", overflow: "hidden", background: "#fff", flex: "none", boxShadow: inv ? undefined : "0 0 0 2px var(--bg)", display: "inline-block" }}
+    >
       {src && <img src={src} alt={t} width={size} height={size} />}
+    </span>
+  );
+  if (!inv) return face;
+  return (
+    <span className="logo-i" style={{ width: size, height: size }}>
+      {face}
+      <span className="logo-i-tag" style={{ fontSize: Math.max(6.5, Math.round(size * 0.22 * 2) / 2) }}>
+        −1×
+      </span>
     </span>
   );
 }
@@ -267,11 +295,11 @@ export function Logos({ basket, size = 26, max = 4, link = false }: { basket: Ba
             onClick={(e) => e.stopPropagation()}
             style={{ marginLeft: i ? -size * 0.3 : 0, position: "relative", zIndex: max - i, display: "inline-flex" }}
           >
-            <StockLogo t={p.t.replace(/^i(?=[A-Z])/, "")} size={size} />
+            <StockLogo t={p.t} size={size} />
           </a>
         ) : (
           <span key={p.t} style={{ marginLeft: i ? -size * 0.3 : 0, position: "relative", zIndex: max - i, display: "inline-flex" }}>
-            <StockLogo t={p.t.replace(/^i(?=[A-Z])/, "")} size={size} />
+            <StockLogo t={p.t} size={size} />
           </span>
         ),
       )}
@@ -287,7 +315,19 @@ export function Logos({ basket, size = 26, max = 4, link = false }: { basket: Ba
 /** A basket's mark: one token, ringed by what it holds (BasketToken). Same colours as its card. */
 export function BasketMark({ basket, size = 36 }: { basket: Basket; size?: number }) {
   const i = BASKETS.indexOf(basket);
-  return <BasketToken symbol={basket.symbol} parts={basket.parts} theme={i >= 0 ? i : undefined} size={size} />;
+  return <BasketToken symbol={basket.symbol} parts={basket.parts} theme={i >= 0 ? i : showThemeIndex(basket)} size={size} />;
+}
+
+/** A dollar gain or loss: green when up, red when down, plain at zero. */
+export function Pnl({ x, digits = 2 }: { x: number; digits?: number }) {
+  const z = Math.abs(x) < 0.005;
+  const txt = `${z ? "" : x > 0 ? "+" : "−"}$${Math.abs(x).toFixed(digits)}`;
+  return <span className={z ? "num" : x > 0 ? "up num" : "down num"}>{txt}</span>;
+}
+
+/** A shimmering placeholder where a value is still loading. */
+export function Shimmer({ w = 64, h = "1em", style }: { w?: number | string; h?: number | string; style?: CSSProperties }) {
+  return <span className="shimmer" aria-busy="true" aria-label="Loading" style={{ width: w, height: h, ...style }} />;
 }
 
 export function Change({ v, digits = 2 }: { v: number; digits?: number }) {
@@ -337,5 +377,22 @@ export function Stat({ label, value, sub, size = 40 }: { label: string; value: R
         </div>
       )}
     </div>
+  );
+}
+
+/** An outcome token's logo: its asset's (BTC for a BTC price market), with its side as a tag: Y, N, or a
+ *  team's first letters. Paper tag for No, ink for Yes, as on its card. */
+export function OutcomeLogo({ asset, side, sideName, size = 28 }: { asset: string | null; side: number; sideName: string; size?: number }) {
+  const src = asset ? logoOf(asset) : undefined;
+  const tag = /^(yes|no)$/i.test(sideName) ? sideName[0].toUpperCase() : sideName.slice(0, 3).toUpperCase();
+  return (
+    <span className="logo-i" style={{ width: size, height: size }}>
+      <span style={{ width: size, height: size, borderRadius: "50%", overflow: "hidden", background: "#fff", flex: "none", display: "inline-grid", placeItems: "center", boxShadow: "0 0 0 2px var(--bg)" }}>
+        {src ? <img src={src} alt={asset ?? ""} width={size} height={size} /> : <span style={{ fontSize: size * 0.42, fontWeight: 700, color: "#0b0c0e" }}>?</span>}
+      </span>
+      <span className={`logo-o-tag${side !== 0 ? " no" : ""}`} style={{ fontSize: Math.max(7, Math.round(size * 0.24)) }}>
+        {tag}
+      </span>
+    </span>
   );
 }

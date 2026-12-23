@@ -5,7 +5,8 @@ import { CURRENT } from "../chains";
 import { LIVE, useBasketStatus } from "../baskets";
 import { readLeague, readPositions, readStakes, leagueClaim, leagueStake, leagueUnstake, type LeagueState, type Position, type StakePosition, type Step } from "../onchain";
 import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "../wallet";
-import { BasketMark, Change, Stat, go } from "../components/shared";
+import { BasketMark, Change, Shimmer, Stat, go } from "../components/shared";
+import { Picker } from "../components/Picker";
 import { Steps } from "../components/Steps";
 
 const TAKE = 0.1;
@@ -17,7 +18,7 @@ export function LeagueLive() {
   const st = useBasketStatus();
   const [L, setL] = useState<LeagueState | null>(null);
   const [mine, setMine] = useState<StakePosition[] | null>(null);
-  const [held, setHeld] = useState<Position[]>([]);
+  const [held, setHeld] = useState<Position[] | null>(null);
   const [pick, setPick] = useState<string>("");
   const [amt, setAmt] = useState("");
   const [steps, setSteps] = useState<Step[]>([]);
@@ -30,12 +31,13 @@ export function LeagueLive() {
   }, [st.version, steps.length]);
   useEffect(() => {
     setMine(null);
+    setHeld(null);
     if (!ready) return;
     readStakes(w.address!).then(setMine, () => setMine([]));
     readPositions(w.address!, [...LIVE.values()]).then((p) => setHeld(p.filter((x) => x.shares > 0n)), () => setHeld([]));
   }, [ready, w.address, st.version, steps.length]);
 
-  if (!L) return <div className="wrap" style={{ padding: "120px 0" }}><div className="eyebrow">Reading the League…</div>{err && <p className="muted">{err}</p>}</div>;
+  if (!L) return <LeagueShimmer err={err} />;
 
   const now = Date.now() / 1000;
   const elapsed = Math.min(1, Math.max(0, (now - L.start) / (L.end - L.start)));
@@ -81,7 +83,7 @@ export function LeagueLive() {
       setBusy(false);
     }
   }
-  const pickPos = held.find((h) => h.basket.address === pick);
+  const pickPos = held?.find((h) => h.basket.address === pick);
 
   return (
     <div className="wrap" style={{ paddingTop: 40 }}>
@@ -90,10 +92,10 @@ export function LeagueLive() {
         The <span className="serif">League</span>
       </h1>
       <p className="lead" style={{ maxWidth: 600 }}>
-        Stake basket shares. Funding of 0.02% a day fills the pot. When the round ends at Monday's open, the best baskets split it.
+        Stake basket shares. The best baskets of the week split the pot.
       </p>
       <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 32, marginTop: 48 }}>
-        <Stat label="Pot so far" value={usd(pot)} sub="in basket shares, sold at settlement" />
+        <Stat label="Pot so far" value={usd(pot)} sub="in basket shares, redeemed at settlement" />
         <Stat label="Ends in" value={left > 0 ? `${Math.floor(left / 86_400)}d ${Math.floor((left % 86_400) / 3_600)}h` : "settling"} sub={new Date(L.end * 1000).toUTCString().slice(0, 22)} />
         <Stat label="Staked" value={usd(totalStaked, 0)} sub={`${rows.length} basket${rows.length === 1 ? "" : "s"}`} />
         <Stat label="Counting" value={`${el.length}`} sub={el.length >= 4 ? "eligible baskets" : "4 needed, or the round is void"} />
@@ -149,7 +151,11 @@ export function LeagueLive() {
               Connect wallet
             </button>
           ) : !mine ? (
-            <p className="dim">Reading…</p>
+            <div style={{ display: "grid", gap: 10, marginTop: 16 }}>
+              {[0, 1].map((i) => (
+                <Shimmer key={i} w="100%" h={56} style={{ borderRadius: 12 }} />
+              ))}
+            </div>
           ) : !mine.length ? (
             <p className="muted" style={{ fontSize: 14, marginTop: 16 }}>
               Nothing staked yet.
@@ -188,14 +194,25 @@ export function LeagueLive() {
         </div>
         <div className="plate plate-lit" style={{ padding: 24, alignSelf: "start" }}>
           <div className="eyebrow">Stake</div>
-          <select className="field" value={pick} onChange={(e) => setPick(e.target.value)} style={{ width: "100%", marginTop: 16, fontSize: 14 }} aria-label="Basket to stake">
-            <option value="">{held.length ? "Pick a basket you hold" : "You hold no baskets yet"}</option>
-            {held.map((h) => (
-              <option key={h.basket.address} value={h.basket.address}>
-                {h.basket.name} · {fmtShares(Number(h.shares) / 1e18)} shares
-              </option>
-            ))}
-          </select>
+          <div style={{ marginTop: 16 }}>
+            <Picker
+              label="Basket to stake"
+              value={pick}
+              onChange={setPick}
+              loading={ready && held === null}
+              placeholder="Pick a basket you hold"
+              empty={w.address ? "You hold no baskets yet" : "Connect a wallet to pick a basket"}
+              options={(held ?? []).map((h) => {
+                const b = BASKETS.find((y) => y.address?.toLowerCase() === h.basket.address.toLowerCase());
+                return {
+                  value: h.basket.address,
+                  label: h.basket.name,
+                  sub: `${fmtShares(Number(h.shares) / 1e18)} shares`,
+                  mark: b ? <BasketMark basket={b} size={26} /> : undefined,
+                };
+              })}
+            />
+          </div>
           <div style={{ position: "relative", marginTop: 10 }}>
             <input className="field num" inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="0.00" style={{ width: "100%", fontSize: 20 }} aria-label="Shares to stake" />
             {pickPos && (
@@ -220,6 +237,34 @@ export function LeagueLive() {
         </div>
       </section>
       <div style={{ height: 60 }} />
+    </div>
+  );
+}
+
+/** The League page's shape while the round is read: header, four figures, the table. */
+function LeagueShimmer({ err }: { err: string | null }) {
+  return (
+    <div className="wrap" style={{ paddingTop: 40 }} aria-busy="true">
+      <Shimmer w={160} h={12} />
+      <h1 className="display" style={{ fontSize: 56, marginTop: 16 }}>
+        The <span className="serif">League</span>
+      </h1>
+      <Shimmer w="min(520px, 90%)" h={18} style={{ marginTop: 18 }} />
+      {err && <p className="muted" style={{ marginTop: 16 }}>{err}</p>}
+      <div className="stack-sm" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 32, marginTop: 48 }}>
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} style={{ display: "grid", gap: 10 }}>
+            <Shimmer w={80} h={11} />
+            <Shimmer w={120} h={34} />
+            <Shimmer w={140} h={11} />
+          </div>
+        ))}
+      </div>
+      <div style={{ display: "grid", gap: 10, marginTop: 72 }}>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <Shimmer key={i} w="100%" h={52} style={{ borderRadius: 12 }} />
+        ))}
+      </div>
     </div>
   );
 }

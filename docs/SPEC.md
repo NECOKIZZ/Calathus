@@ -169,7 +169,7 @@ In a Rebalancer, a late buyer’s money buys the target weights instead of the c
 
 ### 4.1 Creating one
 
-As in the current spec: 3 to 10 tokens, each 5% to 50%, no near-clones, plus a short thesis. Tokens may be normal stock tokens or inverse tokens, but only inverse tokens that are already seeded and live (owner’s decision, 19 Dec 2026). The factory refuses any other (`InverseNotLive`), for every way of creating a basket, and the builder lists only live ones. A basket never seeds an inverse token from its own money: if it did, that slice would sit waiting on another seed, so the basket would hold money that isn’t trading yet. With live legs only, every leg trades from the moment the basket exists. So seeding i tokens comes first, and Calathus seeds most of them itself (§5).
+As in the current spec: 2 to 10 tokens (2 since 22 Dec 2026, so a stock can sit beside its own iToken), each 5% to 50%, no near-clones, plus a short thesis. Tokens may be normal stock tokens or inverse tokens, but only inverse tokens that are already seeded and live (owner’s decision, 19 Dec 2026). The factory refuses any other (`InverseNotLive`), for every way of creating a basket, and the builder lists only live ones. A basket never seeds an inverse token from its own money: if it did, that slice would sit waiting on another seed, so the basket would hold money that isn’t trading yet. With live legs only, every leg trades from the moment the basket exists. So seeding i tokens comes first, and Calathus seeds most of them itself (§5).
 
 ### 4.2 Rider and Rebalancer
 

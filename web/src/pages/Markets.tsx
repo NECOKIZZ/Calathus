@@ -2,33 +2,42 @@
 // (like Montra's market list): Baskets, Stocks (each with its iToken), Seeding and New. The figures
 // sit under the list. Each tab has its own address (#/markets/stocks) so a link can open it.
 import { useState, type ReactNode } from "react";
-import { ArrowUpRight, Plus } from "lucide-react";
-import { BASKETS, STOCKS, PRICES_AT, usd } from "../data";
+import { Plus } from "lucide-react";
+import { BASKETS, STOCKS, PRICES_AT, usd, type Basket } from "../data";
 import { round } from "../league";
 import { BasketTable } from "../components/BasketTable";
 import { FlipCert } from "../components/Cert";
-import { BasketMark, Change, Stat, go } from "../components/shared";
+import { BasketMark, Change, Shimmer, Stat, go } from "../components/shared";
+import { useBasketStatus } from "../baskets";
+import { usePriceStatus } from "../prices";
 import { CURRENT } from "../chains";
 import { StocksTab } from "./Stocks";
+import { ActivityTab } from "./Activity";
+import { USES_DESK } from "../desk";
 import { Seeding } from "./Seeding";
+import { OutcomesTab } from "./Outcomes";
 
-const TAGS: Record<string, string[]> = {
-  "ai-kings": ["Tech", "Chips"],
-  "core-four": ["Core"],
-  "big-tech": ["Tech", "Core"],
-  "chip-stack": ["Chips"],
-  frontier: ["Bold"],
-  steady: ["Core"],
-  memory: ["Chips"],
-  "big-seven": ["Tech", "Core"],
-};
-const FILTERS = ["Any", "Tech", "Chips", "Core", "Bold"];
+// how the Baskets list can be ordered; every basket has these, made by anyone
+const SORTS = ["Biggest", "Newest", "Best 30 days"] as const;
+type SortKey = (typeof SORTS)[number];
+const heldUsd = (b: Basket) => (b.address ? b.price * (b.supply ?? 0) : b.staked);
+const month = (b: Basket) => (b.history.length > 1 ? b.history[b.history.length - 1] / b.history[0] - 1 : 0);
+function sorted(by: SortKey) {
+  // the factory lists baskets oldest first, so its order reversed is newest first
+  const list = BASKETS.map((b, i) => ({ b, i }));
+  if (by === "Newest") list.sort((x, y) => y.i - x.i);
+  else if (by === "Best 30 days") list.sort((x, y) => month(y.b) - month(x.b));
+  else list.sort((x, y) => heldUsd(y.b) - heldUsd(x.b));
+  return list.map((x) => x.b);
+}
 
 export const MARKET_TABS = [
   { key: "baskets", label: "Baskets" },
   { key: "stocks", label: "Stocks" },
   { key: "seeding", label: "Seeding" },
+  { key: "outcomes", label: "Outcomes" },
   { key: "new", label: "New" },
+  { key: "activity", label: "Activity" },
 ] as const;
 type TabKey = (typeof MARKET_TABS)[number]["key"];
 
@@ -55,7 +64,7 @@ function CreateHero() {
         <h1 className="display create-title">
           Build a basket <span className="serif">of stocks.</span>
         </h1>
-        <p className="muted create-lead">Pick 3 to 10 stocks, set the weights and seed it with $10. It's a token from its first block, and it always redeems for the stocks inside.</p>
+        <p className="muted create-lead">Pick 2 to 10 stocks, set the weights and seed it{USES_DESK ? " with HYPE or USDC" : " in dollars"}. It's a token from its first block, and it always redeems for the stocks inside.</p>
         <div className="create-actions">
           <a className="btn btn-lime" href="#/create">
             <Plus size={16} /> Create a basket
@@ -76,21 +85,37 @@ function CreateHero() {
   );
 }
 
+const hhmm = (t: number | string) => new Date(t).toUTCString().slice(17, 22);
+
 export function Markets({ tab: tabIn }: { tab?: string }) {
   const tab: TabKey = (MARKET_TABS.find((x) => x.key === tabIn)?.key ?? "baskets") as TabKey;
-  const [f, setF] = useState("Any");
+  const st = useBasketStatus();
+  const [by, setBy] = useState<SortKey>("Biggest");
   const r = round();
   const movers = [...BASKETS].sort((a, b) => Math.abs(b.change24h) - Math.abs(a.change24h)).slice(0, 5);
-  const rows = BASKETS.filter((b) => f === "Any" || TAGS[b.id]?.includes(f));
+  const rows = sorted(by);
   // the factory lists baskets oldest first; the demo list is in the order they were "made"
   const newest = [...BASKETS].reverse().slice(0, 6);
   // held in baskets: from the chain when live (NAV × shares); a demo estimate in preview
   const tvl = BASKETS.reduce((s, b) => s + (b.address ? b.price * (b.supply ?? 0) : b.staked * 3.2), 0);
+  const pst = usePriceStatus(); // re-renders when prices are read again
   const live = Object.values(STOCKS).some((x) => x.live);
 
   return (
     <div className="wrap mk">
       <CreateHero />
+
+      {/* the market at a glance, under the banner and above the tabs */}
+      <div className="mk-stats">
+        <Stat label="Held in baskets" value={usd(tvl, 0)} sub={`${BASKETS.length} basket${BASKETS.length === 1 ? "" : "s"}`} />
+        <Stat label="League pot" value={usd(r.pot)} sub={`Ends in ${r.endsIn}`} />
+        <Stat label="Stocks" value={Object.keys(STOCKS).length} sub={`with ${CURRENT.priceSource} prices`} />
+        <Stat
+          label="Prices"
+          value={pst.at ? hhmm(pst.at) : live ? "Live" : hhmm(PRICES_AT)}
+          sub={pst.at ? `Last read, UTC · ${pst.stale ? "testnet prices aren't moving" : CURRENT.name}` : live ? `${CURRENT.priceSource} feeds · ${CURRENT.name}` : `UTC snapshot · ${CURRENT.name}`}
+        />
+      </div>
 
       <div className="mk-head">
         <h2 className="display mk-title">Markets</h2>
@@ -103,20 +128,21 @@ export function Markets({ tab: tabIn }: { tab?: string }) {
         {MARKET_TABS.map((t) => (
           <button key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? "on" : undefined} onClick={() => go(t.key === "baskets" ? "/markets" : `/markets/${t.key}`)}>
             {t.label}
-            {t.key === "baskets" && <span className="tab-n">{BASKETS.length}</span>}
+            {t.key === "baskets" && !st.loading && <span className="tab-n">{BASKETS.length}</span>}
             {t.key === "stocks" && <span className="tab-n">{Object.keys(STOCKS).length}</span>}
           </button>
         ))}
       </div>
 
-      <div className="mk-body">
+      {/* a fixed floor, so switching tabs doesn't collapse the page while the next tab loads */}
+      <div className="mk-body" style={{ minHeight: 560 }}>
         {tab === "baskets" && (
           <div className="mk-split">
             <div style={{ minWidth: 0 }}>
               <div className="mk-tools">
-                <div className="filters">
-                  {FILTERS.map((x) => (
-                    <button key={x} className={f === x ? "on" : undefined} onClick={() => setF(x)}>
+                <div className="filters" role="group" aria-label="Sort baskets">
+                  {SORTS.map((x) => (
+                    <button key={x} className={by === x ? "on" : undefined} aria-pressed={by === x} onClick={() => setBy(x)}>
                       {x}
                     </button>
                   ))}
@@ -146,30 +172,36 @@ export function Markets({ tab: tabIn }: { tab?: string }) {
         )}
         {tab === "stocks" && <StocksTab />}
         {tab === "seeding" && <Seeding embedded />}
+        {tab === "activity" && <ActivityTab />}
+        {tab === "outcomes" && <OutcomesTab />}
         {tab === "new" && (
-          <div>
-            <p className="muted" style={{ margin: "24px 0 8px", fontSize: 15 }}>
-              The latest baskets, newest first.
-            </p>
+          <div style={{ marginTop: 16 }}>
             {newest.length ? <BasketTable rows={newest} compact /> : <EmptyBaskets />}
           </div>
         )}
       </div>
 
-      <div className="mk-stats">
-        <Stat label="Held in baskets" value={usd(tvl, 0)} sub={`${BASKETS.length} basket${BASKETS.length === 1 ? "" : "s"}`} />
-        <Stat label="League pot" value={usd(r.pot)} sub={`Ends in ${r.endsIn}`} />
-        <Stat label="Stocks" value={Object.keys(STOCKS).length} sub={`with ${CURRENT.priceSource} prices`} />
-        <Stat label="Prices" value={live ? "Live" : `${new Date(PRICES_AT).toUTCString().slice(17, 22)}`} sub={live ? `${CURRENT.priceSource} feeds · ${CURRENT.name}` : `UTC snapshot · ${CURRENT.name}`} />
-      </div>
-      <a href="#/league" className="link-row" style={{ marginTop: 24 }}>
-        See the League table <ArrowUpRight size={16} />
-      </a>
     </div>
   );
 }
 
 function EmptyBaskets() {
+  // while the chain is still being read, show placeholders, never "no baskets yet"
+  const st = useBasketStatus();
+  if (st.loading)
+    return (
+      <div aria-label="Loading baskets" style={{ display: "grid", gap: 14, padding: "8px 0" }}>
+        {[0, 1, 2].map((i) => (
+          <Shimmer key={i} w="100%" h={52} style={{ borderRadius: 10 }} />
+        ))}
+      </div>
+    );
+  if (st.error)
+    return (
+      <div className="empty">
+        <p className="muted" style={{ margin: 0 }}>Couldn't read the baskets on {CURRENT.name}: {st.error}</p>
+      </div>
+    );
   return (
     <div className="empty">
       <p className="muted" style={{ margin: 0 }}>No baskets on {CURRENT.name} yet.</p>

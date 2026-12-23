@@ -8,6 +8,7 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {BasketVault} from "./BasketVault.sol";
+import {Clones} from "@openzeppelin/contracts/proxy/Clones.sol";
 import {IPriceAdapter} from "./interfaces/IPriceAdapter.sol";
 
 interface IInverseSeeded {
@@ -28,7 +29,8 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         STOCK,
         FUND,
         CRYPTO,
-        INVERSE // Calathus inverse token (SPEC section 3)
+        INVERSE, // Calathus inverse token (SPEC section 3)
+        OUTCOME // one side of a HIP-4 outcome market (contracts/hip4/OutcomeVault.sol)
     }
 
     struct TokenInfo {
@@ -47,12 +49,14 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         string thesis; //          why this basket: 40–1,000 bytes, stored in the basket for good
     }
 
-    uint256 public constant MIN_TOKENS = 3;
+    uint256 public constant MIN_TOKENS = 2; //            2 allows a stock beside its own iToken
     uint256 public constant MAX_TOKENS = 10;
-    uint256 public constant MIN_STOCKS = 3; //            stocks or funds
+    uint256 public constant MIN_STOCKS = 2; //            stocks or funds
     uint16 public constant MIN_WEIGHT_BPS = 500; //        5%
     uint16 public constant MAX_WEIGHT_BPS = 5000; //       50%
     uint16 public constant MAX_CRYPTO_BPS = 2000; //       20% together
+    uint16 public constant MAX_OUTCOME_BPS = 500; //       5% for each outcome token (HIP-4 spec v0.1)
+    uint16 public constant MAX_OUTCOMES_BPS = 1000; //     10% for all of them together
     uint16 public constant MIN_GAP_BPS = 1000; //          10% apart from a basket with the same tokens
     uint16 public constant SEED_TOLERANCE_BPS = 500; //    the seed may differ from the declared weights by 5 points
     uint16 public constant MAX_CREATOR_FEE_BPS = 50; //    0.5%; the app defaults to 0.25%
@@ -79,6 +83,8 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     /// HYPE spot price in USD (18 decimals), set by the owner. The seed target's
     /// 1-HYPE leg is fixed in USD from this price at basket creation. Basket
     /// creation reverts while this is unset (0) or older than a day.
+    /// The one vault every basket is a minimal clone of (deployed with the factory).
+    address public immutable vaultImplementation;
     uint256 public hypePriceUsd18;
     /// When the owner last set `hypePriceUsd18`.
     uint256 public hypePriceUpdatedAt;
@@ -115,6 +121,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     error BadWeight(uint256 index, uint16 weightBps);
     error WeightsNotFull(uint256 sum);
     error TooMuchCrypto(uint256 cryptoBps);
+    error TooMuchOutcome(uint256 outcomeBps);
     error CreatorFeeTooHigh(uint16 feeBps);
     error BasketTooSimilar(address existing, uint256 gapBps);
     error TooManyVariants();
@@ -127,6 +134,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     error HypePriceStale();
 
     constructor(address owner_, IPriceAdapter adapter_) Ownable(owner_) {
+        vaultImplementation = address(new BasketVault());
         priceAdapter = adapter_;
         emit PriceAdapterSet(address(adapter_));
     }
@@ -156,6 +164,10 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     // ------------------------------------------------------------------ views
     function isInverse(address token) external view returns (bool) {
         return tokenInfo[token].kind == Kind.INVERSE;
+    }
+
+    function isOutcome(address token) external view returns (bool) {
+        return tokenInfo[token].kind == Kind.OUTCOME;
     }
 
     function inverseLive(address token) public view returns (bool) {
@@ -269,8 +281,8 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         if (fixedRequiredUsd18 != 0) required = required * SHARED_SEED_MIN_BPS / 10_000;
         uint256 seedUsd = _checkSeed(p.tokens, p.weightsBps, p.seedAmounts, required);
 
-        BasketVault vault =
-            new BasketVault(p.name, p.symbol, p.tokens, p.weightsBps, creator, p.creatorFeeBps, p.mode, p.thesis);
+        BasketVault vault = BasketVault(Clones.clone(vaultImplementation));
+        vault.initialize(p.name, p.symbol, p.tokens, p.weightsBps, creator, p.creatorFeeBps, p.mode, p.thesis);
         basket = address(vault);
         for (uint256 i; i < p.tokens.length; ++i) {
             IERC20 t = IERC20(p.tokens[i]);
@@ -303,6 +315,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         uint256 sum;
         uint256 stocks;
         uint256 cryptoBps;
+        uint256 outcomeBps;
         for (uint256 i; i < n; ++i) {
             if (i > 0 && p.tokens[i] <= p.tokens[i - 1]) revert NotSorted(i);
             TokenInfo memory info = tokenInfo[p.tokens[i]];
@@ -313,12 +326,23 @@ contract BasketFactory is Ownable, ReentrancyGuard {
             uint16 w = p.weightsBps[i];
             if (w < MIN_WEIGHT_BPS || w > MAX_WEIGHT_BPS) revert BadWeight(i, w);
             sum += w;
-            if (info.kind == Kind.CRYPTO) cryptoBps += w;
-            else stocks++;
+            if (info.kind == Kind.CRYPTO) {
+                cryptoBps += w;
+            } else if (info.kind == Kind.OUTCOME) {
+                // An outcome token settles to $1 or $0 on a fixed date, so it is a small slice: 5% each,
+                // 10% together, never counted toward the stocks a basket needs. Wild and Balanced
+                // baskets both take it (owner's decision, 22 Dec 2026); dollars reach it through the
+                // outcome desk (OutcomeZap), which mints it first.
+                if (w > MAX_OUTCOME_BPS) revert BadWeight(i, w);
+                outcomeBps += w;
+            } else {
+                stocks++;
+            }
         }
         if (sum != 10_000) revert WeightsNotFull(sum);
         if (stocks < MIN_STOCKS) revert TooFewStocks(stocks);
         if (cryptoBps > MAX_CRYPTO_BPS) revert TooMuchCrypto(cryptoBps);
+        if (outcomeBps > MAX_OUTCOMES_BPS) revert TooMuchOutcome(outcomeBps);
     }
 
     /// Every creation rule, and the seed the basket needs. One path for `previewCreate` and every way

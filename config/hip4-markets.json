@@ -1,0 +1,5 @@
+{
+  "comment": "HIP-4 outcome sides to list (scripts/deploy-hip4.mjs). settleTime is the outcome's fixed settlement time from Hyperliquid's outcomeMeta (unix seconds), which the vault can't read on chain; buys stop 30 minutes before it. Each side gets its own vault and HyperCore account. capUsd is per side, at most 5000.",
+  "testnet": [],
+  "mainnet": []
+}

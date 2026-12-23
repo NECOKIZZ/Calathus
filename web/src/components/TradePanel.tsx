@@ -7,23 +7,37 @@ import { LIVE, legOf, reloadBaskets } from "../baskets";
 import { ROUTER_FEE, ZAP, client, dollarBalance, hasInverseLeg, mintShares, quoteZap, reclaimWaitingBuy, redeemShares, unzappable, vaultAbi, waitingBuys, zapIn, zapOut, type Step, type WaitingBuy } from "../onchain";
 import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "../wallet";
 import { Steps } from "./Steps";
+import { DeskPanel } from "./DeskPanel";
+import { USES_DESK } from "../desk";
+import { poll } from "../rpc";
+import { OUTCOME_ZAP, cancelDeskOrder, deskBuy, deskSell, hasOutcomeLeg, isOutcomeLeg, myDeskOrders, type DeskOrder } from "../outcomeDesk";
 
 const SLIPPAGE = 0.01; // the zap reverts if it would give more than 1% less than the simulated amount
 const POOL_COST = 0.006; // a rough allowance for pool fees and impact, for the estimate before a live quote
 
-type Side = "Buy" | "Sell" | "Mint" | "Redeem";
+export type Side = "Buy" | "Sell" | "Mint" | "Redeem";
 
 /** Trade a basket. With a zap on the chain (Robinhood: USDG), Buy and Sell swap through the stocks'
  *  own dollar pools and mint or redeem in kind underneath. Mint and Redeem pay and return the stocks
  *  themselves, with no fee. */
 export function TradePanel({ b }: { b: Basket }) {
+  // Elysium: buy with HYPE or USDC on the fill desk; the stocks themselves for mint and redeem
+  const [desk, setDesk] = useState(USES_DESK);
+  const [first, setFirst] = useState<Side | undefined>(undefined);
+  if (desk) return <DeskPanel b={b} onInKind={(s) => (setFirst(s), setDesk(false))} />;
+  return <InKindOrZap b={b} first={first} onDesk={USES_DESK ? () => setDesk(true) : undefined} />;
+}
+
+function InKindOrZap({ b, first, onDesk }: { b: Basket; first?: Side; onDesk?: () => void }) {
   const live = b.address ? LIVE.get(b.address.toLowerCase()) : undefined;
-  const missing = live ? unzappable(live.tokens).map((t) => legOf(t)?.ticker ?? t.slice(0, 6)) : [];
+  // a basket with an outcome token buys and sells through the outcome desk, filled a batch later
+  const withOutcome = !!live && hasOutcomeLeg(live.tokens);
+  const missing = live ? unzappable(live.tokens.filter((t) => !(OUTCOME_ZAP && isOutcomeLeg(t)))).map((t) => legOf(t)?.ticker ?? t.slice(0, 6)) : [];
   // the chain's dollar route: live where a router is deployed; shown (disabled) on Robinhood's preview
   const dollars = !!ZAP || (PREVIEW && CURRENT.key !== "elysium");
   const zappable = dollars && missing.length === 0;
   const [kind, setKind] = useState(!zappable);
-  const [side, setSide] = useState<Side>(zappable ? "Buy" : "Mint");
+  const [side, setSide] = useState<Side>(first ?? (zappable ? "Buy" : "Mint"));
   const [amt, setAmt] = useState("");
   const [steps, setSteps] = useState<Step[]>([]);
   const [err, setErr] = useState<string | null>(null);
@@ -34,6 +48,7 @@ export function TradePanel({ b }: { b: Basket }) {
   const [quote, setQuote] = useState<bigint | null>(null);
   const [copied, setCopied] = useState(false);
   const [waiting, setWaiting] = useState<WaitingBuy[]>([]);
+  const [orders, setOrders] = useState<DeskOrder[]>([]);
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
   const w = useWallet();
   const n = parseFloat(amt) || 0;
@@ -57,9 +72,34 @@ export function TradePanel({ b }: { b: Basket }) {
     let stop = false;
     const load = () => waitingBuys(w.address!, live.address).then((x) => !stop && setWaiting(x), () => {});
     load();
-    const t = setInterval(() => (load(), setNow(Math.floor(Date.now() / 1000))), 30_000);
+    const t = poll(() => (load(), setNow(Math.floor(Date.now() / 1000))), 30_000);
     return () => ((stop = true), clearInterval(t));
   }, [live, w.address, w.chainId, steps.length]);
+
+  // the visitor's outcome-desk orders on this basket that haven't filled yet
+  useEffect(() => {
+    setOrders([]);
+    if (!live || !w.address || !onRightChain(w) || !withOutcome) return;
+    let stop = false;
+    const load = () => myDeskOrders(w.address!).then((x) => !stop && setOrders(x.filter((o) => o.state === "waiting" && o.basket.toLowerCase() === live.address.toLowerCase())), () => {});
+    load();
+    const t = poll(load, 15_000);
+    return () => ((stop = true), clearInterval(t));
+  }, [live, w.address, w.chainId, steps.length]);
+
+  async function takeBack(id: bigint) {
+    setErr(null);
+    setNote(null);
+    setBusy(true);
+    try {
+      await cancelDeskOrder(id, setSteps);
+      setNote("Taken back. Everything the order held is in your wallet.");
+    } catch (e) {
+      setErr(friendly(e));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function reclaim(id: bigint) {
     setErr(null);
@@ -78,7 +118,7 @@ export function TradePanel({ b }: { b: Basket }) {
   // a live quote for Buy and Sell, once the wallet allows the router (a simulation of the real zap)
   useEffect(() => {
     setQuote(null);
-    if (!usdSide || !live || !w.address || !onRightChain(w) || !n || !ZAP) return;
+    if (!usdSide || !live || !w.address || !onRightChain(w) || !n || !ZAP || withOutcome) return;
     const amount = side === "Buy" ? parseUnits(amt, dollarDec) : parseUnits(amt, 18);
     const t = setTimeout(() => quoteZap(live, side === "Buy" ? "buy" : "sell", amount, w.address!, b.price).then(setQuote), 350);
     return () => clearTimeout(t);
@@ -116,15 +156,24 @@ export function TradePanel({ b }: { b: Basket }) {
       if (side === "Buy") {
         const a = parseUnits(amt, dollarDec);
         if (cash !== null && a > cash) throw new Error(`You have ${usd(cashNum!)} ${dollar}.`);
+        if (withOutcome) {
+          await deskBuy(live, a, w.address, SLIPPAGE, Math.round(ROUTER_FEE.basket * 10_000), setSteps);
+          setNote(`Order in. Your ${b.symbol} arrives in about a minute, once the outcome tokens fill.`);
+          setAmt("");
+          return;
+        }
         const r = await zapIn(live, a, w.address, SLIPPAGE, setSteps);
         if (r.waiting)
           setNote(
-            `One of ${b.symbol}'s iTokens is settling a transfer or paused, so your ${dollar} is waiting. The buy goes through by itself once it reopens, usually within minutes, at the price then. If it hasn't after an hour, you can take your ${dollar} back below.`,
+            `One of ${b.symbol}'s iTokens is settling a transfer or paused, so your ${dollar} is waiting. The mint goes through by itself once it reopens, usually within minutes, at the price then. If it hasn't after an hour, you can take your ${dollar} back below.`,
           );
       } else {
         const sh = parseUnits(amt, 18);
         if ((side === "Sell" || side === "Redeem") && held !== null && sh > held) throw new Error(`You hold ${fmtShares(heldShares!)} ${b.symbol}.`);
-        if (side === "Sell") await zapOut(live, sh, w.address, b.price, SLIPPAGE, setSteps);
+        if (side === "Sell" && withOutcome) {
+          await deskSell(live, sh, w.address, SLIPPAGE, setSteps);
+          setNote(`Sold. The stocks paid now; the outcome tokens pay in about a minute.`);
+        } else if (side === "Sell") await zapOut(live, sh, w.address, b.price, SLIPPAGE, setSteps);
         else if (side === "Mint") await mintShares(live, live.tokens.map((t) => legOf(t)?.symbol ?? t.slice(0, 6)), sh, w.address, setSteps);
         else await redeemShares(live, sh, w.address, setSteps);
       }
@@ -151,8 +200,12 @@ export function TradePanel({ b }: { b: Basket }) {
           : busy
             ? "Check your wallet…"
             : side === "Buy"
-              ? `Buy with ${usd(n)}`
-              : `${side} ${fmtShares(n)} ${b.symbol}`;
+              ? `Mint with ${usd(n)}`
+              : side === "Sell"
+                ? `Redeem ${fmtShares(n)} ${b.symbol} for ${dollar}`
+                : side === "Redeem"
+                  ? `Redeem ${fmtShares(n)} ${b.symbol} for the stocks`
+                  : `Mint ${fmtShares(n)} ${b.symbol}${onDesk ? "" : " with the stocks"}`;
   const quick = side === "Buy" ? [25, 100, 500] : [1, 5, 10];
   const row = (k: string, v: string, strong = false) => (
     <div key={k} style={{ display: "flex", justifyContent: "space-between" }}>
@@ -167,8 +220,10 @@ export function TradePanel({ b }: { b: Basket }) {
     <div className="plate plate-lit" style={{ padding: 24, alignSelf: "start", position: "sticky", top: 80 }}>
       <div className="tabs" style={{ gap: 32 }}>
         {(kind ? (["Mint", "Redeem"] as const) : (["Buy", "Sell"] as const)).map((s) => (
-          <button key={s} className={side === s ? "on" : undefined} onClick={() => pick(s)}>
-            {s}
+          // Mint and Redeem whether paid in dollars or in the stocks: buy and sell are kept for a
+          // secondary market. On the fill desk's chain, Mint opens the HYPE or USDC order.
+          <button key={s} className={side === s ? "on" : undefined} onClick={() => (onDesk && s === "Mint" && side !== "Mint" ? onDesk() : pick(s))}>
+            {s === "Buy" ? "Mint" : s === "Sell" ? "Redeem" : s}
           </button>
         ))}
       </div>
@@ -203,9 +258,10 @@ export function TradePanel({ b }: { b: Basket }) {
         <div style={{ display: "grid", gap: 10, fontSize: 13.5, margin: "22px 0" }}>
           {row(side === "Buy" ? "You get" : "You receive", !n ? "—" : side === "Buy" ? `${exact !== null ? "" : "≈ "}${fmtShares(exact ?? estimate)} ${b.symbol}` : `${exact !== null ? "" : "≈ "}${usd(exact ?? estimate)}`, true)}
           {row("Fees", side === "Buy" ? `${((ROUTER_FEE.basket + (live?.creatorFeeBps ?? 0) / 10_000) * 100).toFixed(2)}%${live?.creatorFeeBps ? " incl. creator" : ""}` : `${(ROUTER_FEE.basket * 100).toFixed(2)}%`)}
-          {row("Route", `${b.parts.length} ${dollar} pools`)}
+          {row("Route", withOutcome ? `${dollar} pools, outcomes on Hyperliquid` : `${b.parts.length} ${dollar} pools`)}
+          {withOutcome && row("Fills in", "About a minute")}
           {row("Max slippage", `${SLIPPAGE * 100}%`)}
-          {n > 0 && exact === null && !PREVIEW && (
+          {n > 0 && exact === null && !PREVIEW && !withOutcome && (
             <div className="dim" style={{ fontSize: 12 }}>
               ≈ is an estimate. The exact amount shows once your wallet allows the router.
             </div>
@@ -233,10 +289,25 @@ export function TradePanel({ b }: { b: Basket }) {
           {note}
         </p>
       )}
+      {orders.length > 0 && (
+        <div style={{ display: "grid", gap: 8, fontSize: 13, marginTop: 14 }}>
+          <div className="eyebrow" style={{ fontSize: 10 }}>
+            Filling
+          </div>
+          {orders.map((o) => (
+            <div key={String(o.id)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+              <span>{o.kind === "sell" ? "Sale" : "Mint"}, waiting for the outcome batch</span>
+              <button className="btn-text" style={{ fontSize: 12, height: "auto" }} disabled={busy} onClick={() => takeBack(o.id)}>
+                Take it back
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
       {waiting.length > 0 && (
         <div style={{ display: "grid", gap: 8, fontSize: 13, marginTop: 14 }}>
           <div className="eyebrow" style={{ fontSize: 10 }}>
-            Your buys waiting for an iToken
+            Your mints waiting for an <span className="nocase">iToken</span>
           </div>
           {waiting.map((q) => (
             <div key={String(q.id)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
@@ -260,18 +331,26 @@ export function TradePanel({ b }: { b: Basket }) {
       <p className="dim" style={{ fontSize: 12, margin: "16px 0 0", lineHeight: 1.5 }}>
         {kind ? (
           <>
-            In kind: you pay and receive the stocks themselves.{" "}
+            {onDesk && side === "Mint" ? "Minting with the stocks themselves, from your wallet." : "In kind: you pay and receive the stocks themselves."}{" "}
             {zappable && (
               <button className="btn-text" style={{ fontSize: 12, height: "auto" }} onClick={() => (setKind(false), pick("Buy"))}>
                 Use {dollar} instead
               </button>
             )}
             {dollars && missing.length > 0 && <> {missing.join(", ")} has no {dollar} pool yet, so this basket is in kind only.</>}
-            {!dollars && <> Buying with {dollar} isn't on {CURRENT.name} yet.</>}
+            {onDesk ? (
+              <button className="btn-text" style={{ fontSize: 12, height: "auto" }} onClick={onDesk}>
+                Mint with HYPE or USDC instead
+              </button>
+            ) : (
+              !dollars && <> Minting with {dollar} isn't on {CURRENT.name} yet.</>
+            )}
           </>
         ) : (
           <>
-            Each stock is bought in its own {dollar} pool, then the basket is minted with exactly what was bought.{" "}
+            {withOutcome
+              ? `Your ${dollar} buys the outcome tokens on Hyperliquid first, then each stock in its own pool, and the basket is minted with them. `
+              : `Your ${dollar} is swapped into each stock in its own pool, then the basket is minted with exactly those stocks. `}
             <button className="btn-text" style={{ fontSize: 12, height: "auto" }} onClick={() => (setKind(true), pick("Mint"))}>
               Pay with the stocks instead
             </button>

@@ -1,3 +1,4 @@
+import { USES_DESK } from "./desk";
 import { Footer, LandingNav, Nav, Tape, useRoute } from "./components/shared";
 import { StockPage } from "./pages/Stocks";
 import { Home, Faq } from "./pages/Home";
@@ -7,6 +8,7 @@ import { SeedPage } from "./pages/Seeding";
 import { BasketPage } from "./pages/Basket";
 import { League } from "./pages/League";
 import { Portfolio } from "./pages/Portfolio";
+import { OutcomePage } from "./pages/Outcomes";
 import { WalletModal } from "./components/WalletUi";
 import { useBasketStatus } from "./baskets";
 import { usePriceStatus } from "./prices";
@@ -16,8 +18,10 @@ import { STOCKS } from "./data";
 import "./app.css";
 
 /** A thin line under the nav on a chain whose contracts aren't deployed yet: real prices, demo baskets. */
+/** Only on a local fork, for testing: the preview itself says so where it matters (buttons that open
+ *  when the chain goes live, "Example" on example numbers). */
 function PreviewBar({ landing }: { landing: boolean }) {
-  if (landing || (DEPLOYMENT && !LOCAL_FORK)) return null;
+  if (landing || !LOCAL_FORK || !DEPLOYMENT) return null;
   return (
     <div className="preview-bar">
       <div className="wrap">
@@ -51,7 +55,7 @@ function Create({ first }: { first?: string }) {
       <h1 className="display" style={{ fontSize: "clamp(32px, 6vw, 40px)" }}>
         Create a basket
       </h1>
-      <p className="lead">3 to 10 stocks and iTokens. Weights from 5% to 50%. A $10 seed in dollars.</p>
+      <p className="lead">2 to 10 stocks and iTokens. Weights from 5% to 50%. {USES_DESK ? "Seeded in HYPE or USDC." : "Seeded in dollars."}</p>
       <Builder key={first ?? ""} first={first} />
     </div>
   );
@@ -65,7 +69,9 @@ export default function App() {
   // Stocks, iTokens and Seeding used to be pages of their own; they're tabs on Markets now, and every
   // stock's page turns over to its iToken. The old addresses still open the right place.
   const page =
-    route[0] === "markets" ? (
+    route[0] === "activity" ? (
+      <Markets tab="activity" />
+    ) : route[0] === "markets" ? (
       <Markets tab={route[1]} />
     ) : route[0] === "basket" && route[1] ? (
       <BasketPage id={route[1]} />
@@ -73,6 +79,8 @@ export default function App() {
       <Markets tab="stocks" />
     ) : route[0] === "stock" && route[1] ? (
       <StockPage key={tickerFrom(route[1])?.replace(/^i/, "")} t={tickerFrom(route[1])!} />
+    ) : route[0] === "outcome" && route[1] ? (
+      <OutcomePage id={route[1]} />
     ) : route[0] === "league" ? (
       <League />
     ) : route[0] === "seed" && route[1] ? (

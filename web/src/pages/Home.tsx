@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
-import { Plus, Minus, X, ArrowRight } from "lucide-react";
-import { BASKETS, PREVIEW, STOCKS, usd } from "../data";
+import { Plus, Minus, X, ArrowRight, Lock } from "lucide-react";
+import { usd } from "../data";
+import { SHOW_BASKETS, SHOW_STOCKS, Showcase } from "../showcase";
 import { CURRENT } from "../chains";
 import { ZAP, createBasket, unzappable, variantsOf, zapCreate, type Leg, type Step } from "../onchain";
 import { CREATOR_MIN_SHARE, canSeedTogether, liveInverseTokens, openBasketSeed, sharedSeedTarget, type LiveInverse } from "../seeding";
@@ -9,7 +10,7 @@ import { parseUnits, type Address } from "viem";
 import { reloadBaskets } from "../baskets";
 import { friendly, onRightChain, openWallet, switchNetwork, useWallet } from "../wallet";
 import { Steps } from "../components/Steps";
-import { BasketCert, InverseCert, StockCert } from "../components/Cert";
+import { BasketCert, InverseCert, OutcomeCert, StockCert, type OutcomeCardSide } from "../components/Cert";
 import { BasketTable } from "../components/BasketTable";
 import { Line, Reveal, SectionHead, StockLogo, go } from "../components/shared";
 import { ABOUT } from "../stockInfo";
@@ -18,7 +19,7 @@ import { ABOUT } from "../stockInfo";
 // Kickoff's deck: cards fanned 7° apart, each dropping a little further out. Hover a card and it lifts,
 // straightens and comes to the front, and a read-out types itself out above it.
 // the hero's hand: these five where the chain has them, topped up with its most liquid stocks
-const HAND = ["NVDA", "MSFT", "TSLA", "GOOGL", "SPY"].filter((t) => STOCKS[t]).concat(Object.keys(STOCKS)).filter((t, i, a) => a.indexOf(t) === i).slice(0, 5);
+const HAND = ["NVDA", "MSFT", "TSLA", "GOOGL", "SPY"].filter((t) => SHOW_STOCKS[t]).concat(Object.keys(SHOW_STOCKS)).filter((t, i, a) => a.indexOf(t) === i).slice(0, 5);
 
 function useTypewriter(text: string, speed: number, run: boolean) {
   const [n, setN] = useState(0);
@@ -34,7 +35,7 @@ function useTypewriter(text: string, speed: number, run: boolean) {
 /** The read-out: a small square panel over the card, a leader line down to it, text typed in.
     It stays mounted so it can fade out as smoothly as it fades in. */
 function Readout({ t, tilt, active }: { t: string; tilt: number; active: boolean }) {
-  const s = STOCKS[t];
+  const s = SHOW_STOCKS[t];
   const head = `${t} · ${usd(s.price)} · ${s.change24h >= 0 ? "▲" : "▼"} ${Math.abs(s.change24h).toFixed(2)}%`;
   const body = ABOUT[t] ?? s.name;
   const typedHead = useTypewriter(head, 14, active);
@@ -108,7 +109,7 @@ function BasketStage() {
       <div className="basket-stage-weave">
         <div />
       </div>
-      {["NVDA", "GOOGL", "MSFT"].filter((t) => STOCKS[t]).map((t, i) => (
+      {["NVDA", "GOOGL", "MSFT"].filter((t) => SHOW_STOCKS[t]).map((t, i) => (
         <div key={t} className="basket-stage-card" style={{ transform: `translate(calc(-50% + ${(i - 1) * 64}px * var(--s)), -50%) rotate(${(i - 1) * 9}deg)`, zIndex: i === 1 ? 3 : 2 }}>
           <StockCert t={t} size="md" plain />
         </div>
@@ -154,8 +155,44 @@ function Hero() {
 }
 
 // ------------------------------------------------------------------ every stock is a certificate
+// One marquee row: enough copies of the set to cover a wide screen, stepping by exactly one set (measured,
+// gap included) so the loop never jumps, at a steady speed, and picking up from the clock so a refresh
+// doesn't restart it from the first card.
+const PER_CARD = 3.4; // seconds for one card to pass
+function DeckRow({ items, rev }: { items: string[]; rev?: boolean }) {
+  const track = useRef<HTMLDivElement>(null);
+  const [shift, setShift] = useState(items.length * 170);
+  useEffect(() => {
+    const measure = () => {
+      const k = track.current?.children;
+      if (k && k.length > items.length) setShift((k[items.length] as HTMLElement).offsetLeft - (k[0] as HTMLElement).offsetLeft);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [items.length]);
+  const reps = Math.max(2, Math.ceil(3400 / (items.length * 170)) + 1);
+  const dur = items.length * PER_CARD;
+  const [delay] = useState(() => -((Date.now() / 1000) % dur));
+  return (
+    <div className={`deck${rev ? " deck-2" : ""}`}>
+      <div
+        ref={track}
+        className={`deck-track${rev ? " rev" : ""}`}
+        style={{ ["--shift" as string]: `${shift}px`, animationDuration: `${dur}s`, animationDelay: `${delay}s` } as CSSProperties}
+      >
+        {Array.from({ length: reps }, () => items)
+          .flat()
+          .map((t, i) => (
+            <StockCert key={t + i} t={t} size="md" />
+          ))}
+      </div>
+    </div>
+  );
+}
+
 function Deck() {
-  const all = Object.keys(STOCKS);
+  const all = Object.keys(SHOW_STOCKS);
   const a = all.filter((_, i) => i % 2 === 0);
   const b = all.filter((_, i) => i % 2 === 1);
   return (
@@ -171,20 +208,8 @@ function Deck() {
         />
       </div>
       {/* each row is clipped on its own, with room below for the card shadows, so no hard edge cuts between them */}
-      <div className="deck">
-        <div className="deck-track">
-          {[...a, ...a].map((t, i) => (
-            <StockCert key={t + i} t={t} size="md" />
-          ))}
-        </div>
-      </div>
-      <div className="deck deck-2">
-        <div className="deck-track rev">
-          {[...b, ...b].map((t, i) => (
-            <StockCert key={t + i} t={t} size="md" />
-          ))}
-        </div>
-      </div>
+      <DeckRow items={a} />
+      <DeckRow items={b} rev />
     </section>
   );
 }
@@ -226,7 +251,7 @@ function Statement() {
 
 // ------------------------------------------------------------------ how it works: four steps, no numbers to watch
 const STEPS: [string, string, string][] = [
-  ["Pick", "3 to 10 stocks", "Choose the stocks and set each weight, from 5% to 50%. Write down why: the thesis is stored in the basket."],
+  ["Pick", "2 to 10 stocks", "Choose the stocks and set each weight, from 5% to 50%. Write down why: the thesis is stored in the basket."],
   ["Seed", "From $10", "Put in dollars or the stocks themselves. Or open the seed to others, and everyone gets in at one price."],
   ["Hold", "One token", "The basket is a single token that holds real stock tokens in fixed amounts. Anyone can mint it or trade it."],
   ["Redeem", "Any time", "Hand the token back and the stocks inside come out to your wallet, with no fee."],
@@ -259,7 +284,7 @@ function HowItWorks() {
 }
 
 // ------------------------------------------------------------------ inside the app: two screens, as pictures
-// Real data in the app's own components, framed as windows. They are pictures of the app, not ways into it:
+// A made-up market in the app's own components, framed as windows. They are pictures of the app, not ways into it:
 // nothing in them can be pressed.
 function Shot({ title, className = "", children }: { title: string; className?: string; children: React.ReactNode }) {
   return (
@@ -270,7 +295,11 @@ function Shot({ title, className = "", children }: { title: string; className?: 
           <i />
           <i />
         </span>
-        <span className="shot-title mono">{title}</span>
+        <span className="shot-title mono">
+          <Lock size={10} />
+          Calathus · {title}
+        </span>
+        <span />
       </div>
       <div className="shot-body">{children}</div>
     </div>
@@ -278,7 +307,7 @@ function Shot({ title, className = "", children }: { title: string; className?: 
 }
 
 function AppPreview() {
-  const b = BASKETS[0];
+  const b = SHOW_BASKETS[0];
   if (!b) return null;
   return (
     <section className="wrap section">
@@ -294,7 +323,7 @@ function AppPreview() {
       <div className="shots" aria-hidden>
         <Reveal className="shot-wrap-a">
           <Shot title="Markets" className="shot-a">
-            <BasketTable rows={BASKETS.slice(0, 5)} compact />
+            <BasketTable rows={SHOW_BASKETS.slice(0, 7)} compact />
           </Shot>
         </Reveal>
         <Reveal delay={140} className="shot-wrap-b">
@@ -305,7 +334,7 @@ function AppPreview() {
                 <div className="eyebrow">Inside</div>
                 {b.parts.map((p) => (
                   <div key={p.t} className="shot-part">
-                    <StockLogo t={p.t.replace(/^i(?=[A-Z])/, "")} size={22} />
+                    <StockLogo t={p.t} size={22} />
                     <span className="mono">{p.t}</span>
                     <span className="shot-w">
                       <span style={{ width: `${p.w * 2}%` }} />
@@ -330,8 +359,9 @@ function AppPreview() {
 
 // ------------------------------------------------------------------ primitives: the two tokens, on one card
 const FACES = [
-  { name: "Baskets", eg: "NVDA · TSM · MU · AMD", body: "A token that holds 3 to 10 stocks. Let the weights drift with the market, or have them traded back to target. Redeem it any time for what's inside." },
+  { name: "Baskets", eg: "NVDA · TSM · MU · AMD", body: "A token that holds 2 to 10 stocks. Let the weights drift with the market, or have them traded back to target. Redeem it any time for what's inside." },
   { name: "iTokens", eg: "iNVDA = −1× NVDA", body: "The other side of a stock: it goes up when the stock goes down. Each one holds its short in its own Hyperliquid account, and it can sit inside a basket like any stock." },
+  { name: "Outcomes", eg: "yNVDA150 · nNVDA150", body: "One side of a stock prediction market on Hyperliquid. It pays $1 if its side wins and $0 if not, so its price is the odds. Up to 10% of a basket." },
 ];
 
 type Prim = { name: string; eg: string; body: string };
@@ -341,59 +371,101 @@ const NEXT: Prim[] = [
   { name: "Pairs", eg: "NVDA vs AMD", body: "Long one stock and short another in a single token, as a one-tap template." },
   { name: "The League", eg: "weekly pot", body: "Stake basket tokens, and each week the best baskets split the pot." },
   { name: "Managed baskets", eg: "creator or agent", body: "A creator or an AI agent moves the weights inside hard limits, and earns on performance." },
+  { name: "Pools", eg: "token / USDC", body: "Someone mints a large amount and seeds a pool against USDC, so people can buy from the pool instead of minting themselves." },
   { name: "Price feed", eg: "one read call", body: "Any app can read a basket's value on-chain, so lenders and dashboards can use the tokens." },
 ];
 
-/** The basket on the front, an iToken on the back: tap the card or either description to turn it. */
-function TokenFlip({ flipped, set }: { flipped: boolean; set: (b: boolean) => void }) {
-  const b = BASKETS.find((x) => x.parts.some((p) => p.t === "NVDA")) ?? BASKETS[0];
+// a made-up outcome market for the card: NVDA above 150 on 31 Dec, Yes at 62¢
+const SHOW_OUT: OutcomeCardSide = {
+  symbol: "yNVDA150-31DEC",
+  question: "NVDA above 150 at 21:00 UTC on 31 Dec?",
+  sideName: "Yes",
+  side: 0,
+  asset: "NVDA",
+  settleTime: Date.UTC(2026, 11, 31, 21) / 1000,
+  payout: null,
+};
+
+/** The three tokens as a stack of cards: one in front, the other two tucked behind it, one to each side and
+ *  blurred. The one in front is the token being shown; the next one waits on the right. */
+function TokenStack({ at }: { at: number }) {
+  const b = SHOW_BASKETS.find((x) => x.parts.some((p) => p.t === "NVDA")) ?? SHOW_BASKETS[0];
+  const cards = [b && <BasketCert b={b} size="lg" />, <InverseCert t="NVDA" size="lg" />, <OutcomeCert o={SHOW_OUT} chance={0.62} move={0.04} size="lg" />];
+  const n = cards.length;
+  const slot = (i: number) => (i === at ? "front" : i === (at + 1) % n ? "right" : "left");
   return (
-    <div className={`flip prim-flip${flipped ? " is-flipped" : ""}`}>
-      <div
-        className="flip-in prim-flip-in"
-        role="button"
-        tabIndex={0}
-        onClick={() => set(!flipped)}
-        onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), set(!flipped))}
-        aria-label={flipped ? "Turn over to the basket" : "Turn over to the iToken"}
-      >
-        <div className="flip-face prim-face" aria-hidden={flipped}>
-          {b && <BasketCert b={b} size="lg" />}
+    <div className="core-stack" aria-label={`${FACES[at].name}, one of ${n} tokens`}>
+      {cards.map((c, i) => (
+        <div key={i} className={`core-card core-${slot(i)}`} aria-hidden={i !== at}>
+          {c}
         </div>
-        <div className="flip-face flip-back prim-face" aria-hidden={!flipped}>
-          <InverseCert t="NVDA" size="lg" />
-        </div>
-      </div>
+      ))}
     </div>
   );
 }
 
+/** Core: the section stays on screen while you scroll through it, and each stretch of scrolling brings
+ *  the next token's card to the front: basket, then iToken, then outcome. Then the page moves on. */
 function Primitives() {
-  const [flipped, setFlipped] = useState(false);
+  const track = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState(0);
+  useEffect(() => {
+    const el = track.current;
+    if (!el) return;
+    let raf = 0;
+    const read = () => {
+      raf = 0;
+      const r = el.getBoundingClientRect();
+      const run = r.height - window.innerHeight;
+      const p = run > 0 ? Math.min(Math.max(-r.top / run, 0), 0.9999) : 0;
+      setAt(Math.floor(p * FACES.length));
+    };
+    const on = () => raf || (raf = requestAnimationFrame(read));
+    read();
+    window.addEventListener("scroll", on, { passive: true });
+    window.addEventListener("resize", on);
+    return () => {
+      window.removeEventListener("scroll", on);
+      window.removeEventListener("resize", on);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+  // a description scrolls to the middle of its own stretch, so its card comes to the front
+  const show = (i: number) => {
+    const el = track.current;
+    if (!el) return;
+    const top = el.getBoundingClientRect().top + window.scrollY;
+    const run = el.offsetHeight - window.innerHeight;
+    window.scrollTo({ top: top + ((i + 0.5) / FACES.length) * run, behavior: "smooth" });
+  };
   return (
     <section id="primitives" className="wrap section">
-      <div className="prim-grid">
-        <Reveal>
-          <div className="eyebrow">Primitives</div>
-          <h2 className="display h3" style={{ marginTop: 16, maxWidth: 560 }}>
-            Two tokens underneath. <span className="serif">Everything else on top.</span>
-          </h2>
-          <div className="prim-faces">
-            {FACES.map((f, i) => (
-              <button key={f.name} className={`prim-face-text${(i === 1) === flipped ? " on" : ""}`} onClick={() => setFlipped(i === 1)} aria-pressed={(i === 1) === flipped}>
-                <span className="prim-name display">{f.name}</span>
-                <span className="prim-eg mono">{f.eg}</span>
-                <span className="muted prim-body">{f.body}</span>
-              </button>
-            ))}
+      <div className="core-track" ref={track} style={{ height: `${FACES.length * 80 + 100}vh` }}>
+        <div className="core-sticky">
+          <div className="prim-grid">
+            <div>
+              <div className="eyebrow">Core</div>
+              <h2 className="display h3" style={{ marginTop: 16, maxWidth: 560 }}>
+                Three tokens underneath. <span className="serif">Everything else on top.</span>
+              </h2>
+              <div className="prim-faces">
+                {FACES.map((f, i) => (
+                  <button key={f.name} className={`prim-face-text${i === at ? " on" : ""}`} onClick={() => show(i)} aria-pressed={i === at}>
+                    <span className="prim-name display">{f.name}</span>
+                    <span className="prim-eg mono">{f.eg}</span>
+                    <span className="muted prim-body">{f.body}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="prim-card-col">
+              <TokenStack at={at} />
+            </div>
           </div>
-        </Reveal>
-        <Reveal delay={120} className="prim-card-col">
-          <TokenFlip flipped={flipped} set={setFlipped} />
-        </Reveal>
+        </div>
       </div>
       <div className="eyebrow" style={{ margin: "88px 0 8px" }}>
-        Pre-mix
+        Primitives
       </div>
       <div className="prim-next">
         {NEXT.map((p) => (
@@ -413,6 +485,7 @@ const FAQ: [string, string][] = [
   ["What is a basket?", "A token that holds real tokenized stocks in fixed amounts. One share is a slice of everything inside."],
   ["Can I get the stocks out?", "Yes. Redeem a basket any time and receive the stock tokens it holds, with no fee."],
   ["What is an iToken?", "A token that moves the opposite way to its stock: −1× the stock, held as a short in its own Hyperliquid account. The wallets that keep it in its band can trade but never withdraw."],
+  ["What is an outcome token?", "One side of a stock prediction market on Hyperliquid, like NVDA above 150 on 31 Dec. It pays $1 if that side wins and $0 if not, so its price is the odds."],
   ["What does seeding together mean?", "A basket's creator puts in part of the seed and anyone can add the rest. Everyone gets in at one price, and if the seed isn't full in 7 days, everyone gets their money back."],
   ["Does the token track what's inside?", "Each basket page charts the token's price against the value of its stocks, with a tracking score."],
   ["Where do prices come from?", "Chainlink feeds for each stock token on Robinhood Chain and Base, dividends included. On Elysium, Hyperliquid's own spot markets."],
@@ -442,8 +515,9 @@ export function Faq() {
 
 /** The landing page sells the idea: no live numbers, no markets and no ways into the app beyond the hero's two buttons. */
 export function Home() {
+  // the landing page shows a made-up market (showcase.ts), never the chain's
   return (
-    <>
+    <Showcase.Provider value={true}>
       <Hero />
       <Deck />
       <HowItWorks />
@@ -451,6 +525,6 @@ export function Home() {
       <Statement />
       <Primitives />
       <Faq />
-    </>
+    </Showcase.Provider>
   );
 }

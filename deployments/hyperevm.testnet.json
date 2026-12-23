@@ -1,0 +1,89 @@
+{
+ "chain": "HyperEVM testnet",
+ "chainId": 998,
+ "deployedAt": "2026-12-21T11:41:21.118Z",
+ "deployBlock": 72841715,
+ "deployer": "0x7Ef7e4b2a1F9dCA2411c42051074f0E3e976C976",
+ "guardian": "0x7Ef7e4b2a1F9dCA2411c42051074f0E3e976C976",
+ "treasury": "0x7Ef7e4b2a1F9dCA2411c42051074f0E3e976C976",
+ "usdc": "0x2B3370eE501B4a559b57D449569354196457D8Ab",
+ "inverse": {
+  "iTSLA": {
+   "token": "0x15814c354d9822f901780d37fe3147b1ddc8ebd6",
+   "stock": "TSLA",
+   "reader": "0xcc31f258a9f39dec2c76a0578964a6b1534041f1",
+   "coin": "xyz:TSLA",
+   "perpReadIndex": 650001,
+   "perpAssetId": 750001,
+   "perpDexIndex": 65,
+   "deployBlock": 72841716
+  },
+  "iNVDA": {
+   "token": "0x66cc3ec7d81f56d230804dd9f716fc49a673ebd5",
+   "stock": "NVDA",
+   "reader": "0xb985e6983c00fef95bc480bd91f31e8bcc5394a7",
+   "coin": "xyz:NVDA",
+   "perpReadIndex": 650002,
+   "perpAssetId": 750002,
+   "perpDexIndex": 65,
+   "deployBlock": 72851909
+  },
+  "iAAPL": {
+   "token": "0x30384fa6c3b3572e8a93f7e7c4273a460247abee",
+   "stock": "AAPL",
+   "reader": "0xaa146ffc8505b45439702278daa65cbcc6e21f85",
+   "coin": "xyz:AAPL",
+   "perpReadIndex": 650009,
+   "perpAssetId": 750009,
+   "perpDexIndex": 65,
+   "deployBlock": 72852005
+  },
+  "iMSFT": {
+   "token": "0x1b90c7c7a576d4cffc117b3d06823e8ba3a12aaf",
+   "stock": "MSFT",
+   "reader": "0x7a40c29ad491ead3540cc84811f899a8390dfe66",
+   "coin": "xyz:MSFT",
+   "perpReadIndex": 650010,
+   "perpAssetId": 750010,
+   "perpDexIndex": 65,
+   "deployBlock": 72852127
+  },
+  "iGOOGL": {
+   "token": "0x9c4aa4384f0c4412104fcd9a7f024f32966b13cd",
+   "stock": "GOOGL",
+   "reader": "0x3392a3c9611926919447601314f173e48b9d1aee",
+   "coin": "xyz:GOOGL",
+   "perpReadIndex": 650012,
+   "perpAssetId": 750012,
+   "perpDexIndex": 65,
+   "deployBlock": 72852249
+  },
+  "iAMZN": {
+   "token": "0x4539328afa293f1ce4d9a54b512cd4f75c872060",
+   "stock": "AMZN",
+   "reader": "0xe1f8b7190d2b4179bf9eb8c3de32a48dbf399936",
+   "coin": "xyz:AMZN",
+   "perpReadIndex": 650013,
+   "perpAssetId": 750013,
+   "perpDexIndex": 65,
+   "deployBlock": 72852371
+  },
+  "iMETA": {
+   "token": "0xdd6ca226e66bcf9aa820ec7d8dcb09a87d92aa00",
+   "stock": "META",
+   "reader": "0xe85462d799b6779e4a7c2bcf36ce2e3d81a4be6e",
+   "coin": "xyz:META",
+   "perpReadIndex": 650008,
+   "perpAssetId": 750008,
+   "perpDexIndex": 65,
+   "deployBlock": 72852493
+  }
+ },
+ "stockAdapter": "0xe58278FD4c40E6D12891c0532ea42E16B7a82840",
+ "l1Reader": "0xf218e4591b0d11ae3481278e7107506a141b76a2",
+ "priceAdapter": "0xc8350d3d5e8be8e6e1916105df9c13d3b4a8828b",
+ "priceAdapterFallback": "0xe58278FD4c40E6D12891c0532ea42E16B7a82840",
+ "factory": "0x01BAbF6189E129224a43d22B82Dc827BAcC7558a",
+ "zapRouter": "0x11a1D75634F1E3B3FC8e754f5A774B75Ff7Cf7fA",
+ "stockAdapterRetired": "0x86ed12bb14a9b305da5b4188478e3b8a0e429559"
+}
