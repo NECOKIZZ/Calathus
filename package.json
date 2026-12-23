@@ -21,6 +21,7 @@
     "test:engine": "node --test test/league-engine.test.mjs",
     "test:markets": "node --test test/inverse-markets.test.mjs",
     "markets:inverse": "node scripts/inverse-markets.mjs",
+    "test:testnet": "node --test test/testnet-helpers.test.mjs test/testnet-keeper.test.mjs test/testnet-quoter.test.mjs",
     "test:runner": "node --test \"runner/test/*.test.mjs\"",
     "runner": "node runner/src/index.mjs",
     "probe:account-reader": "node scripts/account-reader-probe.mjs",
