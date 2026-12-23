@@ -168,6 +168,10 @@ if (process.env.WHYPE && process.env.USDC) {
   if (!(await read(d.fillDesk, Desk.abi, "isFiller", [filler]))) {
     await send("desk    setFiller", { address: d.fillDesk, abi: Desk.abi, functionName: "setFiller", args: [filler, true] });
   }
+  // the seed target reads HYPE's price from the adapter (WHYPE's market), so no owner key posts it daily
+  if ((await read(d.factory, Factory.abi, "hypeToken", [])).toLowerCase() !== whype.toLowerCase()) {
+    await send("factory setHypeToken(WHYPE)", { address: d.factory, abi: Factory.abi, functionName: "setHypeToken", args: [whype] });
+  }
   // the desk is one of the factory's zappers; a zap router added later is another, not a replacement
   if (!(await read(d.factory, Factory.abi, "isZapper", [d.fillDesk]))) {
     await send("factory setZapper(desk, true)", { address: d.factory, abi: Factory.abi, functionName: "setZapper", args: [d.fillDesk, true] });

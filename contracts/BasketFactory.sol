@@ -91,6 +91,11 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     uint256 public hypePriceUsd18;
     /// When the owner last set `hypePriceUsd18`.
     uint256 public hypePriceUpdatedAt;
+    /// HYPE as the price adapter knows it (WHYPE on Elysium). Once set, the seed target reads HYPE's
+    /// price from the adapter, with the adapter's own checks (fresh, tight book, and the second key's
+    /// reference bound where configured), so no owner key has to post it. The owner's
+    /// `hypePriceUsd18` stays as a fallback for a chain whose adapter can't price HYPE.
+    address public hypeToken;
     /// Seed target fixed at creation, per basket, USD 18 decimals.
     mapping(address => uint256) public basketSeedTargetUsd;
     mapping(bytes32 => address[]) private _byComposition;
@@ -100,6 +105,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     event RebalancerSet(address rebalancer);
     event ZapperSet(address indexed zapper, bool ok);
     event HypePriceSet(uint256 hypePriceUsd18);
+    event HypeTokenSet(address hypeToken);
     event SeedTargetFixed(address indexed basket, uint256 seedTargetUsd);
     event BasketCreated(
         address indexed basket,
@@ -154,6 +160,24 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         emit HypePriceSet(price);
     }
 
+    function setHypeToken(address token) external onlyOwner {
+        hypeToken = token;
+        emit HypeTokenSet(token);
+    }
+
+    /// @notice HYPE's price in USD (18 decimals) for the seed target: the adapter's, when it has a usable
+    /// one, else the owner's if it was set in the last day. ok is false when neither is usable.
+    function hypePrice() public view returns (uint256 usd18, bool ok) {
+        address h = hypeToken;
+        if (h != address(0)) {
+            try priceAdapter.priceOf(h) returns (uint256 p, bool good) {
+                if (good && p != 0) return (p, true);
+            } catch {}
+        }
+        if (hypePriceUsd18 != 0 && block.timestamp <= hypePriceUpdatedAt + 1 days) return (hypePriceUsd18, true);
+        return (0, false);
+    }
+
     function setPriceAdapter(IPriceAdapter adapter_) external onlyOwner {
         priceAdapter = adapter_;
         emit PriceAdapterSet(address(adapter_));
@@ -195,7 +219,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     /// nothing here: a basket may only hold inverse tokens that are already live (owner's decision,
     /// 19 Dec 2026), and they seed on their own at $200.
     function seedTargetFor(address[] memory, uint16[] memory weightsBps) public view returns (uint256 target) {
-        target = hypePriceUsd18;
+        (target,) = hypePrice();
         uint256 smallest = type(uint256).max;
         for (uint256 i = 0; i < weightsBps.length; ++i) {
             if (weightsBps[i] < smallest) smallest = weightsBps[i];
@@ -362,7 +386,8 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         _checkRules(p);
         seedTarget = fixedRequiredUsd18;
         if (seedTarget == 0) {
-            if (hypePriceUsd18 == 0 || block.timestamp > hypePriceUpdatedAt + 1 days) revert HypePriceStale();
+            (, bool hypeOk) = hypePrice();
+            if (!hypeOk) revert HypePriceStale();
             seedTarget = seedTargetFor(p.tokens, p.weightsBps);
         }
         live = _liveVariants(compositionOf(p.tokens), p.weightsBps);
