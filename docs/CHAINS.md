@@ -124,7 +124,9 @@ The factory needs a price only to check a new basket's $10 seed. The adapter rea
 
 ### Before the precompile: `PushedHyperCoreReader`
 
-Elysium has no HyperCore market data until Kinetiq's upgrade, so nobody could create a basket. Until then a keeper (`scripts/elysium-keeper.mjs`) reads each listed market's price and best bid/ask from Hyperliquid's API every minute and posts them to `PushedHyperCoreReader`; the adapter applies its usual checks to them (`maxAge` 300 s, spread 1%, no perp reference). At the upgrade the adapter's owner calls `setReader` with the precompile reader and the keeper stops.
+Elysium had no HyperCore market data until Kinetiq's upgrade, so nobody could create a basket. Until then a keeper (`scripts/elysium-keeper.mjs`) reads each listed market's price and best bid/ask from Hyperliquid's API every minute and posts them to `PushedHyperCoreReader`; the adapter applies its usual checks to them (`maxAge` 300 s, spread 1%, no perp reference). At the upgrade the adapter's owner calls `setReader` with the precompile reader and the keeper stops.
+
+Update 24 Dec 2026: the upgrade answers on testnet 99801. `ElysiumL1Reader` reads the precompiles directly (same addresses/encoding as HyperEVM L1Read, scaling assumed until Kinetiq publishes the ABI), mainnet 99901 still returns empty, and builder-dex reads (xyz stock perps) revert, so the perp reference check stays off and the pushed reader stays the deploy default until the deploy wiring is switched deliberately.
 
 Trusting the keeper is bounded: prices are read **only when a basket is created**, to check the $10 seed and its weights. Minting and redeeming never read prices, so a bad or missing snapshot can let a mis-weighted basket be created or block creation, but it can never move or trap anyone's tokens.
 
@@ -147,7 +149,7 @@ A Balanced basket is traded back toward its weights through `BasketRebalancer`, 
 
 ### Still to do for Elysium
 
-- **The Elysium reader:** a few lines, once Kinetiq publishes the precompile's ABI; then `setReader` and turn on the perp reference for stocks that have one.
+- **The Elysium reader:** built (`ElysiumL1Reader`, etch-tested) against the live testnet precompiles; remaining is deploy wiring (`setReader`, `isLive()` check), re-verification against the published ABI, and turning on the perp reference only once builder-dex oracle reads answer.
 - **Buying with USDC through ElysiumCoreWriter: the open problem (documented, not built).** Kinetiq's docs say orders execute "on the user's **own HyperCore account**", through an agent that "can place and cancel orders but can never withdraw or transfer funds". So a CoreWriter buy leaves the stocks in the **user's** Hyperliquid account, not in a basket. To become basket shares they still have to move HyperCore → HyperEVM → Elysium, and only the user's own key can send them out of HyperCore. Getting out is slower: redeeming gives Elysium tokens, and selling them on Hyperliquid means bridging back through the ~24-hour challenge period. The options to weigh:
   1. **Guided buy:** CoreWriter buys the weights on the user's account, the app has the user sign the transfer to Elysium, and the basket mints in-kind when the tokens land. Non-custodial, a few minutes, two signatures.
   2. **Basket as a portfolio on HyperCore:** no token. The app keeps the user's own account at the basket's weights with CoreWriter orders. Instant, but nothing to transfer, compose or put in the League.

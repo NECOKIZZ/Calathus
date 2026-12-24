@@ -45,22 +45,28 @@ node scripts/account-reader-probe.mjs [userAddress] [--testnet]
 
 ## Elysium go-live swap
 
-Elysium is the centre of the project, but its EL1Read precompile does not serve data yet:
-on testnet 99801 market-data reads revert `EL1ReadUnavailable(2)` (checked 19 Dec 2026),
-mainnet 99901 has none, and no address/ABI is published. So the Elysium side ships as
-`ElysiumAccountReaderStub` behind `IElysiumAccountReader` (`isLive()` false, reads revert).
+Update 24 Dec 2026: the flip happened. On testnet 99801 the EL1Read precompiles answer at
+the same addresses as HyperEVM's L1Read with the same raw encoding (oraclePx(0) raw ~603k
+moving, SOL szDecimals 2; markPx, spotPx, bbo, spotBalance, accountMarginSummary,
+position2, coreUserExists and l1BlockNumber all answer). Mainnet 99901 still returns
+empty for all of them, and builder-dex reads (index 10002, xyz:NVDA) revert empty on
+testnet: stock-perp references and builder-dex inverse-token accounts are not served yet.
+No address/ABI is published, so scaling is assumed to mirror HyperEVM (perp 6 - szDecimals
+decimals, spot 8 - szDecimals) until Kinetiq publishes; magnitudes measured match.
 
-When Kinetiq publishes the precompile and it answers on 99801:
+`contracts/hypercore/ElysiumL1Reader.sol` is the swap: `IHyperCoreReader` market reads
+direct from the precompiles, `IElysiumAccountReader` account reads delegated to a
+market-bound `HyperCoreAccountReader`, builder-dex configs refused explicitly
+(`BuilderDexNotServed`), wrong-chain deploys refused, `isLive()` probes a real market
+read. Etch-tested in `test/ElysiumL1Reader.t.sol`. The stub stays for chains where the
+precompile is not live yet.
 
-1. Write `contracts/hypercore/ElysiumAccountReader.sol` implementing
-   `IElysiumAccountReader` with the same scaling as `HyperCoreAccountReader`
-   (spot total / 100, accountValue passthrough, szi * markRaw notional, 1e18 prices).
-   This is the one new file; nothing that consumes `AccountState` changes.
-2. Fork/etch-test it against the published ABI, then read a real account on 99801 and
-   reconcile against the Hyperliquid info API before trusting it.
-3. Point the Elysium basket deploy at the new adapter instead of the stub and check
-   `isLive()` returns true in the deploy script.
-4. Keep the stub in the tree for chains where the precompile is not live yet.
+Still to do before trusting it with money or wiring the deploy:
 
-A daily watch polls Elysium testnet for the oracle read flipping from revert to a price;
-when it flips, that is the trigger to do the swap above.
+1. Re-verify every field against the published ABI when it lands, and reconcile a real
+   account read on 99801 against the Hyperliquid info API.
+2. Point the Elysium basket deploy at `ElysiumL1Reader` (one `setReader` call on the
+   adapter) and check `isLive()` in the deploy script. Keep `hasRef` off for stocks
+   until builder-dex oracle reads answer.
+3. When builder reads flip live, relax the `BuilderDexNotServed` guard after
+   re-measuring index rules on Elysium itself.
