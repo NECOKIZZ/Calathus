@@ -14,6 +14,7 @@ const STOCK_COUNT: Record<string, number> = {
   base: bs.counts.listed,
   elysium: (ely.tokens as { bridged: boolean }[]).filter((t) => t.bridged).length,
   hyperevmTestnet: 7, // the test stand-ins (scripts/deploy-testnet-baskets.mjs)
+  elysiumTestnet: 3, //  test tokens (markets/elysium-testnet.json)
 };
 
 /** Closes a popover on an outside click or Escape. */

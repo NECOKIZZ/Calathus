@@ -3,7 +3,7 @@
 // (receiving the stocks). All in kind; buying with dollars needs the zap, which isn't built yet.
 import { createPublicClient, defineChain, maxUint256, parseAbi, parseEventLogs, type Address, type TransactionReceipt } from "viem";
 import { MULTICALL3, multicallBatch, rpcTransport, retryRateLimit, txEnd, txStart } from "./rpc";
-import { CURRENT, DEPLOYMENT, LOCAL_FORK, TARGET } from "./chains";
+import { CURRENT, DEPLOYMENT, LOCAL_FORK, TARGET, IS_ELYSIUM } from "./chains";
 import { walletClient } from "./wallet";
 import { unpricedLegs, waitingMinShares } from "./zapLogic";
 import { plainRevert, reasonOf } from "./errors";
@@ -18,9 +18,9 @@ export const chain = defineChain({
   nativeCurrency: CURRENT.gas,
   rpcUrls: { default: { http: [TARGET.rpc] } },
   // Multicall3 sits at the same address on Robinhood Chain and Base (and so on their forks)
-  ...(CURRENT.key === "elysium" ? {} : { contracts: { multicall3: { address: MULTICALL3 } } }),
+  ...(IS_ELYSIUM ? {} : { contracts: { multicall3: { address: MULTICALL3 } } }),
 });
-export const client = createPublicClient({ chain, transport: rpcTransport(TARGET.rpc), ...(CURRENT.key === "elysium" ? {} : multicallBatch) });
+export const client = createPublicClient({ chain, transport: rpcTransport(TARGET.rpc), ...(IS_ELYSIUM ? {} : multicallBatch) });
 
 export const factoryAbi = parseAbi([
   "function basketCount() view returns (uint256)",
