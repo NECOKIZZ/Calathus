@@ -5,6 +5,7 @@ Four small programs keep Calathus running on Elysium. Each is held to the contra
 | Keeper | Script | Wallet | What it does | Needs |
 |---|---|---|---|---|
 | **Price** | `scripts/elysium-keeper.mjs` | `KEEPER` | Every minute, posts Hyperliquid prices (stocks and HYPE) to the pushed reader, until Kinetiq's precompile is live | a little HYPE for gas |
+| **Price (EL1Read)** | none: `READER=el1 npm run elysium:deploy` | none | Once Elysium's precompiles answer on the deployment's chain, the adapter reads HyperCore directly through `ElysiumL1Reader`; the price and reference keepers can then stop. `READER=pushed` switches back. The precompiles are unaudited alpha (testnet only, 24 Dec), so keep the pushed reader deployed | none |
 | **Reference** | `scripts/elysium-keeper.mjs --ref` | `REF_KEEPER` | Every minute, posts an independent reference price per market (the Hyperliquid perp oracle where the stock has a perp, else the spot book's mid); the adapter refuses any price more than 2% from it | a little HYPE for gas, **its own key, held apart** |
 | **Fill** | `scripts/fill-keeper.mjs` | `FILLER` | Every 15 s, fills open HYPE and USDC orders on the fill desk with stocks from its wallet | HYPE for gas, **stock inventory** |
 | **Rebalance** | `scripts/rebalance-keeper.mjs` | `FILLER` (same wallet) | Every 5 min, trades Balanced baskets back toward their weights | HYPE for gas, **stock inventory** |
