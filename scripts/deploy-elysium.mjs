@@ -4,6 +4,16 @@
 //   Mainnet:   DEPLOYER_KEY=0x… [KEEPER=0x…] [OWNER=0x…] node scripts/deploy-elysium.mjs
 //   Rehearsal: npx hardhat node --fork https://rpc.elysium.kinetiq.xyz   (in another terminal)
 //              node scripts/deploy-elysium.mjs --rehearse
+//   Testnet:   DEPLOYER_KEY=0x… node scripts/deploy-elysium.mjs --testnet
+//   Testnet rehearsal (sends nothing to the chain):
+//              npx hardhat node --chain-id 99801 --fork https://testnet-rpc.elysium.kinetiq.xyz
+//              node scripts/deploy-elysium.mjs --testnet --rehearse
+//
+// Testnet (chain 99801, where EL1Read is live in alpha) reads prices through ElysiumL1Reader by
+// default. Hyperliquid testnet has no real stock markets, so it lists the test tokens in
+// markets/elysium-testnet.json (deployed by the script, anyone can mint) priced from busy testnet
+// spot pairs, and posts HYPE's price from Hyperliquid mainnet for the basket seed target. A testnet
+// rehearsal etches the precompile mocks into the fork, because a fork has no precompiles.
 //
 // Markets come from markets/elysium.json (run `node scripts/markets.mjs hyperliquid && node
 // scripts/markets.mjs elysium` first). Re-running with an existing deployments/elysium.json only
@@ -27,9 +37,13 @@ import { createPublicClient, createWalletClient, http, defineChain, getAddress }
 import { privateKeyToAccount } from "viem/accounts";
 
 const REHEARSE = process.argv.includes("--rehearse");
+const TESTNET = process.argv.includes("--testnet");
 const ROOT = new URL("../", import.meta.url);
-const OUT = new URL(REHEARSE ? "deployments/elysium.rehearsal.json" : "deployments/elysium.json", ROOT);
-const rpcUrl = REHEARSE ? "http://127.0.0.1:8545" : (process.env.ELYSIUM_RPC_URL ?? "https://rpc.elysium.kinetiq.xyz");
+const OUT = new URL(`deployments/elysium${TESTNET ? ".testnet" : ""}${REHEARSE ? ".rehearsal" : ""}.json`, ROOT);
+const EXPECTED_CHAIN = TESTNET ? 99801 : 99901;
+const rpcUrl = REHEARSE
+  ? "http://127.0.0.1:8545"
+  : (process.env.ELYSIUM_RPC_URL ?? (TESTNET ? "https://testnet-rpc.elysium.kinetiq.xyz" : "https://rpc.elysium.kinetiq.xyz"));
 // Hardhat's first default account (public, well-known test key), only for the local rehearsal
 const TEST_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 const key = REHEARSE ? TEST_KEY : process.env.DEPLOYER_KEY;
@@ -41,7 +55,7 @@ if (!key) {
 const art = (path, name) => JSON.parse(readFileSync(new URL(`artifacts/contracts/${path}/${name}.json`, ROOT), "utf8"));
 const Reader = art("hypercore/PushedHyperCoreReader.sol", "PushedHyperCoreReader");
 const El1 = art("hypercore/ElysiumL1Reader.sol", "ElysiumL1Reader");
-const READER_MODE = process.env.READER ?? "pushed";
+const READER_MODE = process.env.READER ?? (TESTNET ? "el1" : "pushed");
 if (!["pushed", "el1"].includes(READER_MODE)) {
   console.error(`READER must be "pushed" or "el1", not ${READER_MODE}`);
   process.exit(1);
@@ -55,7 +69,8 @@ const Rebalancer = art("BasketRebalancer.sol", "BasketRebalancer");
 const transport = http(rpcUrl);
 const pub = createPublicClient({ transport });
 const chainId = await pub.getChainId();
-if (!REHEARSE && chainId !== 99901) throw new Error(`expected Elysium mainnet (99901), got chain ${chainId}`);
+if (!REHEARSE && chainId !== EXPECTED_CHAIN) throw new Error(`expected Elysium ${TESTNET ? "testnet" : "mainnet"} (${EXPECTED_CHAIN}), got chain ${chainId}`);
+if (REHEARSE && TESTNET && chainId !== 99801) throw new Error(`start the fork with --chain-id 99801 (it answers ${chainId})`);
 const chain = defineChain({
   id: chainId,
   name: "Elysium",
@@ -67,7 +82,16 @@ const wallet = createWalletClient({ account, chain, transport });
 const keeper = getAddress(process.env.KEEPER ?? account.address);
 const finalOwner = process.env.OWNER ? getAddress(process.env.OWNER) : null;
 
-console.log(`${REHEARSE ? "REHEARSAL on a local fork" : "Elysium MAINNET"} (chain ${chainId}), deployer ${account.address}`);
+console.log(`${REHEARSE ? "REHEARSAL on a local fork of " : ""}Elysium ${TESTNET ? "testnet" : "MAINNET"} (chain ${chainId}), deployer ${account.address}`);
+
+// A fork has no precompiles: etch the test mocks at EL1Read's addresses so the rehearsal can run.
+if (REHEARSE && TESTNET) {
+  const mock = (name) => art("mocks/MockPrecompiles.sol", name).deployedBytecode;
+  const at = (n) => `0x${n.toString(16).padStart(40, "0")}`;
+  const etch = { 0x806: "MockMarkPxPrecompile", 0x807: "MockOraclePxPrecompile", 0x808: "MockSpotPxPrecompile", 0x80a: "MockSolPerpAssetInfoPrecompile", 0x80e: "MockBboPrecompile", 0xe15: "MockClockPrecompile" };
+  for (const [addr, name] of Object.entries(etch)) await pub.request({ method: "hardhat_setCode", params: [at(Number(addr)), mock(name)] });
+  console.log("precompile mocks etched into the fork (rehearsal prices are synthetic)");
+}
 console.log(`balance ${Number(await pub.getBalance({ address: account.address })) / 1e18} HYPE\n`);
 
 async function send(label, req) {
@@ -127,7 +151,19 @@ if (!d) {
 }
 
 // ---------------------------------------------------------------- markets
-const ely = JSON.parse(readFileSync(new URL("markets/elysium.json", ROOT), "utf8"));
+const ely = JSON.parse(readFileSync(new URL(TESTNET ? "markets/elysium-testnet.json" : "markets/elysium.json", ROOT), "utf8"));
+if (TESTNET) {
+  // test tokens stand in for stocks; deployed once and kept in the deployment file
+  const Mock = art("mocks/MockStock.sol", "MockStock");
+  d.testTokens ??= {};
+  for (const t of ely.tokens) {
+    if (!d.testTokens[t.token]) {
+      d.testTokens[t.token] = await deploy(`${t.token} (test)`, Mock, [`Calathus test ${t.underlying}`, t.token, 18]);
+      writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
+    }
+    Object.assign(t, { elysium: d.testTokens[t.token], bridged: true, decimals: 18 });
+  }
+}
 const FUNDS = new Set(["SPY", "QQQ"]);
 const KIND = { STOCK: 1, FUND: 2 };
 console.log("\nmarkets");
@@ -172,7 +208,7 @@ for (const t of ely.tokens) {
   const market = {
     spotIndex: t.spotIndex,
     spotPxDecimals: 8 - t.szDecimals,
-    maxSpreadBps: 100, // 1%
+    maxSpreadBps: t.maxSpreadBps ?? 100, // 1% for real stocks
     maxAge: 300, //       the keeper pushes every minute
     // the reference keeper's independent price, under the same id and in the same units
     hasRef: WITH_REF,
@@ -196,7 +232,7 @@ if (process.env.WHYPE && process.env.USDC) {
   const filler = getAddress(process.env.FILLER ?? keeper);
   console.log("\nHYPE, fill desk and rebalancer");
   // HYPE's spot pair against USDC on HyperCore, from the API rather than a remembered index
-  const meta = await fetch("https://api.hyperliquid.xyz/info", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "spotMeta" }) }).then((r) => r.json());
+  const meta = await fetch(TESTNET ? "https://api.hyperliquid-testnet.xyz/info" : "https://api.hyperliquid.xyz/info", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "spotMeta" }) }).then((r) => r.json());
   const hypeTok = meta.tokens.find((t) => t.name === "HYPE");
   const usdcTok = meta.tokens.find((t) => t.name === "USDC");
   const pair = meta.universe.find((u) => u.tokens[0] === hypeTok.index && u.tokens[1] === usdcTok.index);
@@ -241,7 +277,15 @@ if (process.env.WHYPE && process.env.USDC) {
 // WHYPE and USDC are given), or else from the owner's daily post. Say so instead of leaving creates to
 // revert HypePriceStale later.
 {
-  const [, hypeOk] = await pub.readContract({ address: d.factory, abi: Factory.abi, functionName: "hypePrice" });
+  let [, hypeOk] = await pub.readContract({ address: d.factory, abi: Factory.abi, functionName: "hypePrice" });
+  if (!hypeOk && TESTNET) {
+    // testnet's HYPE book is not a real price: post mainnet's mid so seed targets make sense
+    const mids = await fetch("https://api.hyperliquid.xyz/info", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "allMids" }) }).then((r) => r.json());
+    const px = Number(mids.HYPE);
+    if (!(px > 0)) throw new Error("no HYPE mid from Hyperliquid");
+    await send(`factory setHypePriceUsd18($${px})`, { address: d.factory, abi: Factory.abi, functionName: "setHypePriceUsd18", args: [BigInt(Math.round(px * 1e6)) * 10n ** 12n] });
+    [, hypeOk] = await pub.readContract({ address: d.factory, abi: Factory.abi, functionName: "hypePrice" });
+  }
   if (!hypeOk) {
     console.warn("\nWARNING: the factory has no HYPE price, so createBasket reverts HypePriceStale.");
     console.warn("Run again with WHYPE and USDC (HYPE is then priced by the adapter), or post it: factory.setHypePriceUsd18.");

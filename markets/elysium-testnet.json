@@ -1,0 +1,28 @@
+{
+ "chain": "Elysium testnet",
+ "chainId": 99801,
+ "note": "Hyperliquid testnet has no real stock markets, so the testnet deploy lists test tokens (MockStock, anyone can mint) priced from testnet spot pairs that had a book on both sides when read through ElysiumL1Reader on 24 Dec 2026 (PURR 4.5342/4.5795, TTET 0.0000529/0.0000531, PUCKY 0.0006/0.0006018). They exercise EL1Read end to end; their prices mean nothing.",
+ "tokens": [
+  {
+   "token": "tPURR",
+   "underlying": "PURR",
+   "spotIndex": 0,
+   "szDecimals": 0,
+   "maxSpreadBps": 300
+  },
+  {
+   "token": "tTTET",
+   "underlying": "TTET",
+   "spotIndex": 717,
+   "szDecimals": 1,
+   "maxSpreadBps": 300
+  },
+  {
+   "token": "tPUCKY",
+   "underlying": "PUCKY",
+   "spotIndex": 1204,
+   "szDecimals": 0,
+   "maxSpreadBps": 300
+  }
+ ]
+}
