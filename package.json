@@ -31,6 +31,7 @@
     "fill:keeper": "node scripts/fill-keeper.mjs elysium",
     "hype-minter:deploy": "hardhat build && node scripts/deploy-hype-minter.mjs",
     "test:keeper-math": "node --test test/keeper-math.test.mjs",
+    "test:testnet-keepers": "node --test test/testnet-keeper.test.mjs test/testnet-quoter.test.mjs",
     "keepers:rehearse": "hardhat build && node scripts/rehearse-keepers.mjs",
     "fill:status": "node scripts/fill-keeper.mjs elysium --status",
     "rebalance:status": "node scripts/rebalance-keeper.mjs elysium --status"

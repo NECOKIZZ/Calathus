@@ -6,11 +6,14 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
+import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
+import {IPriceAdapter} from "./interfaces/IPriceAdapter.sol";
 
 interface IBasketFactoryView {
     function mintable(address token) external view returns (bool);
     function rebalancer() external view returns (address);
     function isOutcome(address token) external view returns (bool);
+    function priceAdapter() external view returns (IPriceAdapter);
 }
 
 /// The settlement side of an outcome token (contracts/hip4/OutcomeVault.sol).
@@ -90,6 +93,8 @@ contract BasketVault is ERC20, ReentrancyGuard {
     error BadTransfer(address token, uint256 expected, uint256 received);
     error NothingOwed();
     error NotRebalancer();
+    error UnderPriced(uint256 inUsd, uint256 outUsd);
+    error NoPrice(address token);
     error NotOutcome(address token);
     error NotSettled(address token);
 
@@ -327,7 +332,25 @@ contract BasketVault is ERC20, ReentrancyGuard {
         uint256 got = IERC20(bought).balanceOf(address(this)) - before;
         if (got != buyAmount) revert BadTransfer(bought, buyAmount, got);
         held[bought] += got;
+        // The basket's own floor, whatever the rebalancer checks: what comes in is worth at least 99% of
+        // what goes out at the factory's prices (BasketRebalancer's largest discount). A rebalancer set
+        // in error can then take at most 1% of the part it trades, not the holding (audit 24 Dec).
+        IPriceAdapter pa = IBasketFactoryView(factory).priceAdapter();
+        uint256 inUsd = _usd(pa, bought, got);
+        uint256 outUsd = _usd(pa, sold, sellAmount);
+        if (inUsd * 10_000 < outUsd * 9_900) revert UnderPriced(inUsd, outUsd);
         IERC20(sold).safeTransfer(msg.sender, sellAmount); // BasketRebalancer logs the trade (Traded)
+    }
+
+    /// USD (18 decimals) of `amount` of `token` at the adapter; settled cash counts at $1.
+    function _usd(IPriceAdapter pa, address token, uint256 amount) private view returns (uint256) {
+        uint256 px = 1e18;
+        if (token != cash) {
+            bool ok;
+            (px, ok) = pa.priceOf(token);
+            if (!ok || px == 0) revert NoPrice(token);
+        }
+        return Math.mulDiv(amount, px, 10 ** IERC20Metadata(token).decimals());
     }
 
     // ------------------------------------------------------------------ views

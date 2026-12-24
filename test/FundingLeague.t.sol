@@ -327,4 +327,33 @@ contract FundingLeagueTest is ZapFixture {
         assertGt(league.claim(k), 0, "the real winner is paid");
         assertEq(usdg.balanceOf(address(league)) <= 2, true, "every dollar of the pot went out but rounding");
     }
+
+    /// Audit 24 Dec: a creator USDC blocks wedged finalizeRound. Their cut is set aside now; a blocked
+    /// staker still gets their shares back.
+    function test_blocked_receivers_do_not_wedge_the_round() public {
+        toRound(1);
+        uint256 k = stakeAs(kemi, v, 60e18);
+        stakeAs(ada, v2, 4e18);
+        vm.warp(league.roundEnd(2) + 1);
+        vm.prank(keeper);
+        league.voidRound(1);
+        sellAll(2);
+        uint256 pot = league.potUsdOf(2);
+        uint256 take = pot * 1000 / 10_000;
+        uint256[] memory prizes = new uint256[](2);
+        prizes[league.leagueBaskets(0) == address(v) ? 0 : 1] = pot - take;
+        usdg.setBlocked(creator, true);
+        usdg.setBlocked(kemi, true);
+        settleAndFinalize(2, prizes, keccak256("inputs"));
+        assertEq(league.owedUsd(creator), (pot - take) * 500 / 10_000, "cut set aside");
+        uint256 sharesBefore = v.balanceOf(kemi);
+        vm.prank(kemi);
+        league.unstake(k);
+        assertGt(v.balanceOf(kemi), sharesBefore, "shares back though USDC is blocked");
+        assertGt(league.owedUsd(kemi), 0, "prize set aside");
+        usdg.setBlocked(creator, false);
+        uint256 o = league.owedUsd(creator);
+        vm.prank(creator);
+        assertEq(league.claimOwed(creator), o);
+    }
 }

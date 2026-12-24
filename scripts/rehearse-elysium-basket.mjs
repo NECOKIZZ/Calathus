@@ -57,6 +57,19 @@ function encodeMint(to, amt) {
   return "0x8c2a993e" + to.slice(2).toLowerCase().padStart(64, "0") + amt.toString(16).padStart(64, "0"); // bridgeMint(address,uint256)
 }
 
+// The seed target needs HYPE's price. A rehearsal deployed without WHYPE has no HYPE market, so the
+// owner (the test key here) posts Hyperliquid's mid, as the owner's fallback does on a real chain.
+{
+  const [, hypeOk] = await pub.readContract({ address: d.factory, abi: Factory.abi, functionName: "hypePrice" });
+  if (!hypeOk) {
+    const mids = await (await fetch("https://api.hyperliquid.xyz/info", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "allMids" }) })).json();
+    const px = Number(mids.HYPE);
+    if (!(px > 0)) throw new Error("no HYPE mid from Hyperliquid");
+    await wait(await wallet.writeContract({ address: d.factory, abi: Factory.abi, functionName: "setHypePriceUsd18", args: [BigInt(Math.round(px * 1e6)) * 10n ** 12n] }));
+    console.log(`HYPE priced by the owner's post: $${px.toFixed(2)} (no WHYPE market in this rehearsal)`);
+  }
+}
+
 legs.sort((a, b) => (BigInt(a.token) < BigInt(b.token) ? -1 : 1));
 const p = {
   name: "Core Four",

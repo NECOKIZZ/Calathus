@@ -76,6 +76,9 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     /// holds every trade to the price adapter). Zero until a rebalancing keeper runs: Balanced baskets
     /// can't be created until then (spec v1 §9.1).
     address public rebalancer;
+    address public pendingRebalancer; //  a replacement waiting out REBALANCER_DELAY
+    uint256 public pendingRebalancerAt;
+    uint256 public constant REBALANCER_DELAY = 2 days;
     /// Contracts that may create baskets for a creator with the seed paid by them: the zap router (seed
     /// bought in dollars, shared seeding) and, on chains without pools, the fill desk. Several at once,
     /// so turning one on never turns another off.
@@ -103,6 +106,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     event TokenSet(address indexed token, Kind kind, bool mintable);
     event PriceAdapterSet(address adapter);
     event RebalancerSet(address rebalancer);
+    event RebalancerProposed(address rebalancer, uint256 at);
     event ZapperSet(address indexed zapper, bool ok);
     event HypePriceSet(uint256 hypePriceUsd18);
     event HypeTokenSet(address hypeToken);
@@ -141,6 +145,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     error BadTransfer(address token, uint256 expected, uint256 received);
     error InverseNotLive(address token);
     error HypePriceStale();
+    error RebalancerNotDue();
 
     constructor(address owner_, IPriceAdapter adapter_) Ownable(owner_) {
         vaultImplementation = address(new BasketVault());
@@ -183,9 +188,28 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         emit PriceAdapterSet(address(adapter_));
     }
 
+    /// @notice Set the rebalancer. Turning Balanced on (from none) or off (to none) is immediate. Swapping
+    /// one rebalancer for another waits REBALANCER_DELAY, so holders of Balanced baskets see the new
+    /// contract and can leave before it may trade their baskets (audit 24 Dec).
     function setRebalancer(address rebalancer_) external onlyOwner {
-        rebalancer = rebalancer_;
-        emit RebalancerSet(rebalancer_);
+        if (rebalancer == address(0) || rebalancer_ == address(0)) {
+            rebalancer = rebalancer_;
+            pendingRebalancer = address(0);
+            emit RebalancerSet(rebalancer_);
+            return;
+        }
+        pendingRebalancer = rebalancer_;
+        pendingRebalancerAt = block.timestamp + REBALANCER_DELAY;
+        emit RebalancerProposed(rebalancer_, pendingRebalancerAt);
+    }
+
+    /// @notice Owner: put the proposed rebalancer in place once its delay is over.
+    function acceptRebalancer() external onlyOwner {
+        address r = pendingRebalancer;
+        if (r == address(0) || block.timestamp < pendingRebalancerAt) revert RebalancerNotDue();
+        rebalancer = r;
+        pendingRebalancer = address(0);
+        emit RebalancerSet(r);
     }
 
     // ------------------------------------------------------------------ views

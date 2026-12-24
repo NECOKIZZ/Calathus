@@ -278,4 +278,48 @@ contract RebalanceTest is Test {
     function createExternal() external returns (BasketVault) {
         return create(BasketVault.Mode.REBALANCER);
     }
+
+    /// Audit 24 Dec: an EOA set as rebalancer took $480 of a $1,000 basket for 1 wei. The basket now
+    /// holds its own floor: what comes in is worth 99% of what goes out at the adapter.
+    function test_a_rogue_rebalancer_cannot_take_a_holding_for_nothing() public {
+        BasketVault v = create(BasketVault.Mode.REBALANCER);
+        factory.setRebalancer(address(0));
+        factory.setRebalancer(mallory); // from none: immediate
+        address[] memory ts = v.tokens();
+        uint256 iN;
+        uint256 iA;
+        for (uint256 i; i < 3; ++i) {
+            if (ts[i] == address(nvda)) iN = i;
+            if (ts[i] == address(amd)) iA = i;
+        }
+        uint256 heldN = v.held(address(nvda));
+        vm.startPrank(mallory);
+        nvda.approve(address(v), type(uint256).max);
+        amd.approve(address(v), type(uint256).max);
+        vm.expectRevert();
+        v.rebalance(iN, iA, heldN, 1); // all the NVDA for 1 wei of AMD
+        // fair value in (NVDA $200, AMD $150): 2 NVDA for 2.6667 AMD passes; 2.6 AMD (2.5% short) doesn't
+        vm.expectRevert();
+        v.rebalance(iN, iA, 2e18, 2.6e18);
+        v.rebalance(iN, iA, 2e18, 2.6667e18);
+        vm.stopPrank();
+    }
+
+    /// Audit 24 Dec: swapping one rebalancer for another waits two days, so holders can see it coming.
+    function test_replacing_the_rebalancer_waits_two_days() public {
+        factory.setRebalancer(mallory);
+        assertEq(factory.rebalancer(), address(rebalancer), "not swapped yet");
+        assertEq(factory.pendingRebalancer(), mallory);
+        vm.expectRevert(BasketFactory.RebalancerNotDue.selector);
+        factory.acceptRebalancer();
+        vm.warp(block.timestamp + 2 days);
+        vm.prank(kemi);
+        vm.expectRevert();
+        factory.acceptRebalancer();
+        factory.acceptRebalancer();
+        assertEq(factory.rebalancer(), mallory);
+        // turning Balanced off is immediate
+        factory.setRebalancer(address(0));
+        assertEq(factory.rebalancer(), address(0));
+    }
 }

@@ -117,6 +117,7 @@ export const ERROR_SELECTORS: Record<string, { name: string; types: string[] }> 
   "0xc6d7752a": { name: "PotNotSold", types: ["address"] },
   "0xeb8d043a": { name: "PrecompileFailed", types: ["address"] },
   "0x949ffebe": { name: "QueueTooSmall", types: ["uint256"] },
+  "0xfb0f7c83": { name: "RebalancerNotDue", types: [] },
   "0x3ee5aeb5": { name: "ReentrancyGuardReentrantCall", types: [] },
   "0x7b8c231b": { name: "ResidualNav", types: [] },
   "0x4297a325": { name: "RoundNotOver", types: ["uint32"] },
