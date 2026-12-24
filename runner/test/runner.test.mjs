@@ -190,6 +190,17 @@ test("runner: queue refill pays the head first, then moves perp to spot, one mov
   assert.equal(calls[calls.length - 1][1], 210);
 });
 
+test("runner: a queue payout that reverts does not stop the round", async () => {
+  // processRedemptions reverts while the mark is more than 3% from spot (MarkOffSpot).
+  // Before, that threw out of the cycle and the cash refill never ran.
+  const state = makeState({ idleUsd: 90, queuedGrossUsd: 300, perpAccountValueUsd: 910 });
+  const { runner, calls, logs } = makeHarness({ state, fail: ["processRedemptions"] });
+  const result = await runner.runCycle();
+  assert.equal(result.status, "cash-move");
+  assert.ok(callNames(calls).includes("moveToSpot"));
+  assert.ok(logs.some((l) => l.event === "process-redemptions-failed"));
+});
+
 test("runner: a failed money move does not stop the hedge", async () => {
   // Excess idle cash plans a bridge, and leverage is below the band. The bridge
   // reverts; before the fix the whole cycle threw here and never hedged.

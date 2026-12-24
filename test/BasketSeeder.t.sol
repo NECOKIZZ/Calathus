@@ -345,6 +345,10 @@ contract BasketSeederTest is ZapFixture {
         vm.stopPrank();
         inv.executeSeed();
         assertTrue(factory.inverseLive(address(inv)));
+        // Its agent shorts the seed, so a buy isn't past the unhedged cap.
+        core.setExists(true);
+        inv.setAgent(0, address(this));
+        core.agentTradeUsd(-int256(inv.totalAssetsUsd()));
 
         // Now the basket can seed: target max(1 HYPE $40, $12 / 20% = $60) = $60.
         vm.prank(creator);
