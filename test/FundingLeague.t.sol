@@ -73,6 +73,14 @@ contract FundingLeagueTest is ZapFixture {
         league.sellPots(r, bs, mins, f);
     }
 
+    /// The keeper submits, the challenge window passes, anyone finalizes.
+    function settleAndFinalize(uint32 r, uint256[] memory prizes, bytes32 h) internal {
+        vm.prank(keeper);
+        league.settle(r, prizes, h);
+        vm.warp(block.timestamp + league.CHALLENGE_WINDOW());
+        league.finalizeRound(r);
+    }
+
     // ------------------------------------------------------------------ the week
     function test_a_stake_counts_from_the_next_round() public {
         toRound(1);
@@ -105,6 +113,11 @@ contract FundingLeagueTest is ZapFixture {
         uint256 creatorBefore = usdg.balanceOf(creator);
         vm.prank(keeper);
         league.settle(2, prizes, keccak256("inputs"));
+        assertEq(usdg.balanceOf(creator), creatorBefore, "nothing pays during the challenge window");
+        vm.expectRevert(abi.encodeWithSelector(FundingLeague.ChallengeOpen.selector, uint32(2)));
+        league.finalizeRound(2);
+        vm.warp(block.timestamp + 1 days);
+        league.finalizeRound(2);
         assertEq(usdg.balanceOf(creator) - creatorBefore, (pot - take) * 500 / 10_000, "creator gets 5% of the prize");
         // kemi staked 2/3 of v: 2/3 of the stakers' prize; tolu 1/3; ada (v2, lost) nothing
         vm.prank(kemi);
@@ -223,8 +236,7 @@ contract FundingLeagueTest is ZapFixture {
                 league.voidRound(r);
                 continue;
             }
-            vm.prank(keeper);
-            league.settle(r, prizes, bytes32(uint256(r)));
+            settleAndFinalize(r, prizes, bytes32(uint256(r)));
             if (r == 4) {
                 vm.prank(tolu);
                 league.unstake(ids[1]);
@@ -237,9 +249,11 @@ contract FundingLeagueTest is ZapFixture {
             vm.prank(owner[i]);
             league.unstake(ids[i]);
         }
-        // dust may stay behind (funding rounds up), never less than zero
-        assertLt(v.balanceOf(address(league)), 1e12);
-        assertLt(v2.balanceOf(address(league)), 1e12);
+        // what stays is round 7's pot (the leavers' funding for the day of it the challenge windows
+        // ran into) plus dust (funding rounds up), never less than zero
+        assertLt(v.balanceOf(address(league)), league.potShares(address(v), 7) + 1e12);
+        assertLt(v2.balanceOf(address(league)), league.potShares(address(v2), 7) + 1e12);
+        assertGe(v.balanceOf(address(league)), league.potShares(address(v), 7));
         assertLt(usdg.balanceOf(address(league)), 10, "prizes all paid out");
     }
 
@@ -258,5 +272,59 @@ contract FundingLeagueTest is ZapFixture {
         assertEq(league.leagueBasketCount(), 0);
         stakeAs(ada, v2, 2e18); // staking again puts it back
         assertEq(league.leagueBasketCount(), 1);
+    }
+
+    /// Audit 23 Dec, finding 2: the keeper could sell a pot for nothing (minUsdOut 0). The League now
+    /// never sells under 90% of the pot's value at the price adapter.
+    function test_a_pot_never_sells_under_ninety_percent() public {
+        toRound(1);
+        stakeAs(kemi, v, 60e18);
+        vm.warp(league.roundEnd(2) + 1);
+        vm.prank(keeper);
+        league.voidRound(1);
+        uint256 sh = league.potShares(address(v), 2);
+        uint256[] memory amts = v.previewRedeem(sh);
+        address[] memory ts = v.tokens();
+        uint256 value;
+        for (uint256 i; i < ts.length; ++i) {
+            (uint256 px,) = factory.priceAdapter().priceOf(ts[i]);
+            value += amts[i] * px / 1e18;
+        }
+        sellAll(2); // minimum 0 passed
+        assertGe(league.potUsdOf(2) * 1e12, value * 9_000 / 10_000, "sold at 90% or better");
+    }
+
+    /// Audit 23 Dec, finding 2: prizes the keeper submits wait a day; the owner can send them back,
+    /// and nothing pays until then.
+    function test_owner_can_challenge_prizes_before_they_pay() public {
+        toRound(1);
+        uint256 k = stakeAs(kemi, v, 60e18);
+        stakeAs(ada, v2, 4e18);
+        vm.warp(league.roundEnd(2) + 1);
+        vm.prank(keeper);
+        league.voidRound(1);
+        sellAll(2);
+        uint256 pot = league.potUsdOf(2);
+        uint256 take = pot * 1000 / 10_000;
+        uint256[] memory bad = new uint256[](2);
+        bad[league.leagueBaskets(0) == address(v2) ? 0 : 1] = pot - take; // all to the loser
+        vm.prank(keeper);
+        league.settle(2, bad, keccak256("bad"));
+        vm.prank(keeper);
+        vm.expectRevert(abi.encodeWithSelector(FundingLeague.WrongRound.selector, uint32(2)));
+        league.voidRound(2); // a submitted round only voids after a challenge
+        vm.prank(kemi);
+        vm.expectRevert();
+        league.challenge(2);
+        league.challenge(2);
+        vm.warp(block.timestamp + 1 days);
+        vm.expectRevert(abi.encodeWithSelector(FundingLeague.NotProposed.selector, uint32(2)));
+        league.finalizeRound(2);
+        uint256[] memory good = new uint256[](2);
+        good[league.leagueBaskets(0) == address(v) ? 0 : 1] = pot - take;
+        settleAndFinalize(2, good, keccak256("good"));
+        vm.prank(kemi);
+        assertGt(league.claim(k), 0, "the real winner is paid");
+        assertEq(usdg.balanceOf(address(league)) <= 2, true, "every dollar of the pot went out but rounding");
     }
 }

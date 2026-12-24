@@ -6,7 +6,9 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
+import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
 import {BasketVault} from "./BasketVault.sol";
+import {IPriceAdapter} from "./interfaces/IPriceAdapter.sol";
 
 interface IZapOut {
     function zapOut(address basket, uint256 shares, uint16[] calldata firstBps, uint256 minUsdOut, address receiver)
@@ -16,6 +18,7 @@ interface IZapOut {
 
 interface IFactoryBaskets {
     function isBasket(address) external view returns (bool);
+    function priceAdapter() external view returns (IPriceAdapter);
 }
 
 /// @title FundingLeague: stake basket shares, pay a small funding fee, win the week (spec §4).
@@ -34,7 +37,10 @@ interface IFactoryBaskets {
 /// - **Leaving:** unstake any time. Funding stops at once, pro rata. You give up the prizes of rounds
 ///   not yet settled, and your share of them goes to the others in your basket.
 /// - **Void:** the keeper may void a round (e.g. fewer than 4 eligible baskets, a paused token), and
-///   anyone may once it's 3 days past its end unsettled. A void round charges no funding, except in a
+///   anyone may once it's 3 days past its end unsettled.
+/// - **Safeguards (audit 23 Dec):** a pot never sells for under 90% of its value at the factory's
+///   price adapter, whatever minimum the keeper passes; and prizes wait a day after the keeper
+///   submits them, during which the owner can send them back (`challenge`). Anyone finalizes after. A void round charges no funding, except in a
 ///   basket whose pot was already sold before the void: those dollars roll into the next round's pot.
 /// Rounds are fixed weeks from `genesis` (a Monday at the US open, 13:30 UTC).
 contract FundingLeague is Ownable, ReentrancyGuard {
@@ -47,6 +53,8 @@ contract FundingLeague is Ownable, ReentrancyGuard {
     uint256 public constant TAKE_BPS = 1_000; //        10% of the pot: 5% protocol, 5% season
     uint256 public constant CREATOR_BPS = 500; //       5% of a winning basket's prize
     uint256 public constant MAX_BASKETS = 200; //       baskets that can be in the League at once (settlement loops them)
+    uint256 public constant MIN_OUT_BPS = 9_000; //     a pot never sells for under 90% of its value at the price adapter
+    uint256 public constant CHALLENGE_WINDOW = 1 days; // submitted prizes wait this long before they pay
 
     IERC20 public immutable usd;
     address public immutable factory;
@@ -87,10 +95,14 @@ contract FundingLeague is Ownable, ReentrancyGuard {
     enum Status {
         OPEN,
         SETTLED,
-        VOID
+        VOID,
+        PROPOSED // prizes submitted, waiting out the challenge window
     }
 
     mapping(uint32 => Status) public status;
+    mapping(uint32 => uint256) public proposedAt; //                   when the keeper submitted round r's prizes
+    mapping(uint32 => bytes32) public proposedHash; //                 their inputs hash
+    mapping(address => mapping(uint32 => uint256)) public cutFor; //   the creator's 5%, paid when the round finalizes
     uint32 public finalizedThrough; // every round up to here is settled or void (rounds start at 1)
 
     event Staked(uint256 indexed id, address indexed owner, address indexed basket, uint256 shares, uint32 start);
@@ -98,6 +110,8 @@ contract FundingLeague is Ownable, ReentrancyGuard {
     event Claimed(uint256 indexed id, address indexed owner, uint256 usdPaid, uint256 fundingPaid);
     event PotSold(uint32 indexed round, address indexed basket, uint256 shares, uint256 usdOut);
     event Settled(uint32 indexed round, uint256 potUsd, uint256 take, bytes32 inputsHash);
+    event Proposed(uint32 indexed round, uint256 potUsd, bytes32 inputsHash, uint256 payableAt);
+    event Challenged(uint32 indexed round);
     event Voided(uint32 indexed round, address by);
     event KeeperSet(address keeper);
     event Pruned(address indexed basket);
@@ -113,6 +127,9 @@ contract FundingLeague is Ownable, ReentrancyGuard {
     error BadPrizes();
     error TooManyBaskets();
     error PotNotSold(address basket);
+    error NoPrice(address token);
+    error NotProposed(uint32 round);
+    error ChallengeOpen(uint32 round);
 
     constructor(
         address owner_,
@@ -322,19 +339,21 @@ contract FundingLeague is Ownable, ReentrancyGuard {
             sold[b][r] = true;
             uint256 sh = potShares(b, r);
             if (sh == 0) continue;
+            uint256 floor = _floorUsd(b, sh);
             IERC20(b).forceApprove(address(zap), sh);
-            uint256 out = zap.zapOut(b, sh, firstBps[i], minUsdOut[i], address(this));
+            uint256 out = zap.zapOut(b, sh, firstBps[i], minUsdOut[i] > floor ? minUsdOut[i] : floor, address(this));
             potUsdOf[r] += out;
             emit PotSold(r, b, sh, out);
         }
     }
 
-    /// @notice Keeper, step 2: once every pot of round `r` is sold, pay the prizes the engine computed.
+    /// @notice Keeper, step 2: once every pot of round `r` is sold, submit the prizes the engine computed.
+    /// They pay out after CHALLENGE_WINDOW (`finalizeRound`); until then the owner can send them back.
     /// @param prizes     dollars per League basket (in `leagueBaskets` order), before the creator's 5%
     /// @param inputsHash a hash of the published inputs (prices, stakes, baskets), so anyone can recompute
     function settle(uint32 r, uint256[] calldata prizes, bytes32 inputsHash) external nonReentrant {
         if (msg.sender != keeper) revert NotKeeper();
-        if (r != finalizedThrough + 1) revert WrongRound(r);
+        if (r != finalizedThrough + 1 || status[r] != Status.OPEN) revert WrongRound(r);
         if (block.timestamp < roundEnd(r)) revert RoundNotOver(r);
         uint256 n = leagueBaskets.length;
         if (prizes.length != n) revert BadPrizes();
@@ -352,23 +371,74 @@ contract FundingLeague is Ownable, ReentrancyGuard {
             if (eligible[b][r] == 0) revert BadPrizes(); // only baskets with counted stake can win
             uint256 cut = prizes[i] * CREATOR_BPS / 10_000;
             prizeFor[b][r] = prizes[i] - cut;
+            cutFor[b][r] = cut;
             sum += prizes[i];
-            if (cut != 0) usd.safeTransfer(BasketVault(b).creator(), cut);
         }
         // conservation: every dollar of the pot is either a prize or the take
         if (sum + take != potUsd) revert BadPrizes();
+        status[r] = Status.PROPOSED;
+        proposedAt[r] = block.timestamp;
+        proposedHash[r] = inputsHash;
+        emit Proposed(r, potUsd, inputsHash, block.timestamp + CHALLENGE_WINDOW);
+    }
+
+    /// @notice Pay a submitted round once its challenge window is over: creators' cuts and the take
+    /// go out, and stakers can claim. Anyone may call it.
+    function finalizeRound(uint32 r) external nonReentrant {
+        if (r != finalizedThrough + 1 || status[r] != Status.PROPOSED) revert NotProposed(r);
+        if (block.timestamp < proposedAt[r] + CHALLENGE_WINDOW) revert ChallengeOpen(r);
+        uint256 n = leagueBaskets.length;
+        for (uint256 i; i < n; ++i) {
+            address b = leagueBaskets[i];
+            uint256 cut = cutFor[b][r];
+            if (cut != 0) usd.safeTransfer(BasketVault(b).creator(), cut);
+        }
+        uint256 potUsd = potUsdOf[r];
+        uint256 take = potUsd * TAKE_BPS / 10_000;
         uint256 half = take / 2;
         if (half != 0) usd.safeTransfer(feeTo, half);
         if (take - half != 0) usd.safeTransfer(season, take - half);
         status[r] = Status.SETTLED;
         finalizedThrough = r;
-        emit Settled(r, potUsd, take, inputsHash);
+        emit Settled(r, potUsd, take, proposedHash[r]);
+    }
+
+    /// @notice Owner: send back prizes submitted for round `r` before they pay. The pots stay sold; the
+    /// keeper submits again (or voids the round).
+    function challenge(uint32 r) external onlyOwner nonReentrant {
+        if (status[r] != Status.PROPOSED) revert NotProposed(r);
+        uint256 n = leagueBaskets.length;
+        for (uint256 i; i < n; ++i) {
+            address b = leagueBaskets[i];
+            prizeFor[b][r] = 0;
+            cutFor[b][r] = 0;
+        }
+        status[r] = Status.OPEN;
+        proposedAt[r] = 0;
+        emit Challenged(r);
+    }
+
+    /// The least a pot of `sh` shares of `b` may sell for: MIN_OUT_BPS of what its holdings are worth
+    /// at the factory's price adapter, in the League's dollar token.
+    function _floorUsd(address b, uint256 sh) private view returns (uint256) {
+        IPriceAdapter pa = IFactoryBaskets(factory).priceAdapter();
+        address[] memory ts = BasketVault(b).tokens();
+        uint256[] memory amts = BasketVault(b).previewRedeem(sh);
+        uint256 v; // USD, 18 decimals
+        for (uint256 i; i < ts.length; ++i) {
+            if (amts[i] == 0) continue;
+            (uint256 px, bool ok) = pa.priceOf(ts[i]);
+            if (!ok || px == 0) revert NoPrice(ts[i]);
+            v += Math.mulDiv(amts[i], px, 10 ** IERC20Metadata(ts[i]).decimals());
+        }
+        return Math.mulDiv(v, MIN_OUT_BPS, 10_000 * 10 ** (18 - IERC20Metadata(address(usd)).decimals()));
     }
 
     /// @notice Void the next round to finalize: the keeper any time after it ends, anyone once it's
     /// SETTLE_WINDOW past its end. Its funding isn't charged; what leavers paid rolls to the next round.
     function voidRound(uint32 r) external nonReentrant {
-        if (r != finalizedThrough + 1) revert WrongRound(r);
+        // a submitted round voids only after the owner challenges it
+        if (r != finalizedThrough + 1 || status[r] == Status.PROPOSED) revert WrongRound(r);
         if (block.timestamp < roundEnd(r)) revert RoundNotOver(r);
         if (msg.sender != keeper && block.timestamp < roundEnd(r) + SETTLE_WINDOW) revert TooEarlyToVoid(r);
         uint256 n = leagueBaskets.length;
