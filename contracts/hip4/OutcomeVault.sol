@@ -61,6 +61,8 @@ contract OutcomeVault is ERC20, ReentrancyGuard {
     uint256 public constant FILL_WAIT_SECS = 20; // Resolve waits at least 20 s before measuring
     uint64 public constant FILL_WAIT_L1 = 10;
     uint256 public constant LANDING_GRACE = 2 minutes;
+    uint256 public constant STUCK_AFTER = 6 hours; // a bridge still short after this is taken as lost, so the vault moves on
+    uint256 public constant MAX_SPREAD_PX = 5e6; // priceChecked: a bid counts only with an ask within 5 cents
     uint256 public constant ACTIVATION_SLACK_USD = 1e6; // Core may keep $1 to open a new account
     uint8 internal constant STATUS_TRADING = 1;
     uint8 internal constant STATUS_SETTLED = 2; // 2 right after settlement, 3 later (measured)
@@ -132,6 +134,10 @@ contract OutcomeVault is ERC20, ReentrancyGuard {
     uint256 public payoutPerUnitWad; // USDC (6 dec) per token unit, times 1e18
     uint256 public settlementPool; // USDC still owed to holders
 
+    // USDC a payout couldn't deliver (USDC blocks the receiver), still counted in evmBooked
+    // and claimed with claimOwed, so one blocked receiver can't stall poke for everyone.
+    mapping(address => uint256) public owed;
+
     event Requested(uint256 indexed id, address indexed owner, bool isBuy, uint256 amount, uint64 limitPx);
     event Cancelled(uint256 indexed id, address indexed owner, uint256 amount);
     event Returned(uint256 indexed id, address indexed owner, uint256 amount);
@@ -146,6 +152,9 @@ contract OutcomeVault is ERC20, ReentrancyGuard {
     event SettlementFinalized(uint256 poolUsd, uint256 supply);
     event RedeemedSettled(address indexed owner, uint256 units, uint256 usd);
     event BuysPaused(bool paused);
+    event SetAside(address indexed receiver, uint256 usd);
+    event OwedClaimed(address indexed receiver, address to, uint256 usd);
+    event BridgeLost(bool toCore, uint256 usd);
 
     error NotFactory();
     error AlreadyInitialized();
@@ -274,10 +283,26 @@ contract OutcomeVault is ERC20, ReentrancyGuard {
         }
     }
 
+    /// Pay, or set the money aside for `to` if USDC won't deliver it. Set-aside USDC stays in
+    /// evmBooked (it is still here) until claimed.
     function _payUsd(address to, uint256 usd) internal {
         if (usd == 0) return;
+        if (usdc.trySafeTransfer(to, usd)) {
+            evmBooked -= usd;
+        } else {
+            owed[to] += usd;
+            emit SetAside(to, usd);
+        }
+    }
+
+    /// Collect USDC set aside for you when a payout couldn't reach you.
+    function claimOwed(address to) external nonReentrant returns (uint256 usd) {
+        usd = owed[msg.sender];
+        if (usd == 0) revert BadAmount();
+        owed[msg.sender] = 0;
         evmBooked -= usd;
         usdc.safeTransfer(to, usd);
+        emit OwedClaimed(msg.sender, to, usd);
     }
 
     // ----------------------------------------------------------------- poke
@@ -303,7 +328,7 @@ contract OutcomeVault is ERC20, ReentrancyGuard {
         if (p == Phase.IDLE) return !settled && _hasOpen();
         if (p == Phase.BRIDGE_IN) return _bridgeInLanded() || block.timestamp >= sentAt + LANDING_GRACE;
         if (p == Phase.ORDER) return _orderDone();
-        return _bridgeOutLanded() || _bridgeOutDropped();
+        return _bridgeOutLanded() || _bridgeOutDropped() || block.timestamp >= sentAt + STUCK_AFTER;
     }
 
     function _hasOpen() internal view returns (bool) {
@@ -507,9 +532,16 @@ contract OutcomeVault is ERC20, ReentrancyGuard {
         uint256 want8 = batchTotal * USDC_TO_CORE;
         if (arrived8 < want8) {
             // A new Core account can cost $1 to open; after the grace period take what landed.
+            // A deposit HyperCore never credits used to wedge the vault for good (settlement
+            // included); after STUCK_AFTER whatever landed is taken, even nothing, the
+            // shortfall is the batch's loss in proportion, and the fee reserve goes back.
             bool late = block.timestamp >= sentAt + LANDING_GRACE;
-            if (!late || arrived8 == 0 || arrived8 + ACTIVATION_SLACK_USD * USDC_TO_CORE < want8) revert Busy();
+            bool stuck = block.timestamp >= sentAt + STUCK_AFTER;
+            if (!stuck && (!late || arrived8 == 0 || arrived8 + ACTIVATION_SLACK_USD * USDC_TO_CORE < want8)) {
+                revert Busy();
+            }
             uint256 lost = (want8 - arrived8 + USDC_TO_CORE - 1) / USDC_TO_CORE;
+            if (stuck) emit BridgeLost(true, lost);
             batchTotal -= lost;
             _shrinkAmts(lost);
         }
@@ -662,6 +694,17 @@ contract OutcomeVault is ERC20, ReentrancyGuard {
             uint256 usd = outUsd;
             outUsd = 0;
             _sendOut(usd); // try again
+        } else if (block.timestamp >= sentAt + STUCK_AFTER) {
+            // Debited on Core and still not here: pay out what arrived, so the queue and
+            // settlement don't wait forever on it.
+            uint256 bal = usdc.balanceOf(address(this));
+            uint256 arrived = bal > evmBooked ? bal - evmBooked : 0;
+            if (arrived < outUsd) {
+                emit BridgeLost(false, outUsd - arrived);
+                outUsd = arrived;
+            }
+            evmBooked += outUsd;
+            _finishBatch();
         } else {
             revert Busy();
         }
@@ -774,13 +817,16 @@ contract OutcomeVault is ERC20, ReentrancyGuard {
 
     // ----------------------------------------------------------------- views
     /// Price of one whole token for a basket or the app: the best bid before settlement (what the
-    /// share sells for), the fixed payout after. ok is false without a bid or while settling.
+    /// share sells for), the fixed payout after. ok is false while settling, or unless the book
+    /// has both sides within 5 cents: a lone bid can be moved by one order (audit 23 Dec: a bid
+    /// pushed 0.01 -> 0.89 marked the token at 0.89), and an ask beside it makes that a price
+    /// someone can sell into.
     function priceChecked() external view returns (uint256 usdWad, bool ok) {
         // USDC units per token unit, both 6 decimals, so the wad is also dollars per whole token
         if (settled) return (payoutPerUnitWad, true);
         if (settling) return (0, false);
-        try reader.outcomeBbo(encoding) returns (uint64 bid, uint64) {
-            return (uint256(bid) * 1e10, bid != 0);
+        try reader.outcomeBbo(encoding) returns (uint64 bid, uint64 ask) {
+            return (uint256(bid) * 1e10, bid != 0 && ask > bid && ask - bid <= MAX_SPREAD_PX);
         } catch {
             return (0, false);
         }
