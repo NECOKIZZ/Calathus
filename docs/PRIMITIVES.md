@@ -29,7 +29,7 @@ Five primitives are kept, nine wait, and eight are dropped. Four of the five kep
 
 | # | Primitive | Comes from | Verdict | Why, in one line |
 | --- | --- | --- | --- | --- |
-| 1 | **Yield basket**: stocks plus their own inverse tokens, earning funding and dividends with prices cancelled out | Basis, Ported, old §11 dividend dollar | **Keep, build first** | A basis vault made from core tokens alone; no new contract, no outside operator |
+| 1 | **Yield basket**: stocks plus their own inverse tokens, earning funding and dividends with prices cancelled out; pay in dollars, hold the basket token | Basis, Ported, old §11 dividend dollar, Equinur (§3.1.1) | **Keep, build first** | A basis vault made from core tokens alone; no new contract, no outside operator |
 | 2 | **Pair and inverse-basket templates** | LiquidV pairs and inverse tokens, old §12 | **Keep** | Already possible as Rebalancer baskets; ship as one-tap presets |
 | 3 | **Funding League**: stake basket tokens, best baskets of the week win the pot | Tradion, old §4 | **Keep** | The fun layer, already designed and tested; now scores any eligible basket token |
 | 4 | **Managed baskets**: a creator or an AI agent moves the weights within hard limits | LiquidV trader tokens, Tradion agents | **Keep, after the League** | The Calathus version of a trader token, earning the performance fee |
@@ -37,7 +37,7 @@ Five primitives are kept, nine wait, and eight are dropped. Four of the five kep
 | 6 | Bounce Tech leveraged tokens inside a basket | Bounce Tech | Later | The only way leverage comes in; needs a readable price and a Bounce token for the stock |
 | 7 | Hearth and Steady 2x (leverage on any basket, in kind) | Old §5 and §6 | Later | Leverage is out for now; the jump problem is still open |
 | 8 | Fixed and variable split of the yield basket | Tokos | Later | Needs months of funding history first |
-| 9 | A $1 token on the yield basket | Ethena, Basis | Later | Adds a peg to defend; the share version comes first |
+| 9 | A $1 token on the yield basket | Ethena, Basis, Equinur’s eqUSD | Later | Adds a peg to defend; the basket token itself is the deposit receipt (§3.1.1) |
 | 10 | Pools for basket tokens on a DEX, with an auto-hedged LP | Idea #2 | Later | Zaps already enter at value; a pool matters once tokens are bought on other apps |
 | 11 | Reward for early seeders | LiquidV conviction reward | Later | You chose no early-backer reward in v1 |
 | 12 | A kHYPE slice in the yield basket | Idea #17 | Later | Keeps income coming when stock funding turns negative; adds a depeg risk |
@@ -78,6 +78,37 @@ Five primitives are kept, nine wait, and eight are dropped. Four of the five kep
 **Revenue.** The 10% performance fee applies, because it is a Rebalancer basket, and here the gain is the income. On $100,000 earning 5.5%, the fee is about $550 a year: $275 to the treasury and $275 to the creator. Zaps add 0.20% each way to the treasury.
 
 **Left out of v1:** a reserve fund for negative weeks (nothing to fund it from without a new fee) and tilting weights toward stocks whose shorts earn most (that needs a managed basket, §3.4).
+
+### 3.1.1 Dollars in, basket token out (what Equinur adds)
+
+Equinur (equinur.xyz, on Ink’s testnet, read 23 Dec 2026) runs the same trade as a vault: you deposit USDT0 and get **eqUSD**, a vault share. The vault holds tokenized stocks and gold (xStocks, XAUT), shorts the same size on Nado’s perps, and collects the funding. Calathus already has every piece of that trade as tokens: the spot token, the inverse token (which holds the short) and the basket that holds both. So the Calathus version needs no dollar token of its own.
+
+**What it is.** You pay USDC (or HYPE) and get the yield basket’s token. The zap router, or the fill desk on Elysium, buys each stock and its inverse token at the basket’s weights and mints the basket to you. To leave, you redeem the basket in kind, or zap out to USDC. The basket token is the receipt; there is no eqUSD-style dollar token, no second vault and no operator holding the money.
+
+**Does a stock plus its inverse token really net out?** Over one day, almost exactly. Over longer, only as well as the basket keeps its legs equal:
+
+- **Within a day:** the inverse token resets to −1× at each US close. With equal legs at the reset, a 3% move gains 3% on one leg and loses 3% on the other, so the basket stays where it was.
+- **Between basket rebalances:** a move pulls the legs apart: after a 10% rise they sit near 55/45, so the basket is about 10% long until it trades back. With the rebalancer’s 2-point band, the net exposure stays within about ±4% of the basket’s value before a trade, so small moves aren’t hedged exactly.
+- **Spot against perp:** the spot token and the perp the inverse token shorts don’t always print the same price, above all on weekends, when the spot token barely trades and the perp runs 24/7. That gap (the basis) moves the basket a little either way.
+- **Costs:** each trade back to 50/50 pays the keeper’s discount (0.5% of the part traded, at most 1%); each zap pays 0.25%; the inverse token keeps its own fees; and the 10% performance fee applies to the gain. The inverse token holds about 10% of its money as cash for sales, which earns nothing.
+
+So it is market neutral to within the band and the basis, not to the cent, and the app should say that in those words.
+
+**Where the yield comes from.**
+
+- **Funding, on the short half.** When longs pay shorts, the inverse token’s short receives funding and its value rises. At Hyperliquid’s baseline rate, about 11% a year, that is about 5.5% a year on the whole basket before costs (§3.1). When funding turns negative, the basket pays it.
+- **Dividends, on the spot half,** where the stock token passes them on (xStocks reinvest them into the token).
+- **Nothing else.** It is not a lending yield and not a token reward. The listing rule in §3.1 (positive funding over 30 days) is what keeps the average positive; Equinur’s “entry bar” of 5% APR after costs is the same idea. Equinur rotates between stocks by funding; on Calathus that is a managed basket (§3.4) within its weight limits, not the plain yield basket.
+
+**Three things to copy into the app**, for this basket and for every iToken and Balanced basket:
+
+1. **Paper and onchain, labelled apart.** Equinur marks every simulated figure “paper” and keeps it beside, never inside, the figures it reads onchain (TVL, share price, NAV). Calathus should do the same: a modelled yield says “model”, an example says “example”, and only a figure read from the chain sits under a Live mark. This is also the audit’s finding on the preview (PR 55, item 10).
+2. **A safety panel.** One card with: the contract address; whether the kill switch is armed (an iToken’s breaker, the factory’s pause); who can move the money (which key executes the short, which keeper fills and rebalances); the way out (redeem in kind, always open); and the limits that apply (the rebalance band, the keeper’s discount, the inverse token’s cash target, the price deviation bound).
+3. **An engine table.** Read-only rows, one per holding: its weight now and its target, the funding it earns (24 hours and 7 days), the spot-to-perp basis, the short behind it, and what the rebalancer would do next and why (in band, sell, buy, waiting on a price). Equinur labels this “Read only · the engine decides”; on Calathus it is the rebalancer’s own check, shown before it runs.
+
+Equinur also pauses at weekends (“weekend guard”) and has an assistant that “prepares, never signs”. The weekend case matters here too: the yield basket’s rebalances already wait for US market hours (§3.1); the panel should show that the basket is waiting, rather than look stuck.
+
+**Doable today?** The basket and the zap in are; the UI pieces are app work. The fill desk and rebalancer this needs on Elysium are in PR 21, under review.
 
 ### 3.2 Pair and inverse-basket templates
 
@@ -241,8 +272,9 @@ That is about $12,800 a year. The sizes are made up to show the shape: the zap f
 - LiquidV: home page and llms.txt, read 16 Dec 2026 (pairs “not open yet”; prediction markets on the roadmap; trader tokens and baskets live), and its docs pages on fees, price and backing, and the conviction reward.
 - Bounce Tech docs, read 16 Dec 2026: rebalancing bands, including its 2x S&P 500 token.
 - Basis (usebasis.xyz) and Tokos (tokos.tech), as read for the research doc on 16 Dec 2026.
+- Equinur app (equinur.xyz/app), read 23 Dec 2026 on Ink’s testnet: the eqUSD vault, its paper and onchain figures, its safety panel, and its read-only allocation table.
 
-All four outside projects are unaudited. Funding rates and book depth move hour by hour.
+All five outside projects are unaudited. Funding rates and book depth move hour by hour.
 
 ---
 
