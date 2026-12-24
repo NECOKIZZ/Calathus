@@ -32,7 +32,7 @@ abstract contract ZapFixture is Test {
         factory.setHypePriceUsd18(40e18);
         usdg = new MockStock("Global Dollar", "USDG", 6);
         zap = new ZapRouter(address(this), usdg, address(factory), IPoolManager(address(0)), treasury);
-        factory.setZapper(address(zap));
+        factory.setZapper(address(zap), true);
         string[3] memory names = ["NVDA", "SPY", "TSLA"];
         for (uint256 i; i < 3; ++i) {
             st[i] = new MockStock(names[i], names[i], 18);

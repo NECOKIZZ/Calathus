@@ -87,7 +87,7 @@ console.log(`\n${priced} of ${listed.length} priced right now (a stale or paused
   if (!d.zap) {
     console.log(`\nzap router (${pools.dollar.symbol})`);
     d.zap = await deploy("ZapRouter            ", Zap, [account.address, getAddress(pools.dollar.token), d.factory, getAddress(pools.poolManager), feeTo]);
-    await send("factory setZapper (create with USDG)", { address: d.factory, abi: Factory.abi, functionName: "setZapper", args: [d.zap] });
+    await send("factory setZapper (create with USDG)", { address: d.factory, abi: Factory.abi, functionName: "setZapper", args: [d.zap, true] });
     d.dollar = { symbol: pools.dollar.symbol, token: getAddress(pools.dollar.token), decimals: pools.dollar.decimals };
     d.feeTo = feeTo;
     writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");

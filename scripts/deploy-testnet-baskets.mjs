@@ -105,7 +105,7 @@ if (!d.zap) {
   d.zap = await deploy("ZapRouter            ", Zap, [account.address, usdc, d.factory, "0x0000000000000000000000000000000000000000", feeTo]);
   d.feeTo = feeTo;
   save();
-  await send("factory setZapper", { address: d.factory, abi: Factory.abi, functionName: "setZapper", args: [d.zap] });
+  await send("factory setZapper", { address: d.factory, abi: Factory.abi, functionName: "setZapper", args: [d.zap, true] });
 }
 if (!d.seeder) {
   d.seeder = await deploy("BasketSeeder         ", Seeder, [usdc, d.factory, d.zap]);
