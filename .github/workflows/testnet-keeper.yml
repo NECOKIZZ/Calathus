@@ -1,0 +1,55 @@
+# TESTNET ONLY. Keeps the HyperEVM testnet prices fresh from GitHub's runners, so the live testnet
+# site keeps working when no other machine runs the keeper. Each run keeps the keeper going for just
+# under 6 hours (scripts/testnet-helpers.mjs restarts it if it stops, and alerts on stale prices);
+# a run is queued every hour and starts as soon as the one before ends, so a late or skipped schedule
+# leaves no gap beyond the few minutes the next run needs to install.
+#
+# Needs the repository secret TESTNET_KEEPER_KEY: the key of a wallet that is only the price reader's
+# keeper (reader.setKeeper), never an owner of the factory or anything else: this key lives in a
+# GitHub secret. The factory's daily HYPE price stays with the factory's owner. ALERT_WEBHOOK is optional.
+name: testnet keeper
+
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: testnet-keeper
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  keeper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: Check the key is set
+        env:
+          KEY: ${{ secrets.TESTNET_KEEPER_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then echo "::warning title=testnet keeper not running::TESTNET_KEEPER_KEY is not set, so this run did nothing and testnet prices are not being kept fresh from here."; exit 0; fi
+          echo "HAS_KEY=1" >> "$GITHUB_ENV"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: env.HAS_KEY == '1'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: env.HAS_KEY == '1'
+        with:
+          node-version: 22
+          cache: npm
+      - if: env.HAS_KEY == '1'
+        run: npm ci
+      - if: env.HAS_KEY == '1'
+        run: npx hardhat build
+      - name: Run the keeper
+        if: env.HAS_KEY == '1'
+        env:
+          HELPERS: keeper
+          KEEPER_KEY: ${{ secrets.TESTNET_KEEPER_KEY }}
+          ALERT_WEBHOOK: ${{ secrets.ALERT_WEBHOOK }}
+          RUN_FOR_MIN: "345"
+        run: node scripts/testnet-helpers.mjs
