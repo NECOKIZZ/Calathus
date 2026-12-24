@@ -20,7 +20,9 @@ import {
     MockCoreUserExistsPrecompile,
     MockPosition2Precompile,
     MockRevertingPrecompile,
-    MockEmptyPrecompile
+    MockEmptyPrecompile,
+    MockClockPrecompile,
+    MockClockDownPrecompile
 } from "../contracts/mocks/MockPrecompiles.sol";
 
 /// ElysiumL1Reader against etched precompile mocks at the real EL1Read addresses.
@@ -38,6 +40,7 @@ contract ElysiumL1ReaderTest is Test {
     address constant MARGIN_SUMMARY = 0x000000000000000000000000000000000000080F;
     address constant CORE_USER_EXISTS = 0x0000000000000000000000000000000000000810;
     address constant POSITION2 = 0x0000000000000000000000000000000000000813;
+    address constant CLOCK = 0x0000000000000000000000000000000000000E15;
 
     address user = address(0xBEEF);
     HyperCoreAccountReader accountReader;
@@ -56,6 +59,7 @@ contract ElysiumL1ReaderTest is Test {
         vm.etch(MARGIN_SUMMARY, address(new MockAccountMarginSummaryPrecompile()).code);
         vm.etch(CORE_USER_EXISTS, address(new MockCoreUserExistsPrecompile()).code);
         vm.etch(POSITION2, address(new MockPosition2Precompile()).code);
+        vm.etch(CLOCK, address(new MockClockPrecompile()).code);
         // Main-dex SOL, as measured on 99801: read index 0, asset id 0, dex 0, szDecimals 2,
         // no spot pair configured.
         accountReader = new HyperCoreAccountReader(
@@ -69,16 +73,16 @@ contract ElysiumL1ReaderTest is Test {
     function test_market_reads_and_core_time() public view {
         (uint64 px, uint64 t) = reader.spotPx(702);
         assertEq(px, 141_490_000);
-        assertEq(t, 1_800_000_000);
+        assertEq(t, 1_799_999_998, "the pin's HyperCore time, not the block's");
 
         (uint64 bid, uint64 ask, uint64 bt) = reader.spotBbo(702);
         assertEq(bid, 141_400_000);
         assertEq(ask, 141_580_000);
-        assertEq(bt, 1_800_000_000);
+        assertEq(bt, 1_799_999_998);
 
         (uint64 oracle, uint64 ot) = reader.oraclePx(0);
         assertEq(oracle, 603_750); // SOL $60.3750 at assumed 4 decimals
-        assertEq(ot, 1_800_000_000);
+        assertEq(ot, 1_799_999_998);
 
         (uint64 mark,) = reader.markPx(0);
         assertEq(mark, 141_490); // mock value; scaling is the caller's config
@@ -148,7 +152,7 @@ contract ElysiumL1ReaderTest is Test {
         assertEq(s.markPx, uint256(141_490) * 10 ** 14);
         assertEq(s.spotPx, 0); // no spot pair configured: tracking spot check skips
         assertEq(s.l1Block, 1_263_283_127);
-        assertEq(s.coreTime, 1_800_000_000);
+        assertEq(s.coreTime, 1_799_999_998);
         assertTrue(reader.coreUserExists(user));
         assertTrue(reader.verifyMarket());
     }
@@ -260,5 +264,36 @@ contract ElysiumL1ReaderTest is Test {
         IElysiumAccountReader account = IElysiumAccountReader(address(reader));
         assertTrue(account.isLive());
         assertTrue(account.coreUserExists(user));
+    }
+
+    // -------------------------------------------------------------- the clock (0xE15)
+
+    /// CEO verification, 24 Dec: coreTime = block.timestamp was illusory freshness. On Elysium it is
+    /// now the pinned snapshot's HyperCore time, and a clock reporting DOWN makes every price stale.
+    function test_clock_down_makes_prices_stale_and_not_live() public {
+        HyperCorePriceAdapter adapter = new HyperCorePriceAdapter(address(this), IHyperCoreReader(address(reader)));
+        address token = address(0x570C);
+        adapter.setMarket(
+            token,
+            HyperCorePriceAdapter.Market({
+                spotIndex: 702, spotPxDecimals: 6, maxSpreadBps: 100, maxAge: 300,
+                hasRef: false, refAsset: 0, refPxDecimals: 0, maxDeviationBps: 0, set: false
+            })
+        );
+        (, bool ok) = adapter.priceOf(token);
+        assertTrue(ok);
+        vm.etch(CLOCK, address(new MockClockDownPrecompile()).code);
+        (, uint64 t) = reader.spotPx(702);
+        assertEq(t, 0, "DOWN: no time, so no fresh price");
+        (, ok) = adapter.priceOf(token);
+        assertFalse(ok);
+        assertFalse(reader.isLive());
+    }
+
+    function test_no_clock_reverts_reads() public {
+        vm.etch(CLOCK, address(new MockRevertingPrecompile()).code);
+        vm.expectRevert(abi.encodeWithSelector(ElysiumL1Reader.PrecompileFailed.selector, CLOCK));
+        reader.spotPx(702);
+        assertFalse(reader.isLive());
     }
 }

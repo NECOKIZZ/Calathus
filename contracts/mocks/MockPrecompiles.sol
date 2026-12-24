@@ -216,3 +216,31 @@ contract MockSolPerpAssetInfoPrecompile {
         }
     }
 }
+
+/// @notice Elysium's clock and pin oracle at 0xE15 (status()), per the EL1Read contract specs:
+/// (uint8 status, uint8 reason, uint64 since, uint64 coreHeight, uint64 coreTimeMs,
+/// uint64 blocksSincePin, uint64 coreAgeMs, uint64 epoch). LIVE, pinned 2 seconds ago.
+contract MockClockPrecompile {
+    fallback() external {
+        uint64 nowMs = uint64(block.timestamp) * 1000;
+        bytes memory out = abi.encode(
+            uint8(0), uint8(0), uint64(0), uint64(826_044_463), nowMs - 2000, uint64(3), uint64(2000), uint64(1)
+        );
+        assembly {
+            return(add(out, 32), mload(out))
+        }
+    }
+}
+
+/// @notice The same clock reporting DOWN with a pin ten minutes old.
+contract MockClockDownPrecompile {
+    fallback() external {
+        uint64 nowMs = uint64(block.timestamp) * 1000;
+        bytes memory out = abi.encode(
+            uint8(2), uint8(1), uint64(0), uint64(826_000_000), nowMs - 600_000, uint64(6000), uint64(600_000), uint64(1)
+        );
+        assembly {
+            return(add(out, 32), mload(out))
+        }
+    }
+}

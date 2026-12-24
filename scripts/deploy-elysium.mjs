@@ -15,6 +15,13 @@
 // Hyperliquid's API), deploys the fill desk as the factory's zapper with FILLER (default: KEEPER) as
 // its filler, and deploys the rebalancer with the same FILLER as its keeper (both trade from its stock). Balanced baskets stay off: the
 // owner turns them on with factory.setRebalancer(<rebalancer>) once the rebalance keeper runs.
+//
+// Prices from Elysium's own precompiles (EL1Read, live in alpha on testnet since 24 Dec 2026): set
+// READER=el1 and the adapter reads HyperCore through ElysiumL1Reader instead of the keeper-pushed
+// reader. Prices then come from HyperCore itself, not a keeper key, so no reference key is needed and
+// every market's reference check is switched off (a pushed reference id would point at the wrong perp
+// there). The switch happens only if the reader's isLive() is true. READER=pushed (or unset) switches
+// back. The pushed reader stays deployed either way, so going back is one setReader call.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { createPublicClient, createWalletClient, http, defineChain, getAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -33,6 +40,13 @@ if (!key) {
 
 const art = (path, name) => JSON.parse(readFileSync(new URL(`artifacts/contracts/${path}/${name}.json`, ROOT), "utf8"));
 const Reader = art("hypercore/PushedHyperCoreReader.sol", "PushedHyperCoreReader");
+const El1 = art("hypercore/ElysiumL1Reader.sol", "ElysiumL1Reader");
+const READER_MODE = process.env.READER ?? "pushed";
+if (!["pushed", "el1"].includes(READER_MODE)) {
+  console.error(`READER must be "pushed" or "el1", not ${READER_MODE}`);
+  process.exit(1);
+}
+const EL1 = READER_MODE === "el1";
 const Adapter = art("HyperCorePriceAdapter.sol", "HyperCorePriceAdapter");
 const Factory = art("BasketFactory.sol", "BasketFactory");
 const Desk = art("FillDesk.sol", "FillDesk");
@@ -87,6 +101,31 @@ if (!d) {
   console.log(`using the deployment in ${OUT.pathname.split("/").slice(-2).join("/")}`);
 }
 
+// ---------------------------------------------------------------- which reader
+// EL1: deploy ElysiumL1Reader (market reads only) once, and point the adapter at it only while it
+// answers. Pushed: point the adapter back at the pushed reader if it was switched.
+{
+  const current = await pub.readContract({ address: d.adapter, abi: Adapter.abi, functionName: "reader" });
+  if (EL1) {
+    if (!d.el1Reader) {
+      d.el1Reader = await deploy("ElysiumL1Reader", El1, [chainId, "0x0000000000000000000000000000000000000000"]);
+      writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
+    }
+    const live = await pub.readContract({ address: d.el1Reader, abi: El1.abi, functionName: "isLive" });
+    if (!live) {
+      console.error("ElysiumL1Reader.isLive() is false on this chain: the precompiles or the clock don't answer. Not switching.");
+      process.exit(1);
+    }
+    if (current.toLowerCase() !== d.el1Reader.toLowerCase()) {
+      await send("adapter setReader(ElysiumL1Reader)", { address: d.adapter, abi: Adapter.abi, functionName: "setReader", args: [d.el1Reader] });
+    }
+  } else if (current.toLowerCase() !== d.reader.toLowerCase()) {
+    await send("adapter setReader(pushed)", { address: d.adapter, abi: Adapter.abi, functionName: "setReader", args: [d.reader] });
+  }
+  d.readerMode = READER_MODE;
+  writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
+}
+
 // ---------------------------------------------------------------- markets
 const ely = JSON.parse(readFileSync(new URL("markets/elysium.json", ROOT), "utf8"));
 const FUNDS = new Set(["SPY", "QQQ"]);
@@ -96,10 +135,10 @@ console.log("\nmarkets");
 // must deliver, so one price key could move value on its own. A second, separately held key (REF_KEEPER)
 // posts reference prices, and the adapter refuses any price more than MAX_DEVIATION_BPS from them.
 // Deploying the desk without it takes the owner's explicit ACCEPT_SINGLE_PRICE_KEY=1.
-const REF_KEEPER = process.env.REF_KEEPER ? getAddress(process.env.REF_KEEPER) : null;
+const REF_KEEPER = process.env.REF_KEEPER && !EL1 ? getAddress(process.env.REF_KEEPER) : null;
 const WITH_REF = !!REF_KEEPER;
 const MAX_DEVIATION_BPS = Number(process.env.MAX_DEVIATION_BPS ?? 200);
-if (process.env.WHYPE && process.env.USDC && !WITH_REF && process.env.ACCEPT_SINGLE_PRICE_KEY !== "1") {
+if (process.env.WHYPE && process.env.USDC && !WITH_REF && !EL1 && process.env.ACCEPT_SINGLE_PRICE_KEY !== "1") {
   console.error("REF_KEEPER is not set: the fill desk and rebalancer would trust one price key alone.");
   console.error("Set REF_KEEPER to a second, separately held address, or ACCEPT_SINGLE_PRICE_KEY=1 to accept that risk.");
   process.exit(1);
@@ -115,7 +154,7 @@ if (REF_KEEPER && (await pub.readContract({ address: d.reader, abi: Reader.abi, 
 // A re-run without REF_KEEPER must never turn an existing reference check off: that silently removes
 // the bound on what one price key can move (CEO verification, 24 Dec). Refuse unless asked for.
 async function noRefDowngrade(token, label) {
-  if (WITH_REF || process.env.ALLOW_REF_DOWNGRADE === "1") return;
+  if (WITH_REF || EL1 || process.env.ALLOW_REF_DOWNGRADE === "1") return;
   const m = await pub.readContract({ address: d.adapter, abi: Adapter.abi, functionName: "marketOf", args: [token] });
   if (m.set && m.hasRef) {
     console.error(`${label} has a reference price check on chain, and this run has no REF_KEEPER: it would switch the check off.`);

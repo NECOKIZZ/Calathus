@@ -44,10 +44,10 @@ import {HyperCoreAccountReader} from "./HyperCoreAccountReader.sol";
 /// alone: HyperCorePriceAdapter already requires a tight two-sided book, and the zero bid
 /// fails it. Keep that check.
 ///
-/// coreTime is block.timestamp, the HyperEVM reader's convention: these reads return no
-/// HyperCore timestamp, and the sequencer attests the data as of the block it built. Freshness
-/// therefore means "the Elysium block is fresh", not a proven HyperCore time. If the published
-/// ABI carries a real core timestamp, return that instead.
+/// coreTime is HyperCore's own time for the snapshot the block reads (Kinetiq's clock at 0xE15,
+/// status().coreTimeMs, published with the precompiles' live alpha on 24 Dec 2026), never later
+/// than the Elysium block. While the clock reports DOWN or HALTED, coreTime is 0, so the price
+/// adapter treats every price as stale: nothing prices off a stalled snapshot.
 contract ElysiumL1Reader is IHyperCoreReader, IElysiumAccountReader {
     // EL1Read precompiles, same addresses as HyperEVM L1Read (measured, see above).
     address internal constant MARK_PX = 0x0000000000000000000000000000000000000806;
@@ -55,6 +55,9 @@ contract ElysiumL1Reader is IHyperCoreReader, IElysiumAccountReader {
     address internal constant SPOT_PX = 0x0000000000000000000000000000000000000808;
     address internal constant L1_BLOCK_NUMBER = 0x0000000000000000000000000000000000000809;
     address internal constant BBO = 0x000000000000000000000000000000000000080e;
+    /// Elysium's clock and pin oracle: status() gives the pinned HyperCore snapshot's time.
+    address internal constant CLOCK = 0x0000000000000000000000000000000000000E15;
+    uint8 internal constant CLOCK_LAGGING = 1; // statuses above this (DOWN, HALTED) count as stale
     uint32 internal constant SPOT_ASSET_OFFSET = 10_000; // a spot pair's asset id is 10000 + its index
     /// Main-dex perp read indices are < 10000; builder dex d starts at d * 10000.
     uint32 internal constant BUILDER_INDEX_FLOOR = 10_000;
@@ -87,9 +90,29 @@ contract ElysiumL1Reader is IHyperCoreReader, IElysiumAccountReader {
     /// for days while market data reverted EL1ReadUnavailable, so it proves nothing; probe
     /// oraclePx(0) (a main-dex market in every environment measured) and require a price.
     function isLive() external view returns (bool) {
+        if (!_clock()) return false;
         (bool ok, bytes memory out) = ORACLE_PX.staticcall(abi.encode(uint32(0)));
         if (!ok || out.length != 32) return false;
         return abi.decode(out, (uint64)) != 0;
+    }
+
+    /// HyperCore's time for the pinned snapshot, in seconds, capped at the block's own time; 0 while
+    /// the clock reports DOWN or HALTED. Reverts if the clock doesn't answer.
+    function coreTimeNow() public view returns (uint64) {
+        (bool ok, bytes memory out) = CLOCK.staticcall(abi.encodeWithSignature("status()"));
+        if (!ok || out.length < 256) revert PrecompileFailed(CLOCK);
+        (uint8 st,,,, uint64 coreTimeMs,,,) =
+            abi.decode(out, (uint8, uint8, uint64, uint64, uint64, uint64, uint64, uint64));
+        if (st > CLOCK_LAGGING) return 0;
+        uint64 t = coreTimeMs / 1000;
+        return t > block.timestamp ? uint64(block.timestamp) : t;
+    }
+
+    /// LIVE (status 0) and answering.
+    function _clock() private view returns (bool live) {
+        (bool ok, bytes memory out) = CLOCK.staticcall(abi.encodeWithSignature("status()"));
+        if (!ok || out.length < 256) return false;
+        return abi.decode(out, (uint8)) == 0;
     }
 
     function l1BlockNumber() external view returns (uint64) {
@@ -100,12 +123,12 @@ contract ElysiumL1Reader is IHyperCoreReader, IElysiumAccountReader {
 
     function spotPx(uint32 spotIndex) external view returns (uint64 px, uint64 coreTime) {
         px = abi.decode(_read(SPOT_PX, abi.encode(spotIndex)), (uint64));
-        coreTime = uint64(block.timestamp);
+        coreTime = coreTimeNow();
     }
 
     function spotBbo(uint32 spotIndex) external view returns (uint64 bid, uint64 ask, uint64 coreTime) {
         (bid, ask) = abi.decode(_read(BBO, abi.encode(SPOT_ASSET_OFFSET + spotIndex)), (uint64, uint64));
-        coreTime = uint64(block.timestamp);
+        coreTime = coreTimeNow();
     }
 
     /// @notice Oracle price by main-dex read index. Builder indices revert
@@ -115,13 +138,13 @@ contract ElysiumL1Reader is IHyperCoreReader, IElysiumAccountReader {
     function oraclePx(uint32 perpAsset) external view returns (uint64 px, uint64 coreTime) {
         if (perpAsset >= BUILDER_INDEX_FLOOR) revert BuilderDexNotServed(perpAsset, perpAsset / 10_000);
         px = abi.decode(_read(ORACLE_PX, abi.encode(perpAsset)), (uint64));
-        coreTime = uint64(block.timestamp);
+        coreTime = coreTimeNow();
     }
 
     function markPx(uint32 perpIndex) external view returns (uint64 px, uint64 coreTime) {
         if (perpIndex >= BUILDER_INDEX_FLOOR) revert BuilderDexNotServed(perpIndex, perpIndex / 10_000);
         px = abi.decode(_read(MARK_PX, abi.encode(perpIndex)), (uint64));
-        coreTime = uint64(block.timestamp);
+        coreTime = coreTimeNow();
     }
 
     // ------------------------------------------------------------------ account reads
@@ -135,7 +158,9 @@ contract ElysiumL1Reader is IHyperCoreReader, IElysiumAccountReader {
             revert BuilderDexNotServed(perpReadIndex, perpDexIndex);
         }
         if (address(accountReader) == address(0)) revert AccountReaderNotConfigured();
-        return accountReader.accountState(user, perpReadIndex, perpDexIndex);
+        IHyperCoreAccountReader.AccountState memory s = accountReader.accountState(user, perpReadIndex, perpDexIndex);
+        s.coreTime = coreTimeNow(); // the snapshot's own time, not the block's
+        return s;
     }
 
     function coreUserExists(address user) external view returns (bool) {
