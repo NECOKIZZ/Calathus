@@ -1080,6 +1080,7 @@
 /* live activity */
 .act-head { display: flex; align-items: center; gap: 14px; margin: 4px 0 18px; flex-wrap: wrap; }
 .act-live { display: inline-flex; align-items: center; gap: 8px; font: 500 12px/1 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; }
+.act-example { padding: 3px 7px; border: 1px solid var(--line-2); border-radius: 4px; color: var(--text-2); }
 .act-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent, #9be15d); box-shadow: 0 0 0 0 rgba(155,225,93,.6); animation: act-pulse 1.6s infinite; }
 @keyframes act-pulse { 0% { box-shadow: 0 0 0 0 rgba(155,225,93,.55); } 70% { box-shadow: 0 0 0 8px rgba(155,225,93,0); } 100% { box-shadow: 0 0 0 0 rgba(155,225,93,0); } }
 .act-row { cursor: pointer; animation: act-in .5s ease-out; }
