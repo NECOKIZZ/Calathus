@@ -27,6 +27,7 @@ export const factoryAbi = parseAbi([
   "function variantsOf(address[] tokens) view returns (uint256 live, uint256 nextMinSeedUsd)",
   "function MAX_VARIANTS() view returns (uint256)",
   "function hypePriceUsd18() view returns (uint256)",
+  "function hypePrice() view returns (uint256 usd18, bool ok)",
   "error TooManyVariants()",
   "error BadThesis(uint256 length)",
   "function baskets(uint256) view returns (address)",
@@ -635,10 +636,15 @@ export async function zapCreate(p: { name: string; symbol: string; thesis: strin
 export async function variantsOf(tokens: Address[]): Promise<{ live: number; max: number; nextSeedUsd: number | null; hypeUsd: number | null }> {
   if (!DEPLOYMENT) return { live: 0, max: 5, nextSeedUsd: 10, hypeUsd: null };
   const sorted = [...tokens].sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1));
+  const factory = DEPLOYMENT.factory;
   const [[live, next], max, hype] = await Promise.all([
     client.readContract({ address: DEPLOYMENT.factory, abi: factoryAbi, functionName: "variantsOf", args: [sorted] }),
     client.readContract({ address: DEPLOYMENT.factory, abi: factoryAbi, functionName: "MAX_VARIANTS" }),
-    client.readContract({ address: DEPLOYMENT.factory, abi: factoryAbi, functionName: "hypePriceUsd18" }).catch(() => 0n),
+    // the factory's own HYPE price (from its adapter, or the owner's fallback); older factories only have hypePriceUsd18
+    client
+      .readContract({ address: DEPLOYMENT.factory, abi: factoryAbi, functionName: "hypePrice" })
+      .then(([p, ok]) => (ok ? p : 0n))
+      .catch(() => client.readContract({ address: factory, abi: factoryAbi, functionName: "hypePriceUsd18" }).catch(() => 0n)),
   ]);
   return { live: Number(live), max: Number(max), nextSeedUsd: next > 10n ** 40n ? null : Number(next) / 1e18, hypeUsd: hype > 0n ? Number(hype) / 1e18 : null };
 }

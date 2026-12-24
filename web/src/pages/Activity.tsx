@@ -22,9 +22,14 @@ export function ActivityTab() {
   return (
     <div>
       <div className="act-head">
-        <span className="act-live">
-          <span className="act-dot" /> Live
-        </span>
+        {/* a pulsing Live mark only over activity read from the chain; the preview's stream says Example */}
+        {example ? (
+          <span className="act-live act-example">Example</span>
+        ) : (
+          <span className="act-live">
+            <span className="act-dot" /> Live
+          </span>
+        )}
         {example && <span className="dim" style={{ fontSize: 13 }}>Example activity: the {CURRENT.name} preview has no contracts yet.</span>}
       </div>
       {error && <div className="modal-err">{error}</div>}

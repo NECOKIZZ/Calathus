@@ -29,7 +29,7 @@ contract BaseZapProbe {
         ChainlinkPriceAdapter prices = new ChainlinkPriceAdapter(address(this));
         BasketFactory factory = new BasketFactory(address(this), prices);
         ZapRouter zap = new ZapRouter(address(this), IERC20(USDC), address(factory), IPoolManager(POOL_MANAGER), address(0xFEE));
-        factory.setZapper(address(zap));
+        factory.setZapper(address(zap), true);
         for (uint256 i; i < n; ++i) {
             prices.setFeed(toks[i], IAggregatorV3(feeds[i]), 4 days, address(0), "");
             factory.setToken(toks[i], BasketFactory.Kind.STOCK, true);

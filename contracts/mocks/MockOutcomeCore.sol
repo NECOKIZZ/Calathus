@@ -60,6 +60,7 @@ contract MockOutcomeCore is ICoreWriter, ICoreDepositWallet, IOutcomeReader {
 
     bool public holdDeposits; // a slow or lost bridge
     bool public dropSends; // Core drops sends to HyperEVM
+    bool public holdOuts; // a send to HyperEVM debited on Core but not arriving
     bool public dropOrders; // Core drops orders
     uint256 public failed;
     bytes public lastOrder;
@@ -80,6 +81,10 @@ contract MockOutcomeCore is ICoreWriter, ICoreDepositWallet, IOutcomeReader {
 
     function setHoldDeposits(bool h) external {
         holdDeposits = h;
+    }
+
+    function setHoldOuts(bool h) external {
+        holdOuts = h;
     }
 
     function setDropSends(bool d) external {
@@ -139,10 +144,12 @@ contract MockOutcomeCore is ICoreWriter, ICoreDepositWallet, IOutcomeReader {
             _run(queue[i].account, queue[i].data);
         }
         delete queue;
-        for (uint256 i; i < outs.length; i++) {
-            usdc.safeTransfer(outs[i].account, outs[i].usd);
+        if (!holdOuts) {
+            for (uint256 i; i < outs.length; i++) {
+                usdc.safeTransfer(outs[i].account, outs[i].usd);
+            }
+            delete outs;
         }
-        delete outs;
     }
 
     // ------------------------------------------------------------------- deposit

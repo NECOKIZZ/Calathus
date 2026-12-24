@@ -136,6 +136,8 @@ contract ZapRouter is Ownable, ReentrancyGuard {
     uint256 public queuedZapHead; // every waiting buy before this one is filled or cancelled
     address private _active; //                     the pool (or PoolManager) allowed to call back, during a swap
     uint256 private _activeIn; //                   and the most it may take
+    address private _activeTokenIn; //              the one token it is paid in, set by us, never by the pool
+    bool private _activePaid; //                    a swap pays its pool once: a second callback reverts
 
     event RoutesSet(address indexed token, Route[] routes);
     event FeeToSet(address feeTo);
@@ -161,6 +163,7 @@ contract ZapRouter is Ownable, ReentrancyGuard {
     error TooLittleOut(uint256 usdOut, uint256 minUsdOut);
     error TokenUnavailable(address token);
     error NotPool();
+    error PartialFill(address token, uint256 sold, uint256 given);
     error ZeroAmount();
     error BadFee();
     error FeeRaiseNotDue();
@@ -611,10 +614,18 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         if (firstBps > 10_000) revert BadSplit();
         IERC20 tokenOut = IERC20(buy ? token : address(usd));
         uint256 beforeOut = tokenOut.balanceOf(address(this));
+        uint256 beforeIn = buy ? 0 : IERC20(token).balanceOf(address(this));
         uint256 first = rs.length == 1 ? amountIn : amountIn * firstBps / 10_000;
         if (first != 0) _swap(token, rs[0], buy, first);
         if (amountIn > first) _swap(token, rs[1], buy, amountIn - first);
         out = tokenOut.balanceOf(address(this)) - beforeOut;
+        // A sale sells everything it was given or nothing: stock a pool didn't take would otherwise stay
+        // here with no owner (for a League pot sale, inside the League). A buy's unspent dollars are
+        // already returned by its caller.
+        if (!buy) {
+            uint256 sold = beforeIn - IERC20(token).balanceOf(address(this));
+            if (sold != amountIn) revert PartialFill(token, sold, amountIn);
+        }
     }
 
     function _swap(address token, Route memory r, bool buy, uint256 amountIn) private {
@@ -623,29 +634,36 @@ contract ZapRouter is Ownable, ReentrancyGuard {
         bool zeroForOne = buy ? r.usdIsToken0 : !r.usdIsToken0;
         uint160 limit = zeroForOne ? MIN_SQRT_RATIO_PLUS_1 : MAX_SQRT_RATIO_MINUS_1;
         _activeIn = amountIn;
+        _activeTokenIn = tokenIn;
+        _activePaid = false;
         if (r.v4) {
             _active = address(poolManager);
             poolManager.unlock(abi.encode(_key(token, r), zeroForOne, amountIn, limit, tokenIn, buy ? token : address(usd)));
         } else {
             _active = r.pool;
-            IV3Pool(r.pool).swap(address(this), zeroForOne, int256(amountIn), limit, abi.encode(tokenIn));
+            IV3Pool(r.pool).swap(address(this), zeroForOne, int256(amountIn), limit, "");
         }
         _active = address(0);
         _activeIn = 0;
+        _activeTokenIn = address(0);
+        _activePaid = false;
     }
 
-    /// v3: the pool asks to be paid what we owe it. Only the pool of the swap in progress may call.
-    function uniswapV3SwapCallback(int256 amount0Delta, int256 amount1Delta, bytes calldata data) external {
-        if (msg.sender != _active || _active == address(0)) revert NotPool();
-        address tokenIn = abi.decode(data, (address));
+    /// v3: the pool asks to be paid what we owe it. Only the pool of the swap in progress may call, only
+    /// once per swap, and only in the token we set for that swap: whatever the pool passes in `data` or
+    /// how often it calls, it can never take more than the swap's input, in anything but its input token.
+    function uniswapV3SwapCallback(int256 amount0Delta, int256 amount1Delta, bytes calldata) external {
+        if (msg.sender != _active || _active == address(0) || _active == address(poolManager) || _activePaid) revert NotPool();
+        _activePaid = true;
         uint256 owe = uint256(amount0Delta > 0 ? amount0Delta : amount1Delta);
         if (owe > _activeIn) revert NotPool(); // a pool never gets more than the swap's input
-        IERC20(tokenIn).safeTransfer(msg.sender, owe);
+        IERC20(_activeTokenIn).safeTransfer(msg.sender, owe);
     }
 
     /// v4: inside the PoolManager's lock, swap, pay what we owe and take what we bought.
     function unlockCallback(bytes calldata data) external returns (bytes memory) {
-        if (msg.sender != address(poolManager) || _active != address(poolManager)) revert NotPool();
+        if (msg.sender != address(poolManager) || _active != address(poolManager) || _activePaid) revert NotPool();
+        _activePaid = true;
         (IPoolManager.PoolKey memory key, bool zeroForOne, uint256 amountIn, uint160 limit, address tokenIn, address tokenOut) =
             abi.decode(data, (IPoolManager.PoolKey, bool, uint256, uint160, address, address));
         int256 delta = poolManager.swap(key, IPoolManager.SwapParams(zeroForOne, -int256(amountIn), limit), "");

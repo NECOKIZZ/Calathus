@@ -315,8 +315,8 @@ contract InverseTokenTest is Test {
         assertTrue(token.isFrozen());
         core.advance(20);
         assertFalse(token.isFrozen());
-        vm.prank(bob);
-        token.mint(10 * USD, 0, bob);
+        vm.prank(alice);
+        token.redeem(1e18, 0, alice);
     }
 
     function test_nav_tracks_minus_one_x() public {
@@ -357,16 +357,35 @@ contract InverseTokenTest is Test {
         token.mint(USD / 2, 0, bob);
     }
 
+    /// After a mint, the part of NAV the short doesn't cover stays under half of NAV, so
+    /// a hedged token can at most double before the agents trade again.
     function test_mint_capped_while_unhedged() public {
         seed(1000 * USD);
+        uint256 nav = token.totalAssetsUsd();
         vm.prank(bob);
         vm.expectRevert();
-        token.mint(3000 * USD, 0, bob);
+        token.mint(nav + 20 * USD, 0, bob);
         vm.prank(bob);
-        token.mint(2000 * USD, 0, bob);
+        token.mint(nav - 20 * USD, 0, bob);
         hedge();
         vm.prank(bob);
-        token.mint(2000 * USD, 0, bob);
+        token.mint(1900 * USD, 0, bob);
+    }
+
+    /// Audit 23 Dec, finding 3: a $200 seed with no short yet took a $2,302 mint under the
+    /// old $2,500 floor. With no floor, nothing past half of NAV goes in unhedged.
+    function test_small_unhedged_token_refuses_a_big_mint() public {
+        vm.prank(alice);
+        token.commitSeed(200 * USD);
+        token.executeSeed();
+        vm.prank(bob);
+        vm.expectRevert(abi.encodeWithSelector(InverseToken.HedgeBacklog.selector, 2500 * USD, 1250 * USD));
+        token.mint(2302 * USD, 0, bob);
+        // Once the agent shorts the seed, a buy the size of the token fits.
+        vm.prank(agent);
+        core.agentTradeUsd(-198 * int256(USD));
+        vm.prank(bob);
+        token.mint(198 * USD, 0, bob);
     }
 
     function test_mint_pauses_on_missed_heartbeat() public {
@@ -559,6 +578,65 @@ contract InverseTokenTest is Test {
         assertEq(token.processRedemptions(5), 0);
     }
 
+    /// Audit 23 Dec, finding 6: a queue head whose receiver USDC blocks used to revert
+    /// processRedemptions for everyone. Its payout is set aside now, and the queue moves on.
+    function test_blocked_receiver_does_not_stall_the_queue() public {
+        seed(1000 * USD);
+        vm.prank(alice);
+        token.requestRedeem(50e18, bob);
+        vm.prank(alice);
+        token.requestRedeem(20e18, alice);
+        usdc.setBlocked(bob, true);
+        uint256 navBefore = token.navPerShare();
+        uint256 aliceBefore = usdc.balanceOf(alice);
+        assertEq(token.processRedemptions(5), 2, "both paid, the blocked one set aside");
+        assertGt(usdc.balanceOf(alice), aliceBefore);
+        uint256 o = token.owed(bob);
+        assertGt(o, 0);
+        assertEq(token.owedTotal(), o);
+        assertApproxEqRel(token.navPerShare(), navBefore, 1e15, "set-aside money is not NAV");
+        vm.prank(bob);
+        vm.expectRevert(); // still blocked: USDC refuses to deliver to bob
+        token.claimOwed(bob);
+        usdc.setBlocked(bob, false);
+        vm.prank(bob);
+        assertEq(token.claimOwed(bob), o);
+        assertEq(token.owedTotal(), 0);
+        vm.prank(bob);
+        vm.expectRevert(InverseToken.Zero.selector);
+        token.claimOwed(bob);
+    }
+
+    /// Audit 23 Dec, finding 3: mark pushed $100 -> $150 let $495 mint 989.505 shares.
+    /// With the mark more than 3% from spot, mints and sales at NAV wait.
+    function test_mark_far_from_spot_blocks_trades_at_nav() public {
+        seed(1000 * USD);
+        core.setPrices(150e18, 100e18);
+        core.advance(1);
+        vm.prank(bob);
+        vm.expectRevert(abi.encodeWithSelector(InverseToken.MarkOffSpot.selector, 150e18, 100e18));
+        token.mint(495 * USD, 0, bob);
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(InverseToken.MarkOffSpot.selector, 150e18, 100e18));
+        token.redeem(10e18, 0, alice);
+        vm.expectRevert(abi.encodeWithSelector(InverseToken.MarkOffSpot.selector, 150e18, 100e18));
+        token.processRedemptions(1);
+        // The safe paths still take the order and price it later.
+        vm.prank(bob);
+        (uint256 got, uint256 qid) = token.mintOrQueue(495 * USD, 0, bob);
+        assertEq(got, 0);
+        assertEq(qid, 0, "queued");
+        vm.prank(alice);
+        (uint256 pay, uint256 sold, uint256 queued) = token.redeemUpTo(10e18, 0, alice);
+        assertEq(pay + sold, 0);
+        assertEq(queued, 10e18);
+        // Within 3% the token trades normally.
+        core.setPrices(102e18, 100e18);
+        core.advance(1);
+        vm.prank(alice);
+        token.redeem(1e18, 0, alice);
+    }
+
     // ------------------------------------------------------------------- breaker
     function test_breaker_trips_on_leverage_and_pauses_mints_only() public {
         seed(1000 * USD);
@@ -626,8 +704,17 @@ contract InverseTokenTest is Test {
     /// modelled as 0.05% on the notional cut, net of the charges kept (-4 bp here).
     function test_tracking_gap_stays_flat_when_holders_leave() public {
         seed(300 * USD);
-        vm.prank(bob);
-        token.mint(2000 * USD, 0, bob);
+        vm.startPrank(bob);
+        token.mint(290 * USD, 0, bob);
+        vm.stopPrank();
+        hedge();
+        vm.startPrank(bob);
+        token.mint(580 * USD, 0, bob);
+        vm.stopPrank();
+        hedge();
+        vm.startPrank(bob);
+        token.mint(1130 * USD, 0, bob);
+        vm.stopPrank();
         hedge();
         _pastQuickWindow();
         // Flat price from here. Alice sells half at once: it drains cash, a low-cash fee is kept.
@@ -796,9 +883,9 @@ contract InverseTokenTest is Test {
         core.advance(1);
         assertEq(token.totalAssetsUsd(), nav, "landed: counted once");
         assertFalse(token.isFrozen());
-        vm.prank(bob);
-        token.mint(100 * USD, 0, bob);
-        assertEq(token.toCoreInFlightUsd(), 0, "cleared by the next mint");
+        vm.prank(alice);
+        token.redeem(1e18, 0, alice);
+        assertEq(token.toCoreInFlightUsd(), 0, "cleared by the next sale");
         vm.prank(agent);
         token.moveToPerp(500 * USD);
     }

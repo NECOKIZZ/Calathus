@@ -1,0 +1,26 @@
+# One Calathus keeper as a systemd service. Install the repo at /opt/calathus (npm ci && npx hardhat build),
+# put the keys in /etc/calathus/<name>.env (chmod 600, owned by root), then for example:
+#   systemctl enable --now calathus-keeper@price calathus-keeper@fill calathus-keeper@rebalance
+# /etc/calathus/price.env:      KEEPER_KEY=0x…   SCRIPT=elysium-keeper.mjs
+# /etc/calathus/fill.env:       KEEPER_KEY=0x…   SCRIPT=fill-keeper.mjs        ARGS=elysium
+# /etc/calathus/rebalance.env:  KEEPER_KEY=0x…   SCRIPT=rebalance-keeper.mjs   ARGS=elysium
+# (fill and rebalance use the same FILLER key: both trade from its stock)
+[Unit]
+Description=Calathus %i keeper
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/calathus/%i.env
+WorkingDirectory=/opt/calathus
+ExecStart=/usr/bin/env node scripts/${SCRIPT} $ARGS
+Restart=always
+RestartSec=10
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

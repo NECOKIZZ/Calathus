@@ -71,8 +71,15 @@ contract BasketFactory is Ownable, ReentrancyGuard {
 
     IPriceAdapter public priceAdapter;
     mapping(address => TokenInfo) public tokenInfo;
-    bool public rebalancerLive; // stays false until an on-chain price is verified (spec v1 §9.1)
-    address public zapper; //      the zap router: may create baskets for a creator, with the seed bought in dollars
+    /// Balanced baskets can be created and traded only while this is set.
+    /// The one contract that may trade Balanced baskets back to their weights (BasketRebalancer, which
+    /// holds every trade to the price adapter). Zero until a rebalancing keeper runs: Balanced baskets
+    /// can't be created until then (spec v1 §9.1).
+    address public rebalancer;
+    /// Contracts that may create baskets for a creator with the seed paid by them: the zap router (seed
+    /// bought in dollars, shared seeding) and, on chains without pools, the fill desk. Several at once,
+    /// so turning one on never turns another off.
+    mapping(address => bool) public isZapper;
 
     address[] public baskets;
     mapping(address => bool) public isBasket;
@@ -84,15 +91,21 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     uint256 public hypePriceUsd18;
     /// When the owner last set `hypePriceUsd18`.
     uint256 public hypePriceUpdatedAt;
+    /// HYPE as the price adapter knows it (WHYPE on Elysium). Once set, the seed target reads HYPE's
+    /// price from the adapter, with the adapter's own checks (fresh, tight book, and the second key's
+    /// reference bound where configured), so no owner key has to post it. The owner's
+    /// `hypePriceUsd18` stays as a fallback for a chain whose adapter can't price HYPE.
+    address public hypeToken;
     /// Seed target fixed at creation, per basket, USD 18 decimals.
     mapping(address => uint256) public basketSeedTargetUsd;
     mapping(bytes32 => address[]) private _byComposition;
 
     event TokenSet(address indexed token, Kind kind, bool mintable);
     event PriceAdapterSet(address adapter);
-    event RebalancerLiveSet(bool live);
-    event ZapperSet(address zapper);
+    event RebalancerSet(address rebalancer);
+    event ZapperSet(address indexed zapper, bool ok);
     event HypePriceSet(uint256 hypePriceUsd18);
+    event HypeTokenSet(address hypeToken);
     event SeedTargetFixed(address indexed basket, uint256 seedTargetUsd);
     event BasketCreated(
         address indexed basket,
@@ -147,14 +160,32 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         emit HypePriceSet(price);
     }
 
+    function setHypeToken(address token) external onlyOwner {
+        hypeToken = token;
+        emit HypeTokenSet(token);
+    }
+
+    /// @notice HYPE's price in USD (18 decimals) for the seed target: the adapter's, when it has a usable
+    /// one, else the owner's if it was set in the last day. ok is false when neither is usable.
+    function hypePrice() public view returns (uint256 usd18, bool ok) {
+        address h = hypeToken;
+        if (h != address(0)) {
+            try priceAdapter.priceOf(h) returns (uint256 p, bool good) {
+                if (good && p != 0) return (p, true);
+            } catch {}
+        }
+        if (hypePriceUsd18 != 0 && block.timestamp <= hypePriceUpdatedAt + 1 days) return (hypePriceUsd18, true);
+        return (0, false);
+    }
+
     function setPriceAdapter(IPriceAdapter adapter_) external onlyOwner {
         priceAdapter = adapter_;
         emit PriceAdapterSet(address(adapter_));
     }
 
-    function setRebalancerLive(bool live) external onlyOwner {
-        rebalancerLive = live;
-        emit RebalancerLiveSet(live);
+    function setRebalancer(address rebalancer_) external onlyOwner {
+        rebalancer = rebalancer_;
+        emit RebalancerSet(rebalancer_);
     }
 
     // ------------------------------------------------------------------ views
@@ -188,7 +219,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     /// nothing here: a basket may only hold inverse tokens that are already live (owner's decision,
     /// 19 Dec 2026), and they seed on their own at $200.
     function seedTargetFor(address[] memory, uint16[] memory weightsBps) public view returns (uint256 target) {
-        target = hypePriceUsd18;
+        (target,) = hypePrice();
         uint256 smallest = type(uint256).max;
         for (uint256 i = 0; i < weightsBps.length; ++i) {
             if (weightsBps[i] < smallest) smallest = weightsBps[i];
@@ -228,7 +259,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
     /// buys the seed with dollars. Only the router the owner set may call it; the rules, the clone check
     /// and the seed check are exactly those of `createBasket`, and the creator gets the shares.
     function createBasketFor(NewBasket calldata p, address creator) external nonReentrant returns (address basket) {
-        if (msg.sender != zapper || creator == address(0)) revert NotZapper();
+        if (!isZapper[msg.sender] || creator == address(0)) revert NotZapper();
         basket = _create(p, creator, creator, 0);
     }
 
@@ -242,7 +273,7 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         nonReentrant
         returns (address basket)
     {
-        if (msg.sender != zapper || creator == address(0) || sharesTo == address(0) || fixedRequiredUsd18 == 0) {
+        if (!isZapper[msg.sender] || creator == address(0) || sharesTo == address(0) || fixedRequiredUsd18 == 0) {
             revert NotZapper();
         }
         basket = _create(p, creator, sharesTo, fixedRequiredUsd18);
@@ -257,9 +288,9 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         (, requiredUsd18,) = _required(p, 0);
     }
 
-    function setZapper(address zapper_) external onlyOwner {
-        zapper = zapper_;
-        emit ZapperSet(zapper_);
+    function setZapper(address zapper_, bool ok) external onlyOwner {
+        isZapper[zapper_] = ok;
+        emit ZapperSet(zapper_, ok);
     }
 
     /// The seed comes from msg.sender (the creator, or the zap router paying for them).
@@ -351,11 +382,12 @@ contract BasketFactory is Ownable, ReentrancyGuard {
         view
         returns (uint256 seedTarget, uint256 required, uint256 live)
     {
-        if (p.mode == BasketVault.Mode.REBALANCER && !rebalancerLive) revert ModeNotLive();
+        if (p.mode == BasketVault.Mode.REBALANCER && rebalancer == address(0)) revert ModeNotLive();
         _checkRules(p);
         seedTarget = fixedRequiredUsd18;
         if (seedTarget == 0) {
-            if (hypePriceUsd18 == 0 || block.timestamp > hypePriceUpdatedAt + 1 days) revert HypePriceStale();
+            (, bool hypeOk) = hypePrice();
+            if (!hypeOk) revert HypePriceStale();
             seedTarget = seedTargetFor(p.tokens, p.weightsBps);
         }
         live = _liveVariants(compositionOf(p.tokens), p.weightsBps);

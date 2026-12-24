@@ -393,6 +393,72 @@ contract OutcomeVaultTest is Test {
         yes.poke(); // nothing landed: never orders against money that isn't there
     }
 
+    /// Audit 23 Dec, finding 4: a deposit Core never credits wedged the vault for good, settlement
+    /// included. After STUCK_AFTER the batch takes the loss and the vault moves on.
+    function test_lostBridgeIsWrittenOffAfterSixHours() public {
+        core.setHoldDeposits(true);
+        _mint(yes, alice, 100 * USD, 0.55e8);
+        yes.poke();
+        assertFalse(yes.pokeDue());
+        vm.warp(block.timestamp + 6 hours);
+        core.advance(10);
+        assertTrue(yes.pokeDue());
+        uint256 aliceBefore = usdc.balanceOf(alice);
+        _run(yes);
+        assertEq(yes.balanceOf(alice), 0, "nothing bought with money that never landed");
+        // The fee reserve never left HyperEVM: it goes back. The budget is the loss.
+        uint256 reserve = 100 * USD - uint256(100 * USD) * 10_000 / 10_030;
+        assertEq(usdc.balanceOf(alice) - aliceBefore, reserve);
+        assertEq(usdc.balanceOf(address(yes)), yes.evmBooked());
+        // The next buy works.
+        core.setHoldDeposits(false);
+        _mint(yes, bob, 100 * USD, 0.55e8);
+        _run(yes);
+        assertEq(yes.balanceOf(bob), 197 * UNIT);
+    }
+
+    /// A send to HyperEVM debited on Core that never arrives: after STUCK_AFTER the batch
+    /// finishes with what arrived instead of reverting Busy forever.
+    function test_lostSendOutIsWrittenOffAfterSixHours() public {
+        _mint(yes, alice, 100 * USD, 0.55e8);
+        yes.poke();
+        _tick();
+        yes.poke(); // order
+        _tick();
+        core.setHoldOuts(true);
+        yes.poke(); // measured; the unspent $1.20 heads back
+        _tick();
+        vm.expectRevert(OutcomeVault.Busy.selector);
+        yes.poke();
+        vm.warp(block.timestamp + 6 hours);
+        yes.poke();
+        assertEq(uint8(yes.phase()), uint8(OutcomeVault.Phase.IDLE));
+        assertEq(yes.balanceOf(alice), 197 * UNIT, "the shares that filled are hers");
+        assertEq(usdc.balanceOf(address(yes)), yes.evmBooked());
+    }
+
+    /// Audit 23 Dec, finding 6: a refund to a receiver USDC blocks reverted poke for the buy
+    /// behind it. The refund is set aside now and claimed once it can move.
+    function test_blockedRefundDoesNotStallPoke() public {
+        _mint(yes, alice, 100 * USD, 0.40e8); // below the ask: waits, then is returned
+        _mint(yes, bob, 100 * USD, 0.55e8);
+        usdc.setBlocked(alice, true);
+        for (uint256 i; i < 3; i++) {
+            _run(yes);
+        }
+        assertEq(yes.balanceOf(bob), 197 * UNIT, "the fitting buy went through");
+        assertEq(yes.owed(alice), 100 * USD);
+        assertEq(usdc.balanceOf(address(yes)), yes.evmBooked(), "set-aside money is still booked");
+        vm.prank(alice);
+        vm.expectRevert();
+        yes.claimOwed(alice);
+        usdc.setBlocked(alice, false);
+        vm.prank(alice);
+        assertEq(yes.claimOwed(alice), 100 * USD);
+        assertEq(usdc.balanceOf(alice), 10_000 * USD);
+        assertEq(usdc.balanceOf(address(yes)), yes.evmBooked());
+    }
+
     // ------------------------------------------------------------ settlement
     function test_settlementPaysEachSide() public {
         _mint(yes, alice, 100 * USD, 0.55e8);
@@ -481,6 +547,17 @@ contract OutcomeVaultTest is Test {
         core.setBook(YES, 0, 0, 0.50e8, 10);
         (p, ok) = a.priceOf(address(yes));
         assertFalse(ok, "no bid, no usable price");
+        // Audit 23 Dec, finding 7: a bid pushed to 0.89 with no ask beside it doesn't count.
+        core.setBook(YES, 0.89e8, 1, 0, 0);
+        (, ok) = a.priceOf(address(yes));
+        assertFalse(ok, "lone bid");
+        core.setBook(YES, 0.89e8, 1, 0.99e8, 1);
+        (, ok) = a.priceOf(address(yes));
+        assertFalse(ok, "10-cent spread");
+        core.setBook(YES, 0.89e8, 1, 0.94e8, 1);
+        (p, ok) = a.priceOf(address(yes));
+        assertTrue(ok, "5-cent spread");
+        assertEq(p, 0.89e18);
         (, ok) = a.priceOf(address(usdc));
         assertFalse(ok);
     }

@@ -10,10 +10,13 @@ import {IHyperCoreReader} from "../interfaces/IHyperCoreReader.sol";
 /// API; the price adapter applies its usual checks (fresh, tight two-sided book). On the upgrade the
 /// adapter moves to the precompile reader with one setReader call and this contract is retired.
 ///
-/// What trusting the keeper means: the factory reads prices ONLY when a basket is created, to check
-/// the $10 minimum seed and that the seed matches the declared weights. Minting and redeeming never
-/// read prices, so a wrong or missing snapshot can let a mis-weighted basket be created or block
-/// creation, but it can never move, price or trap anyone's tokens.
+/// What trusting the keeper means: minting and redeeming never read prices. The factory reads them when
+/// a basket is created; the fill desk and the rebalancer read them to decide how much a filler or a
+/// keeper must deliver, so there a wrong price moves value. That is why a second key, the reference
+/// keeper, posts an independent reference price per market (`pushRef`, read as `oraclePx`): the
+/// adapter refuses any price more than its maxDeviationBps from the reference. The two keys must
+/// differ (the contract refuses the same address for both) and should be held apart; skewing a price
+/// then takes both, and even then only within the deviation bound.
 ///
 /// Prices use HyperCore's own units (8 - szDecimals decimals), exactly as the precompile returns them.
 contract PushedHyperCoreReader is IHyperCoreReader, Ownable {
@@ -27,10 +30,20 @@ contract PushedHyperCoreReader is IHyperCoreReader, Ownable {
     /// A snapshot may be stamped at most this far ahead of the Elysium block (clock skew).
     uint64 public constant MAX_FUTURE_SKEW = 5;
 
+    struct Ref {
+        uint64 px;
+        uint64 time;
+    }
+
     address public keeper;
+    /// A second, separately held key that posts reference prices; never the same address as `keeper`.
+    address public refKeeper;
     mapping(uint32 => Snapshot) public snapshots;
+    mapping(uint32 => Ref) public refs;
 
     event KeeperSet(address keeper);
+    event RefKeeperSet(address refKeeper);
+    event RefPushed(uint32 indexed asset, uint64 px, uint64 time);
     event Pushed(uint32 indexed spotIndex, uint64 px, uint64 bid, uint64 ask, uint64 time);
 
     error NotKeeper();
@@ -38,6 +51,7 @@ contract PushedHyperCoreReader is IHyperCoreReader, Ownable {
     error BadSnapshot(uint32 spotIndex);
     error NoSnapshot(uint32 spotIndex);
     error NoReference();
+    error SameKey();
 
     constructor(address owner_, address keeper_) Ownable(owner_) {
         keeper = keeper_;
@@ -45,8 +59,30 @@ contract PushedHyperCoreReader is IHyperCoreReader, Ownable {
     }
 
     function setKeeper(address keeper_) external onlyOwner {
+        if (keeper_ != address(0) && keeper_ == refKeeper) revert SameKey();
         keeper = keeper_;
         emit KeeperSet(keeper_);
+    }
+
+    function setRefKeeper(address refKeeper_) external onlyOwner {
+        if (refKeeper_ != address(0) && refKeeper_ == keeper) revert SameKey();
+        refKeeper = refKeeper_;
+        emit RefKeeperSet(refKeeper_);
+    }
+
+    /// @notice Post reference prices (by the reference id the adapter's market names as refAsset), all
+    /// taken at one time, from a source the price keeper does not use. Older ones are skipped.
+    function pushRef(uint32[] calldata assets, uint64[] calldata px, uint64 time) external {
+        if (msg.sender != refKeeper) revert NotKeeper();
+        uint256 n = assets.length;
+        if (px.length != n) revert LengthMismatch();
+        if (time == 0 || time > block.timestamp + MAX_FUTURE_SKEW) revert BadSnapshot(0);
+        for (uint256 i; i < n; ++i) {
+            if (px[i] == 0) revert BadSnapshot(assets[i]);
+            if (time <= refs[assets[i]].time) continue;
+            refs[assets[i]] = Ref(px[i], time);
+            emit RefPushed(assets[i], px[i], time);
+        }
     }
 
     /// @notice Post snapshots, all taken at one HyperCore time. Older-than-stored snapshots are
@@ -76,9 +112,12 @@ contract PushedHyperCoreReader is IHyperCoreReader, Ownable {
         return (s.bid, s.ask, _clamp(s.time));
     }
 
-    /// Perp oracle prices aren't pushed: markets on this reader are configured without a reference.
-    function oraclePx(uint32) external pure returns (uint64, uint64) {
-        revert NoReference();
+    /// The reference price posted by the reference keeper; reverts when there is none, which the
+    /// adapter reads as "no usable price" for a market configured with a reference.
+    function oraclePx(uint32 asset) external view returns (uint64, uint64) {
+        Ref memory r = refs[asset];
+        if (r.time == 0) revert NoReference();
+        return (r.px, _clamp(r.time));
     }
 
     function _get(uint32 spotIndex) private view returns (Snapshot memory s) {

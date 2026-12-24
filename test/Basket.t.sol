@@ -297,7 +297,7 @@ contract BasketTest is Test {
         MockStock yes = stock("BTC above 44,800: Yes", "yBTC", 6, 0.5e18, BasketFactory.Kind.OUTCOME);
         MockStock no = stock("BTC above 44,800: No", "nBTC", 6, 0.5e18, BasketFactory.Kind.OUTCOME);
         MockStock third = stock("ETH above 4,000: Yes", "yETH", 6, 0.4e18, BasketFactory.Kind.OUTCOME);
-        factory.setRebalancerLive(true);
+        factory.setRebalancer(address(this));
 
         MockStock[] memory ts = new MockStock[](4);
         uint16[] memory ws = new uint16[](4);
