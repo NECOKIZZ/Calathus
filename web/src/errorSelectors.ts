@@ -53,6 +53,7 @@ export const ERROR_SELECTORS: Record<string, { name: string; types: string[] }> 
   "0xff633a38": { name: "LengthMismatch", types: [] },
   "0x032bc66b": { name: "Locked", types: ["uint256"] },
   "0x2c7d83fd": { name: "MarketMismatch", types: [] },
+  "0x3839ec39": { name: "MarkOffSpot", types: ["uint256", "uint256"] },
   "0x92b9fe2a": { name: "MintTooSmall", types: ["uint256"] },
   "0x82d7aaaf": { name: "ModeNotLive", types: [] },
   "0x005ba38d": { name: "NoBook", types: [] },

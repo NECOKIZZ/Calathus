@@ -390,16 +390,22 @@ export function createRunner(deps) {
     // cash that falls a hair short of the gross can still pay the whole queue.
     const queueCashUsd = queuedGrossUsd * (1 - DEFAULTS.closingFeeBps / 10000);
     if (queuedGrossUsd > 0 && state.idleUsd >= Math.min(DEFAULTS.minQueuePayUsd, queueCashUsd)) {
-      const result = await contract.processRedemptions(config.processRedemptionsN);
-      actions.push({ action: "processRedemptions", result: result.status });
-      log("info", config.dryRun ? "dry-run-process-redemptions" : "process-redemptions", {
-        queuedGrossUsd: round2(queuedGrossUsd),
-        idleUsd: round2(state.idleUsd),
-        hash: result.hash ?? null,
-      });
-      if (!config.dryRun) {
-        state = await contract.readState();
-        queuedGrossUsd = state.queuedGrossUsd ?? 0;
+      // It can revert for a reason the hedge doesn't share (the mark more than 3% from
+      // spot pauses trades at NAV): log it and carry on, so the round still hedges.
+      try {
+        const result = await contract.processRedemptions(config.processRedemptionsN);
+        actions.push({ action: "processRedemptions", result: result.status });
+        log("info", config.dryRun ? "dry-run-process-redemptions" : "process-redemptions", {
+          queuedGrossUsd: round2(queuedGrossUsd),
+          idleUsd: round2(state.idleUsd),
+          hash: result.hash ?? null,
+        });
+        if (!config.dryRun) {
+          state = await contract.readState();
+          queuedGrossUsd = state.queuedGrossUsd ?? 0;
+        }
+      } catch (err) {
+        log("warn", "process-redemptions-failed", { error: String(err?.shortMessage ?? err?.message ?? err) });
       }
     }
     const queuePayable = queuedGrossUsd > 0 && state.idleUsd >= queuedGrossUsd;
