@@ -12,6 +12,8 @@
     "probe:hyperevm": "hardhat build && node scripts/hyperevm-probe.mjs",
     "elysium:rehearse": "hardhat build && node scripts/deploy-elysium.mjs --rehearse && node scripts/elysium-keeper.mjs --rehearse --once && node scripts/rehearse-elysium-basket.mjs",
     "elysium:deploy": "hardhat build && node scripts/deploy-elysium.mjs",
+    "elysium:deploy:testnet": "hardhat build && node scripts/deploy-elysium.mjs --testnet",
+    "elysium:probe": "node scripts/elysium-precompile-probe.mjs",
     "elysium:keeper": "node scripts/elysium-keeper.mjs",
     "robinhood:deploy": "hardhat build && node scripts/deploy-chainlink.mjs robinhood",
     "robinhood:rehearse": "hardhat build && node scripts/deploy-chainlink.mjs robinhood --rehearse && node scripts/rehearse-basket.mjs robinhood && node scripts/rehearse-zap.mjs",
