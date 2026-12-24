@@ -103,6 +103,7 @@ contract FundingLeague is Ownable, ReentrancyGuard {
     mapping(uint32 => uint256) public proposedAt; //                   when the keeper submitted round r's prizes
     mapping(uint32 => bytes32) public proposedHash; //                 their inputs hash
     mapping(address => mapping(uint32 => uint256)) public cutFor; //   the creator's 5%, paid when the round finalizes
+    mapping(address => uint256) public owedUsd; //                     dollars USDC wouldn't deliver (a blocked receiver), claimable
     uint32 public finalizedThrough; // every round up to here is settled or void (rounds start at 1)
 
     event Staked(uint256 indexed id, address indexed owner, address indexed basket, uint256 shares, uint32 start);
@@ -112,6 +113,8 @@ contract FundingLeague is Ownable, ReentrancyGuard {
     event Settled(uint32 indexed round, uint256 potUsd, uint256 take, bytes32 inputsHash);
     event Proposed(uint32 indexed round, uint256 potUsd, bytes32 inputsHash, uint256 payableAt);
     event Challenged(uint32 indexed round);
+    event SetAside(address indexed receiver, uint256 usd);
+    event OwedClaimed(address indexed receiver, address to, uint256 usd);
     event Voided(uint32 indexed round, address by);
     event KeeperSet(address keeper);
     event Pruned(address indexed basket);
@@ -209,7 +212,7 @@ contract FundingLeague is Ownable, ReentrancyGuard {
         if (p.owner != msg.sender) revert NotOwner();
         uint256 funding;
         (usdPaid, funding) = _settle(p);
-        if (usdPaid != 0) usd.safeTransfer(p.owner, usdPaid);
+        _payUsd(p.owner, usdPaid);
         emit Claimed(id, p.owner, usdPaid, funding);
     }
 
@@ -285,7 +288,7 @@ contract FundingLeague is Ownable, ReentrancyGuard {
         sharesBack = room - extra;
         delete positions[id];
         if (sharesBack != 0) IERC20(b).safeTransfer(msg.sender, sharesBack);
-        if (usdPaid != 0) usd.safeTransfer(msg.sender, usdPaid);
+        _payUsd(msg.sender, usdPaid); // a blocked wallet still gets its shares back
         emit Unstaked(id, msg.sender, sharesBack, fundingSettled + extra);
     }
 
@@ -391,16 +394,33 @@ contract FundingLeague is Ownable, ReentrancyGuard {
         for (uint256 i; i < n; ++i) {
             address b = leagueBaskets[i];
             uint256 cut = cutFor[b][r];
-            if (cut != 0) usd.safeTransfer(BasketVault(b).creator(), cut);
+            _payUsd(BasketVault(b).creator(), cut); // a blocked creator can't hold up the round
         }
         uint256 potUsd = potUsdOf[r];
         uint256 take = potUsd * TAKE_BPS / 10_000;
         uint256 half = take / 2;
-        if (half != 0) usd.safeTransfer(feeTo, half);
-        if (take - half != 0) usd.safeTransfer(season, take - half);
+        _payUsd(feeTo, half);
+        _payUsd(season, take - half);
         status[r] = Status.SETTLED;
         finalizedThrough = r;
         emit Settled(r, potUsd, take, proposedHash[r]);
+    }
+
+    /// Pay dollars, or set them aside if USDC won't deliver them (a blocked receiver).
+    function _payUsd(address to, uint256 amount) private {
+        if (amount != 0 && !usd.trySafeTransfer(to, amount)) {
+            owedUsd[to] += amount;
+            emit SetAside(to, amount);
+        }
+    }
+
+    /// @notice Collect dollars set aside for you when a payout couldn't reach you.
+    function claimOwed(address to) external nonReentrant returns (uint256 amount) {
+        amount = owedUsd[msg.sender];
+        if (amount == 0) revert ZeroAmount();
+        owedUsd[msg.sender] = 0;
+        usd.safeTransfer(to, amount);
+        emit OwedClaimed(msg.sender, to, amount);
     }
 
     /// @notice Owner: send back prizes submitted for round `r` before they pay. The pots stay sold; the

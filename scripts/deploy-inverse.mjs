@@ -71,6 +71,15 @@ const net = MAINNET ? "mainnet" : "testnet";
 const OUT = new URL(`deployments/hyperevm${MAINNET ? "" : ".testnet"}${REHEARSE ? ".rehearsal" : ""}.json`, ROOT);
 const addrs = JSON.parse(readFileSync(new URL("config/hypercore-addresses.json", ROOT), "utf8"));
 const markets = JSON.parse(readFileSync(new URL("config/inverse-markets.json", ROOT), "utf8"))[net] ?? [];
+// On mainnet every i token needs a spot pair: the token's mint and sale price check (mark within 3% of
+// spot) is skipped without one, and a pushed mark would price shares (CEO verification, 24 Dec).
+if (MAINNET) {
+  const bare = markets.filter((m) => m.spotPairIndex === 4294967295).map((m) => m.symbol);
+  if (bare.length) {
+    console.error(`no spot pair for ${bare.join(", ")}: on mainnet each i token needs one (config/inverse-markets.json)`);
+    process.exit(1);
+  }
+}
 if (markets.length === 0) {
   console.error(`config/inverse-markets.json has no ${net} markets yet`);
   process.exit(1);

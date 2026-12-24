@@ -112,6 +112,18 @@ if (REF_KEEPER && (await pub.readContract({ address: d.reader, abi: Reader.abi, 
   await send("reader  setRefKeeper", { address: d.reader, abi: Reader.abi, functionName: "setRefKeeper", args: [REF_KEEPER] });
 }
 
+// A re-run without REF_KEEPER must never turn an existing reference check off: that silently removes
+// the bound on what one price key can move (CEO verification, 24 Dec). Refuse unless asked for.
+async function noRefDowngrade(token, label) {
+  if (WITH_REF || process.env.ALLOW_REF_DOWNGRADE === "1") return;
+  const m = await pub.readContract({ address: d.adapter, abi: Adapter.abi, functionName: "marketOf", args: [token] });
+  if (m.set && m.hasRef) {
+    console.error(`${label} has a reference price check on chain, and this run has no REF_KEEPER: it would switch the check off.`);
+    console.error("Set REF_KEEPER (the same separately held key), or ALLOW_REF_DOWNGRADE=1 if you really mean to drop it.");
+    process.exit(1);
+  }
+}
+
 for (const t of ely.tokens) {
   if (!t.bridged) {
     console.log(`  ${t.token.padEnd(7)} not bridged to Elysium yet: skipped`);
@@ -131,6 +143,7 @@ for (const t of ely.tokens) {
     set: true,
   };
   const kind = FUNDS.has(t.underlying) ? KIND.FUND : KIND.STOCK;
+  await noRefDowngrade(token, t.token);
   await send(`${t.token.padEnd(7)} setMarket(${t.spotIndex})`, { address: d.adapter, abi: Adapter.abi, functionName: "setMarket", args: [token, market] });
   await send(`${t.token.padEnd(7)} setToken(${kind === KIND.FUND ? "FUND" : "STOCK"})`, { address: d.factory, abi: Factory.abi, functionName: "setToken", args: [token, kind, true] });
   d.markets[t.token] = { token, underlying: t.underlying, spotIndex: t.spotIndex, szDecimals: t.szDecimals, decimals: t.decimals, kind: kind === KIND.FUND ? "FUND" : "STOCK" };
@@ -150,6 +163,7 @@ if (process.env.WHYPE && process.env.USDC) {
   const pair = meta.universe.find((u) => u.tokens[0] === hypeTok.index && u.tokens[1] === usdcTok.index);
   if (!pair) throw new Error("no HYPE/USDC spot pair in Hyperliquid's spotMeta");
   const hypeMarket = { spotIndex: pair.index, spotPxDecimals: 8 - hypeTok.szDecimals, maxSpreadBps: 100, maxAge: 300, hasRef: WITH_REF, refAsset: WITH_REF ? pair.index : 0, refPxDecimals: WITH_REF ? 8 - hypeTok.szDecimals : 0, maxDeviationBps: WITH_REF ? MAX_DEVIATION_BPS : 0, set: true };
+  await noRefDowngrade(whype, "HYPE");
   await send(`HYPE    setMarket(${pair.index})`, { address: d.adapter, abi: Adapter.abi, functionName: "setMarket", args: [whype, hypeMarket] });
   // the price keeper pushes every entry in d.markets; HYPE is priced but never allowlisted in baskets
   d.markets.HYPE = { token: whype, underlying: "HYPE", spotIndex: pair.index, szDecimals: hypeTok.szDecimals, decimals: 18, kind: "PAY" };
@@ -182,6 +196,17 @@ if (process.env.WHYPE && process.env.USDC) {
   }
   Object.assign(d, { whype, usdc, filler });
   writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
+}
+
+// Baskets need HYPE's price for their seed target: from the adapter's WHYPE market (set above when
+// WHYPE and USDC are given), or else from the owner's daily post. Say so instead of leaving creates to
+// revert HypePriceStale later.
+{
+  const [, hypeOk] = await pub.readContract({ address: d.factory, abi: Factory.abi, functionName: "hypePrice" });
+  if (!hypeOk) {
+    console.warn("\nWARNING: the factory has no HYPE price, so createBasket reverts HypePriceStale.");
+    console.warn("Run again with WHYPE and USDC (HYPE is then priced by the adapter), or post it: factory.setHypePriceUsd18.");
+  }
 }
 
 // ---------------------------------------------------------------- hand over

@@ -21,7 +21,7 @@ The fill and rebalance keepers share one wallet, because both trade from the sam
 
 ## Before going live
 
-1. PR 21 merged and deployed. `WHYPE=0x… USDC=0x… FILLER=0x… KEEPER=0x… REF_KEEPER=0x… OWNER=0x… npm run elysium:deploy` adds HYPE pricing, the reference bounds, the fill desk (as one of the factory's zappers) and the rebalancer. Without `REF_KEEPER` the deploy stops, unless the owner sets `ACCEPT_SINGLE_PRICE_KEY=1` to accept that one price key alone sets what fills and rebalances deliver. Re-running is safe: it reads each setting and fixes only what differs. Run it before handing ownership over, since only the owner can change settings.
+1. PR 21 merged and deployed. `WHYPE=0x… USDC=0x… FILLER=0x… KEEPER=0x… REF_KEEPER=0x… OWNER=0x… npm run elysium:deploy` adds HYPE pricing, the reference bounds, the fill desk (as one of the factory's zappers) and the rebalancer. Without `REF_KEEPER` the deploy stops, unless the owner sets `ACCEPT_SINGLE_PRICE_KEY=1` to accept that one price key alone sets what fills and rebalances deliver. Re-running is safe: it reads each setting and fixes only what differs. A re-run without `REF_KEEPER` stops rather than switch off a reference check already on chain (`ALLOW_REF_DOWNGRADE=1` to mean it). Without a reference key, one price key sets what fills and rebalances deliver, up to the whole difference between its price and the market's: run the reference keeper on any chain with real money. Run it before handing ownership over, since only the owner can change settings.
 2. **Rehearse locally**, with test tokens and no real money: `npx hardhat node` in one terminal, `npm run keepers:rehearse` in another. It opens a HYPE buy and a USDC seed, fills both, doubles a stock's price in a Balanced basket and checks the rebalance keeper trades it back. Last run: **PASS** (21 Dec).
 3. **Fund the FILLER wallet** on Elysium: HYPE for gas, and the stock inventory below.
 4. **Look before switching on:** `npm run fill:status` and `npm run rebalance:status` read everything and send nothing. They print what the wallet holds, what open orders need, and what each Balanced basket would trade.
@@ -44,7 +44,7 @@ The keepers deliver stocks they already hold. Buying more is a manual job for no
 - **HYPE and USDC orders** are live as soon as the desk is deployed with a filler, and the fill keeper should be running from that moment. Keep it running whenever the app is up, or orders sit until buyers cancel.
 - **Balanced baskets** stay off until the owner turns them on:
   1. The rebalance keeper is running and `rebalance:status` looks right.
-  2. Owner: `factory.setRebalancer(<rebalancer from deployments/elysium.json>)`.
+  2. Owner: `factory.setRebalancer(<rebalancer from deployments/elysium.json>)`. Turning it on (from none) or off is immediate; swapping one rebalancer for another waits two days (`acceptRebalancer` after `REBALANCER_DELAY`). Whatever the rebalancer, a basket refuses a trade that brings in less than 99% of what it sends out at the adapter's prices.
 
   From then on the app's create page offers Balanced, and the keeper keeps those baskets at their weights.
 
