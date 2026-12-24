@@ -185,7 +185,7 @@ contract BasketVault is ERC20, ReentrancyGuard {
         if (shares == 0) revert ZeroShares();
         uint256 n = _tokens.length;
         if (maxAmounts.length != n) revert LengthMismatch();
-        _syncAll();
+        _syncAll(0);
         amounts = previewMint(shares);
         for (uint256 i; i < n; ++i) {
             address t = _tokens[i];
@@ -211,10 +211,30 @@ contract BasketVault is ERC20, ReentrancyGuard {
         nonReentrant
         returns (uint256[] memory amounts)
     {
+        return _redeem(shares, receiver, minAmounts, 0);
+    }
+
+    /// @notice Redeem, leaving the holdings in `skipMask` (bit i = holding i) untouched: the basket makes
+    /// no call to them at all, so a token that reverts, lies about balances or burns all gas can't
+    /// block the exit. Unlike a forfeit (Montra composites' skipMask), the skipped part isn't lost: it
+    /// is set aside for `receiver` in `owed` and collected with `claimOwed` once the token moves again.
+    function redeemLeaving(uint256 shares, address receiver, uint256[] calldata minAmounts, uint256 skipMask)
+        external
+        nonReentrant
+        returns (uint256[] memory amounts)
+    {
+        if (skipMask >> _tokens.length != 0) revert LengthMismatch();
+        return _redeem(shares, receiver, minAmounts, skipMask);
+    }
+
+    function _redeem(uint256 shares, address receiver, uint256[] calldata minAmounts, uint256 skipMask)
+        private
+        returns (uint256[] memory amounts)
+    {
         if (shares == 0) revert ZeroShares();
         uint256 n = _tokens.length;
         if (minAmounts.length != n) revert LengthMismatch();
-        _syncAll();
+        _syncAll(skipMask);
         amounts = previewRedeem(shares);
         for (uint256 i; i < n; ++i) {
             if (amounts[i] < minAmounts[i]) revert TooLittle(i, amounts[i], minAmounts[i]);
@@ -225,7 +245,7 @@ contract BasketVault is ERC20, ReentrancyGuard {
             if (a == 0) continue;
             address t = _tokens[i];
             held[t] -= a;
-            if (!IERC20(t).trySafeTransfer(receiver, a)) {
+            if ((skipMask >> i) & 1 == 1 || !IERC20(t).trySafeTransfer(receiver, a)) {
                 owed[receiver][t] += a;
                 owedTotal[t] += a;
                 emit SetAside(receiver, t, a);
@@ -259,7 +279,7 @@ contract BasketVault is ERC20, ReentrancyGuard {
         if (at == n || !IBasketFactoryView(factory).isOutcome(token)) revert NotOutcome(token);
         ISettledOutcome o = ISettledOutcome(token);
         if (!o.settled()) revert NotSettled(token);
-        _syncAll();
+        _syncAll(0);
 
         uint256 units = held[token];
         held[token] = 0;
@@ -291,15 +311,23 @@ contract BasketVault is ERC20, ReentrancyGuard {
 
     /// @notice Anyone can record a shortfall (tokens taken out of the vault by the issuer).
     function sync() external nonReentrant {
-        _syncAll();
+        _syncAll(0);
     }
 
     /// Cuts `held` down to what the vault really has (never up: donations are ignored).
-    function _syncAll() private {
+    /// Record issuer burns (a balance below what's held). A holding in `skipMask` isn't read, and one
+    /// whose balanceOf reverts is left as it is, so a broken token can't block a redeem.
+    function _syncAll(uint256 skipMask) private {
         uint256 n = _tokens.length;
         for (uint256 i; i < n; ++i) {
+            if ((skipMask >> i) & 1 == 1) continue;
             address t = _tokens[i];
-            uint256 bal = IERC20(t).balanceOf(address(this));
+            uint256 bal;
+            try IERC20(t).balanceOf(address(this)) returns (uint256 b) {
+                bal = b;
+            } catch {
+                continue;
+            }
             uint256 reserved = owedTotal[t];
             uint256 room = bal > reserved ? bal - reserved : 0;
             if (room < held[t]) {
@@ -323,7 +351,7 @@ contract BasketVault is ERC20, ReentrancyGuard {
         if (sellIndex == buyIndex) revert LengthMismatch();
         // a shortfall (an issuer burn) is recorded first, as for mints and redeems, so the trade can
         // never sell what owed claims are waiting on
-        _syncAll();
+        _syncAll(0);
         address sold = _tokens[sellIndex];
         address bought = _tokens[buyIndex];
         held[sold] -= sellAmount; // never more than the basket holds
