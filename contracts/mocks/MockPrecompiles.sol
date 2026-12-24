@@ -174,3 +174,45 @@ contract MockEmptyPrecompile {
         }
     }
 }
+
+/// @notice oraclePx as measured on Elysium testnet 99801, 24 Dec 2026: index 0 is SOL
+/// (szDecimals 2), raw 603,750 at the assumed 6 - szDecimals = 4 decimals = $60.3750.
+contract MockOraclePxPrecompile {
+    fallback() external {
+        bytes memory out = abi.encode(uint64(603_750));
+        assembly {
+            return(add(out, 32), mload(out))
+        }
+    }
+}
+
+/// @notice bbo book around MockSpotPxPrecompile's $141.490000, so price-adapter tests get a
+/// tight two-sided book. Synthetic, not a measured book: the measured 99801 spot book for
+/// pair 0 (PURR/USDC) was bid 453,420,000 / ask 457,950,000 raw.
+contract MockBboPrecompile {
+    fallback() external {
+        bytes memory out = abi.encode(uint64(141_400_000), uint64(141_580_000));
+        assembly {
+            return(add(out, 32), mload(out))
+        }
+    }
+}
+
+/// @notice perpAssetInfo(0) as measured on Elysium testnet 99801, 24 Dec 2026: SOL,
+/// marginTableId 10, szDecimals 2, maxLeverage 10, not only-isolated.
+contract MockSolPerpAssetInfoPrecompile {
+    struct PerpAssetInfo {
+        string coin;
+        uint32 marginTableId;
+        uint8 szDecimals;
+        uint8 maxLeverage;
+        bool onlyIsolated;
+    }
+
+    fallback() external {
+        bytes memory out = abi.encode(PerpAssetInfo("SOL", 10, 2, 10, false));
+        assembly {
+            return(add(out, 32), mload(out))
+        }
+    }
+}
