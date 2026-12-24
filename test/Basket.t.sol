@@ -599,6 +599,45 @@ contract BasketTest is Test {
         v.claimOwed(address(nvda), tolu);
     }
 
+    /// Montra composites' lesson (24 Dec): a holding whose token breaks (balanceOf reverts, transfers
+    /// burn all gas) must not trap holders. redeemLeaving makes no call to it and sets its part aside.
+    function test_a_broken_holding_can_be_left_behind_and_claimed_later() public {
+        EvilStock evil = new EvilStock("Broken Co", "BRK", 18);
+        prices.set(address(evil), 100e18);
+        factory.setToken(address(evil), BasketFactory.Kind.STOCK, true);
+        evil.mint(kemi, 1_000_000e18);
+        vm.prank(kemi);
+        evil.approve(address(factory), type(uint256).max);
+        MockStock[] memory ts = new MockStock[](3);
+        uint16[] memory ws = new uint16[](3);
+        (ts[0], ts[1], ts[2]) = (nvda, msft, MockStock(address(evil)));
+        (ws[0], ws[1], ws[2]) = (4000, 3000, 3000);
+        BasketVault v = create(params(ts, ws, 100e18));
+        uint256 iE = indexOf(v, address(evil));
+        evil.setBroken(true);
+
+        vm.prank(kemi);
+        vm.expectRevert(); // a plain redeem still calls the broken token and runs out of gas
+        v.redeem{gas: 3_000_000}(1e18, kemi, zeros(3));
+
+        vm.prank(kemi);
+        vm.expectRevert(BasketVault.LengthMismatch.selector);
+        v.redeemLeaving(1e18, kemi, zeros(3), 1 << 3); // no holding 3
+
+        uint256 msftBefore = msft.balanceOf(kemi);
+        vm.prank(kemi);
+        uint256[] memory got = v.redeemLeaving{gas: 3_000_000}(1e18, kemi, zeros(3), 1 << iE);
+        assertGt(msft.balanceOf(kemi), msftBefore, "the working holdings arrive");
+        assertEq(v.owed(kemi, address(evil)), got[iE], "the broken part is set aside, not lost");
+
+        evil.setBroken(false);
+        uint256 before = evil.balanceOf(kemi);
+        vm.prank(kemi);
+        v.claimOwed(address(evil), kemi);
+        assertEq(evil.balanceOf(kemi) - before, got[iE]);
+        assertEq(v.held(address(evil)) + v.owedTotal(address(evil)), evil.balanceOf(address(v)));
+    }
+
     function test_blocked_receiver_is_set_aside_and_can_claim_elsewhere() public {
         BasketVault v = create(aiKings(100e18));
         amd.setBlocked(tolu, true);
@@ -758,5 +797,28 @@ contract BasketTest is Test {
                 assertGe(MockStock(ts[i]).balanceOf(address(v)), v.held(ts[i]) + v.owedTotal(ts[i]), "solvent");
             }
         }
+    }
+}
+
+/// A stock whose issuer broke it: balanceOf reverts and every transfer burns all its gas.
+contract EvilStock is MockStock {
+    bool public broken;
+
+    constructor(string memory n, string memory s_, uint8 d) MockStock(n, s_, d) {}
+
+    function setBroken(bool b) external {
+        broken = b;
+    }
+
+    function balanceOf(address a) public view override returns (uint256) {
+        require(!broken, "broken");
+        return super.balanceOf(a);
+    }
+
+    function transfer(address to, uint256 value) public override returns (bool) {
+        if (broken) {
+            while (true) {}
+        }
+        return super.transfer(to, value);
     }
 }
