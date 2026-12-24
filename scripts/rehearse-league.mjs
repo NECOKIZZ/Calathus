@@ -4,8 +4,8 @@
 //   1. makes two more baskets with USDG, tops every basket up to ~$600 and stakes all of it
 //      (stakes count from round 2);
 //   2. jumps three weeks and 31 minutes ahead and runs the keeper: round 1 voids (nothing counted),
-//      round 2 voids (the new baskets aren't a full round old), round 3 settles with made-up returns
-//      (a fork's prices never move);
+//      round 2 voids (the new baskets aren't a full round old), round 3's prizes are submitted with made-up returns
+//      (a fork's prices never move), and a day later a second keeper run pays them;
 //   3. claims the prizes and unstakes everything.
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -72,6 +72,10 @@ const now = Number((await pub.getBlock()).timestamp);
 await raw("evm_increaseTime", [end3 + 31 * 60 - now]);
 await raw("evm_mine", []);
 execFileSync("node", ["scripts/league-keeper.mjs", "robinhood", "--rehearse"], { stdio: "inherit", env: { ...process.env, TEST_RETURNS: "4,2.5,1,-1.5" } });
+// the prizes wait out the one-day challenge window, then the next keeper run pays them
+await raw("evm_increaseTime", [24 * 3600 + 60]);
+await raw("evm_mine", []);
+execFileSync("node", ["scripts/league-keeper.mjs", "robinhood", "--rehearse"], { stdio: "inherit" });
 
 // 3. claim and leave
 const USDG = getAddress(d.dollar.token);
@@ -82,9 +86,9 @@ for (const id of ids) {
 }
 const after = await pub.readContract({ address: USDG, abi: erc20, functionName: "balanceOf", args: [me.address] });
 const st3 = Number(await pub.readContract({ address: d.league, abi: League.abi, functionName: "status", args: [3] }));
-console.log(`round 3: ${["OPEN", "SETTLED", "VOID"][st3]}; prizes claimed $${(Number(after - before) / 1e6).toFixed(4)}`);
+console.log(`round 3: ${["OPEN", "SETTLED", "VOID", "PROPOSED"][st3]}; prizes claimed $${(Number(after - before) / 1e6).toFixed(4)}`);
 for (const id of ids) await tx({ address: d.league, abi: League.abi, functionName: "unstake", args: [id] });
-// what stays in the League is exactly round 4's pot (the leavers' funding for the 31 minutes of it)
+// what stays in the League is exactly round 4's pot (the leavers' funding for the day and 31 minutes of it)
 // plus rounding dust
 const left = await Promise.all(baskets.map((b) => pub.readContract({ address: b, abi: erc20, functionName: "balanceOf", args: [d.league] })));
 const pot4 = await Promise.all(baskets.map((b) => pub.readContract({ address: d.league, abi: League.abi, functionName: "potShares", args: [b, 4] })));

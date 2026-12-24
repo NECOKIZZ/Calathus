@@ -9,9 +9,12 @@
 //   2. reads each basket's counted stake and values it at the start NAV, and the basket's age;
 //   3. runs the open-source engine (league-engine.mjs); if it says void, voids the round BEFORE
 //      selling anything, so nobody pays funding for it;
-//   4. otherwise sells every pot (at least 95% of its value at the end NAV), scores the exact dollar pot, and
-//      settles; the inputs are written to deployments/league/<chain>-round-<n>.json and their hash is
-//      committed on chain, so anyone can recompute the result.
+//   4. otherwise sells every pot (at least 95% of its value at the end NAV; the contract itself never
+//      sells under 90% at the price adapter), scores the exact dollar pot, and submits the prizes; the
+//      inputs are written to deployments/league/<chain>-round-<n>.json and their hash is committed on
+//      chain, so anyone can recompute the result;
+//   5. a day later (the challenge window, during which the owner can send the prizes back), finalizes
+//      the round so the prizes pay; the next run does it.
 // A paused token or a price with no update for 4 days voids the round.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { parseAbi, getAddress, keccak256, toHex } from "viem";
@@ -204,11 +207,25 @@ async function finalize(r) {
 const now = Number((await pub.getBlock()).timestamp);
 let r = Number(await read("finalizedThrough")) + 1;
 let done = 0;
+const PROPOSED = 3;
 for (;;) {
+  if (Number(await read("status", [r])) === PROPOSED) {
+    // prizes submitted: they pay once the challenge window is over
+    const payable = Number(await read("proposedAt", [r])) + Number(await read("CHALLENGE_WINDOW"));
+    if (now < payable) {
+      console.log(`round ${r}: prizes submitted, payable from ${new Date(payable * 1000).toISOString()}`);
+      break;
+    }
+    await send(`round ${r}: finalize`, { ...L, functionName: "finalizeRound", args: [r] });
+    done++;
+    r++;
+    continue;
+  }
   const end = Number(await read("roundEnd", [r]));
   if (now < end + WINDOW) break; // the end price needs the 30 minutes after the open
   await finalize(r);
   done++;
+  if (Number(await read("status", [r])) === PROPOSED) continue; // the loop reports when it pays
   r++;
 }
 console.log(done ? `finalized ${done} round(s); next is ${r}` : `nothing to do; round ${r} ends ${new Date((Number(await read("roundEnd", [r])) + WINDOW) * 1000).toISOString()} (+30 min)`);
