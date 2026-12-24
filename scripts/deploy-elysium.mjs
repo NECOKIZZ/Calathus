@@ -118,7 +118,7 @@ if (!d) {
   const reader = await deploy("PushedHyperCoreReader", Reader, [account.address, keeper]);
   const adapter = await deploy("HyperCorePriceAdapter", Adapter, [account.address, reader]);
   const factory = await deploy("BasketFactory        ", Factory, [account.address, adapter]);
-  d = { chain: "Elysium", chainId, deployedAt: new Date().toISOString(), deployer: account.address, keeper, reader, adapter, factory, markets: {} };
+  d = { chain: TESTNET ? "Elysium testnet" : "Elysium", chainId, deployedAt: new Date().toISOString(), deployBlock: Number(await pub.getBlockNumber()), deployer: account.address, keeper, reader, adapter, factory, markets: {} };
   mkdirSync(new URL("deployments/", ROOT), { recursive: true });
   writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
 } else {
@@ -222,7 +222,14 @@ for (const t of ely.tokens) {
   await send(`${t.token.padEnd(7)} setMarket(${t.spotIndex})`, { address: d.adapter, abi: Adapter.abi, functionName: "setMarket", args: [token, market] });
   await send(`${t.token.padEnd(7)} setToken(${kind === KIND.FUND ? "FUND" : "STOCK"})`, { address: d.factory, abi: Factory.abi, functionName: "setToken", args: [token, kind, true] });
   d.markets[t.token] = { token, underlying: t.underlying, spotIndex: t.spotIndex, szDecimals: t.szDecimals, decimals: t.decimals, kind: kind === KIND.FUND ? "FUND" : "STOCK" };
+  if (TESTNET) {
+    // the app lists testnet stand-ins from the deployment, at the price read here until its own read
+    const [px, ok] = await pub.readContract({ address: d.adapter, abi: Adapter.abi, functionName: "priceOf", args: [token] });
+    Object.assign(d.markets[t.token], { symbol: t.token, price: Number(px) / 1e18, test: true });
+    console.log(`  ${t.token.padEnd(7)} $${Number(px) / 1e18} ${ok ? "usable" : "NOT usable"}`);
+  }
 }
+if (TESTNET) d.pricesAt = new Date().toISOString();
 writeFileSync(OUT, JSON.stringify(d, null, 1) + "\n");
 
 // ---------------------------------------------------------------- HYPE, fill desk, rebalancer

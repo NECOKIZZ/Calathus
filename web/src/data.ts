@@ -6,7 +6,7 @@ import rh from "../../markets/robinhood.json";
 import bs from "../../markets/base.json";
 import hl from "../../markets/hyperliquid-spot.json";
 import ely from "../../markets/elysium.json";
-import { CURRENT, DEPLOYMENT } from "./chains";
+import { CURRENT, DEPLOYMENT, IS_TESTNET } from "./chains";
 
 const logoFiles = import.meta.glob("./assets/logos/*.png", { eager: true, import: "default" }) as Record<string, string>;
 export const logoOf = (ticker: string): string | undefined => logoFiles[`./assets/logos/${ticker}.png`];
@@ -99,7 +99,8 @@ function elysium(): Row[] {
     });
 }
 
-/** HyperEVM testnet: the stand-in test stocks the testnet deploy recorded, at the price it last read. */
+/** Testnets: the stand-in test stocks the testnet deploy recorded, at the price it last read (live
+ *  prices then come from the adapter, prices.ts). */
 function testnet(): Row[] {
   return Object.entries(DEPLOYMENT?.markets ?? {}).map(([ticker, m], i) => ({
     ticker,
@@ -116,7 +117,7 @@ function testnet(): Row[] {
 }
 
 const rows =
-  CURRENT.key === "robinhood" ? robinhood() : CURRENT.key === "base" ? base() : CURRENT.key === "hyperevmTestnet" ? testnet() : elysium();
+  CURRENT.key === "robinhood" ? robinhood() : CURRENT.key === "base" ? base() : IS_TESTNET ? testnet() : elysium();
 
 export const STOCKS: Record<string, Stock> = Object.fromEntries(
   rows
@@ -129,7 +130,7 @@ export const STOCKS: Record<string, Stock> = Object.fromEntries(
 export const stockByToken = (addr: string) => Object.values(STOCKS).find((s) => s.token.toLowerCase() === addr.toLowerCase());
 
 export const PRICES_AT = (
-  CURRENT.key === "robinhood" ? rh.generatedAt : CURRENT.key === "base" ? bs.generatedAt : CURRENT.key === "hyperevmTestnet" ? (DEPLOYMENT?.pricesAt ?? hl.generatedAt) : hl.generatedAt
+  CURRENT.key === "robinhood" ? rh.generatedAt : CURRENT.key === "base" ? bs.generatedAt : IS_TESTNET ? (DEPLOYMENT?.pricesAt ?? hl.generatedAt) : hl.generatedAt
 ) as string;
 
 export interface Basket {

@@ -6,7 +6,7 @@
 // transactions. Building with VITE_LOCAL_FORK=1 points the app at a local fork (127.0.0.1:8545,
 // `npx hardhat node --fork …`) and at deployments/<chain>.rehearsal.json, for end-to-end testing.
 
-export type ChainKey = "robinhood" | "base" | "elysium" | "hyperevmTestnet";
+export type ChainKey = "robinhood" | "base" | "elysium" | "elysiumTestnet" | "hyperevmTestnet";
 
 export interface ChainInfo {
   key: ChainKey;
@@ -54,6 +54,20 @@ export const CHAINS: Record<ChainKey, ChainInfo> = {
     dollar: "USDC",
     priceSource: "Hyperliquid",
   },
+  // TESTNET: Elysium testnet, where Elysium's own price precompiles (EL1Read) are live in alpha.
+  // Prices come straight from HyperCore through ElysiumL1Reader; the stocks are test tokens priced
+  // from busy Hyperliquid testnet spot pairs (scripts/deploy-elysium.mjs --testnet). No real money.
+  elysiumTestnet: {
+    key: "elysiumTestnet",
+    name: "Elysium testnet",
+    short: "Elysium test",
+    id: 99801,
+    rpc: "https://testnet-rpc.elysium.kinetiq.xyz",
+    explorer: "",
+    gas: { name: "HYPE", symbol: "HYPE", decimals: 18 },
+    dollar: "USDC",
+    priceSource: "Hyperliquid testnet (EL1Read)",
+  },
   // TESTNET: the whole app on HyperEVM testnet, with test stand-in stocks priced from Hyperliquid
   // testnet's perps (scripts/deploy-testnet-baskets.mjs). No real money.
   hyperevmTestnet: {
@@ -69,9 +83,15 @@ export const CHAINS: Record<ChainKey, ChainInfo> = {
   },
 };
 
+// deployments/<file>.json per chain (the Elysium testnet deploy writes elysium.testnet.json)
+const FILE: Partial<Record<ChainKey, string>> = { elysiumTestnet: "elysium.testnet" };
+const files = import.meta.glob("../../deployments/*.json", { eager: true, import: "default" }) as Record<string, Deployment>;
+const fileFor = (key: ChainKey) => `../../deployments/${FILE[key] ?? key}${import.meta.env.VITE_LOCAL_FORK === "1" ? ".rehearsal" : ""}.json`;
+
 /** The chains the app offers. Elysium only for now (owner's call, 21 Dec 2026): Robinhood Chain and
- *  Base stay defined so their code and deployments keep working, but the switcher doesn't offer them. */
-export const CHAIN_ORDER: ChainKey[] = ["elysium", "hyperevmTestnet"];
+ *  Base stay defined so their code and deployments keep working, but the switcher doesn't offer them.
+ *  Elysium testnet is offered once it has a deployment. */
+export const CHAIN_ORDER: ChainKey[] = (["elysium", "elysiumTestnet", "hyperevmTestnet"] as ChainKey[]).filter((k) => k !== "elysiumTestnet" || !!files[fileFor(k)]);
 const offered = (k: string | null): k is ChainKey => !!k && (CHAIN_ORDER as string[]).includes(k);
 
 export const LOCAL_FORK = import.meta.env.VITE_LOCAL_FORK === "1";
@@ -100,7 +120,9 @@ function readChain(): ChainKey {
 
 /** The chain this page load is showing. */
 export const CURRENT: ChainInfo = CHAINS[readChain()];
-export const IS_TESTNET = CURRENT.key === "hyperevmTestnet";
+export const IS_TESTNET = CURRENT.key === "hyperevmTestnet" || CURRENT.key === "elysiumTestnet";
+/** Elysium mainnet or testnet: no Multicall3, Hyperliquid books for liquidity. */
+export const IS_ELYSIUM = CURRENT.key === "elysium" || CURRENT.key === "elysiumTestnet";
 /** Hyperliquid's info API for the chain being shown: testnet's for the testnet chain. */
 export const HL_INFO = IS_TESTNET ? "https://api.hyperliquid-testnet.xyz/info" : "https://api.hyperliquid.xyz/info";
 
@@ -147,8 +169,6 @@ export interface Deployment {
   pricesAt?: string;
 }
 
-const files = import.meta.glob("../../deployments/*.json", { eager: true, import: "default" }) as Record<string, Deployment>;
-const fileFor = (key: ChainKey) => `../../deployments/${key}${LOCAL_FORK ? ".rehearsal" : ""}.json`;
 
 /** The deployed contracts on the current chain, or null while it's in preview. */
 export const DEPLOYMENT: Deployment | null = files[fileFor(CURRENT.key)] ?? null;
