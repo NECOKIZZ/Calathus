@@ -1,13 +1,14 @@
 // Read-only probe of Elysium's EL1Read precompiles (live in alpha on testnet since 24 Dec 2026),
 // so anyone can check that what ElysiumL1Reader assumes still holds before trusting prices from it.
 //
-//   ELYSIUM_RPC_URL=<testnet or mainnet RPC> node scripts/elysium-precompile-probe.mjs [--perp 0] [--spot 0] [--builder 10002]
+//   ELYSIUM_RPC_URL=<testnet or mainnet RPC> node scripts/elysium-precompile-probe.mjs [--perp 0] [--spot 0] [--builder 10000]
 //
 // It reads, with eth_call only (no key, no transaction):
 //   - the clock at 0xE15 (status: LIVE/LAGGING/DOWN/HALTED, the pin's HyperCore time and age);
 //   - perpAssetInfo, markPx and oraclePx for a main-dex perp, scaled at 6 - szDecimals;
 //   - spotPx and the best bid and ask for a spot pair, scaled at 8 - szDecimals of its base;
-//   - a builder-dex (HIP-3) read index, which ElysiumL1Reader refuses until it is shown to answer;
+//   - a builder-dex (HIP-3) read index (default 10000 = test:ABC on testnet, measured answering
+//     25 Dec 2026; 10001/10002 do not exist there and revert);
 //   - with a deployment file (deployments/elysium.json), every market's price at the adapter.
 // Exit code 1 if the clock is not LIVE or a main-dex read fails.
 import { existsSync, readFileSync } from "node:fs";
@@ -25,7 +26,7 @@ const arg = (name, dflt) => {
 };
 const PERP = arg("perp", 0);
 const SPOT = arg("spot", 0);
-const BUILDER = arg("builder", 10002);
+const BUILDER = arg("builder", 10000);
 const pub = createPublicClient({ transport: http(rpcUrl) });
 const at = (n) => `0x${n.toString(16).padStart(40, "0")}`;
 const call = async (addr, data) => {
@@ -115,9 +116,24 @@ if (typeof bbo === "string" && bbo.length === 130) {
   console.log(`  bbo       ${bid} / ${ask}${scale ? ` = $${(Number(bid) / scale).toFixed(6)} / $${(Number(ask) / scale).toFixed(6)}` : ""}${bid === 0n ? "  (no bid: the adapter refuses this book)" : ""}`);
 } else console.log(`  bbo       no answer ${JSON.stringify(bbo)}`);
 
-// builder dex (HIP-3)
+// freshness guard at 0xE15: requireLive(2000), the bound ElysiumL1Reader enforces
+const rl = await call(0xe15, encodeFunctionData({ abi: parseAbi(["function requireLive(uint64)"]), functionName: "requireLive", args: [2000n] }));
+console.log(`requireLive(2000): ${typeof rl === "string" && rl.length === 130 ? "passes" : `fails ${JSON.stringify(rl)}`}`);
+if (!(typeof rl === "string" && rl.length === 130)) bad = true;
+
+// builder dex (HIP-3): read index for info/prices, unified asset id 100000 + index for bbo
+const bi = await call(0x80a, u32(BUILDER));
+if (typeof bi === "string" && bi.length > 2) {
+  const [[coin, , szDecimals]] = decodeAbiParameters(
+    [{ type: "tuple", components: [{ type: "string" }, { type: "uint32" }, { type: "uint8" }, { type: "uint8" }, { type: "bool" }] }],
+    bi,
+  );
+  console.log(`builder ${BUILDER} ${coin}, szDecimals ${szDecimals}`);
+} else console.log(`builder ${BUILDER} perpAssetInfo: no answer ${JSON.stringify(bi)}`);
+const bo = await call(0x807, u32(BUILDER));
+console.log(`builder ${BUILDER} oraclePx: ${typeof bo === "string" && bo.length === 66 ? `answers, raw ${BigInt(bo)}` : `no answer ${JSON.stringify(bo)}`}`);
 const bm = await call(0x806, u32(BUILDER));
-console.log(`builder ${BUILDER} markPx: ${typeof bm === "string" && bm.length === 66 ? `answers, raw ${BigInt(bm)} (ElysiumL1Reader still refuses builder indices: re-measure before relaxing)` : `no answer ${JSON.stringify(bm)}`}`);
+console.log(`builder ${BUILDER} markPx: ${typeof bm === "string" && bm.length === 66 ? `answers, raw ${BigInt(bm)}` : `no answer ${JSON.stringify(bm)} (nonexistent indices revert: the reader fails closed)`}`);
 
 // a deployment's markets at the adapter
 const file = new URL(chainId === 99801 ? "deployments/elysium.testnet.json" : "deployments/elysium.json", ROOT);

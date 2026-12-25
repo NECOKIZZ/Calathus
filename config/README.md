@@ -70,3 +70,15 @@ Still to do before trusting it with money or wiring the deploy:
    until builder-dex oracle reads answer.
 3. When builder reads flip live, relax the `BuilderDexNotServed` guard after
    re-measuring index rules on Elysium itself.
+
+Update 25 Dec 2026: the official EL1Read spec is published (elysium.kinetiq.xyz/docs/el1read,
+24 Dec) and builder reads serve on testnet: index 10000 is test:ABC (szDecimals 0, oracle raw
+1,000,000, mark raw 1,005,128), position2 and dex-1 margin summary answer, while 10001/10002
+revert as nonexistent. The `BuilderDexNotServed` guard is removed; nonexistent indices fail
+closed as `PrecompileFailed`, and freshness now goes through `requireLive(2000)` at 0xE15.
+`refAsset` in the price adapter is a perp READ index (xyz:NVDA = 10002), never the unified
+asset id (110002); switching between the pushed and precompile readers means reconfiguring
+`refAsset`/`refPxDecimals`, since the pushed reader's keys are the spot index today. Mainnet
+99901 still returns empty for every read. Still outstanding before money: reconcile a real
+account read against the info API, and only enable `hasRef` for a stock where that stock's
+perp market exists in the environment (testnet has test:ABC, not xyz stocks).

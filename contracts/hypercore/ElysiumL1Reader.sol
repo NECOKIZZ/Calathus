@@ -11,66 +11,68 @@ import {HyperCoreAccountReader} from "./HyperCoreAccountReader.sol";
 /// adapter moves to it with one setReader call, and Elysium baskets read inverse-token
 /// accounts through the same AccountState shape as HyperEVM.
 ///
-/// Measured on chain 24 Dec 2026 (read-only eth_calls, testnet 99801): the precompiles sit at
-/// the same addresses as HyperEVM's L1Read and take the same raw ABI-encoded arguments, no
-/// selector. oraclePx(0) and markPx(0) returned moving SOL prices (raw 603,390 -> 604,040 and
-/// 600,840 -> 600,600 across samples, perpAssetInfo(0) = SOL, szDecimals 2, so $60.34 at the
-/// assumed 6 - szDecimals = 4 decimals), l1BlockNumber advanced, spotPx/spotInfo/bbo answered
-/// (spot pair 0 = PURR/USDC), and spotBalance/accountMarginSummary/position2/coreUserExists
-/// answered per user. Mainnet 99901 still returns empty (0x) for every one of these calls, so
-/// reads there revert PrecompileFailed and isLive() is false: nothing prices off a dead chain.
+/// Official spec (elysium.kinetiq.xyz/docs/el1read, updated 24 Dec 2026): HyperEVM L1Read
+/// calls live at the same addresses 0x800-0x814 on Elysium, raw abi.encode arguments with
+/// no selector; Elysium extensions sit at 0x8ef-0x8ff and the status/pin clock at 0xE15
+/// (both selector-based). Perp prices scale at 10^(6 - szDecimals), spot at
+/// 10^(8 - base szDecimals). A HIP-3 (builder-dex) perp's market/read index is
+/// dex * 10000 + index; its unified asset id (orders, bbo) is 100000 + that. The two
+/// numbering spaces must not be confused: oraclePx/markPx/perpAssetInfo/position2 take
+/// the read index, bbo takes the asset id.
 ///
-/// ASSUMED, not published: Kinetiq has published no EL1Read address or ABI. The address map,
-/// argument encoding and scaling below are HyperEVM L1Read's, verified only by the magnitudes
-/// above (SOL ~$60, BTC raw 481,860 at szDecimals 5 = $48,186, APT raw 3,552 at szDecimals 2 =
-/// $0.3552). Perp prices are taken as 6 - szDecimals decimals and spot prices as
-/// 8 - szDecimals, exactly as IHyperCoreReader documents; the adapter is configured with those
-/// decimals per market, so a scaling change at ABI publication is a config change, not a code
-/// change, for market reads. Account scaling is HyperCoreAccountReader's (spot total / 100,
-/// accountValue passthrough, szi * markRaw notional). Re-verify every field against the
-/// published ABI and a reconciled real account before trusting NAV from this reader.
-///
-/// Builder-deployed (HIP-3) perps are NOT served yet: oraclePx/markPx/perpAssetInfo/
-/// position2 at read index 10002 (xyz:NVDA on mainnet) revert with empty data on 99801, and
-/// perpAssetInfo reverts EL1ReadUnavailable(2). That failure is explicit here, never silent:
-/// oraclePx/markPx revert BuilderDexNotServed for any index >= 10000, and the constructor
-/// refuses an account reader configured for a builder dex. So stock-perp reference checks
-/// (xyz:NVDA etc.) stay off and inverse-token accounts on builder dexes cannot be read from
-/// Elysium until Kinetiq serves them; a main-dex account can. When builder reads flip live,
-/// the guard is the one place to relax, after re-measuring.
+/// Measured read-only 25 Dec 2026, testnet 99801: builder reads serve. Index 10000 is
+/// test:ABC (szDecimals 0), oraclePx raw 1,000,000, markPx raw 1,005,128, bbo(110000)
+/// bid 1,000,000 / ask 0; position2 and accountMarginSummary for dex 1 answer. Indices
+/// 10001 and 10002 do not exist in this environment and revert (perpAssetInfo with
+/// EL1ReadUnavailable(2), prices/position2 with empty revert data), as does bbo(110002).
+/// So there is no builder guard here any more: a served builder market reads like any
+/// other, and a nonexistent one fails closed as PrecompileFailed. 10002 reverting on
+/// testnet says nothing about xyz:NVDA on mainnet; it is simply not a testnet market.
+/// Mainnet 99901 still returns empty (0x) for every read including 0xE15, so reads
+/// there revert PrecompileFailed and isLive() is false: nothing prices off a dead chain.
+/// Account scaling is HyperCoreAccountReader's (spot total / 100, accountValue
+/// passthrough, szi * markRaw notional); reconcile a real account against the info API
+/// before trusting NAV from this reader.
 ///
 /// A spot pair that does not exist in this environment can return a placeholder price
 /// (spotPx(702) returned exactly 1,000,000 with a zero bid on 99801). Never trust spotPx
 /// alone: HyperCorePriceAdapter already requires a tight two-sided book, and the zero bid
-/// fails it. Keep that check.
+/// fails it. Keep that check. Perp prices get the same treatment here: a zero oracle or
+/// mark reverts instead of pricing at nothing.
 ///
-/// coreTime is HyperCore's own time for the snapshot the block reads (Kinetiq's clock at 0xE15,
-/// status().coreTimeMs, published with the precompiles' live alpha on 24 Dec 2026), never later
-/// than the Elysium block. While the clock reports DOWN or HALTED, coreTime is 0, so the price
-/// adapter treats every price as stale: nothing prices off a stalled snapshot.
+/// Freshness is the pin's, checked with the clock's own guard: coreTimeNow calls
+/// requireLive(MAX_CORE_AGE_MS) at 0xE15 and returns the pinned HyperCore time in
+/// seconds, capped at the block's own time. If the pin is older than the bound, or the
+/// clock reports an outage (LAGGING past the bound, DOWN, HALTED), coreTime is 0, so
+/// consumers treat every price as stale. If the clock does not answer at all (mainnet
+/// today), reads revert PrecompileFailed. Note the docs' caveat: in a near-head eth_call
+/// the data answer can come from a different height than the pin requireLive checked;
+/// inside a transaction both describe the block's pin.
 contract ElysiumL1Reader is IHyperCoreReader, IElysiumAccountReader {
-    // EL1Read precompiles, same addresses as HyperEVM L1Read (measured, see above).
+    // EL1Read precompiles, same addresses as HyperEVM L1Read (official spec, see above).
     address internal constant MARK_PX = 0x0000000000000000000000000000000000000806;
     address internal constant ORACLE_PX = 0x0000000000000000000000000000000000000807;
     address internal constant SPOT_PX = 0x0000000000000000000000000000000000000808;
     address internal constant L1_BLOCK_NUMBER = 0x0000000000000000000000000000000000000809;
     address internal constant BBO = 0x000000000000000000000000000000000000080e;
-    /// Elysium's clock and pin oracle: status() gives the pinned HyperCore snapshot's time.
+    /// Elysium's status/pin clock: requireLive/status/coreBlock, selector-based.
     address internal constant CLOCK = 0x0000000000000000000000000000000000000E15;
-    uint8 internal constant CLOCK_LAGGING = 1; // statuses above this (DOWN, HALTED) count as stale
     uint32 internal constant SPOT_ASSET_OFFSET = 10_000; // a spot pair's asset id is 10000 + its index
-    /// Main-dex perp read indices are < 10000; builder dex d starts at d * 10000.
-    uint32 internal constant BUILDER_INDEX_FLOOR = 10_000;
+    /// Oldest pin, in ms, that still counts as live. The docs' example bound and the
+    /// network's own LAGGING threshold; a pin older than this prices nothing here,
+    /// however loose a consumer's own maxAge is.
+    uint64 public constant MAX_CORE_AGE_MS = 2_000;
 
     uint256 public immutable elysiumChainId; // 99801 testnet or 99901 mainnet
     /// Account reads delegate to a market-bound HyperCoreAccountReader (same precompile
-    /// addresses and scaling). Zero for a market-only deployment (price adapter); account
+    /// addresses and scaling, builder-dex markets included: its constructor already
+    /// cross-checks read index, asset id and dex index, and verifyMarket asserts the
+    /// coin name on chain). Zero for a market-only deployment (price adapter); account
     /// reads then revert AccountReaderNotConfigured instead of returning invented state.
     HyperCoreAccountReader public immutable accountReader;
 
     error BadChainId(uint256 chainId);
     error WrongChain(uint256 expected, uint256 actual);
-    error BuilderDexNotServed(uint32 perpIndex, uint32 perpDexIndex);
     error AccountReaderNotConfigured();
     error PrecompileFailed(address precompile);
 
@@ -79,40 +81,67 @@ contract ElysiumL1Reader is IHyperCoreReader, IElysiumAccountReader {
         // The same addresses answer on HyperEVM with mainnet data, so a reader deployed on
         // the wrong chain would look live while pricing a different environment. Refuse.
         if (block.chainid != elysiumChainId_) revert WrongChain(elysiumChainId_, block.chainid);
-        if (address(accountReader_) != address(0) && accountReader_.perpDexIndex() != 0) {
-            revert BuilderDexNotServed(accountReader_.perpReadIndex(), accountReader_.perpDexIndex());
-        }
         elysiumChainId = elysiumChainId_;
         accountReader = accountReader_;
     }
 
-    /// @notice True only when a market read actually answers. l1BlockNumber alone answered
-    /// for days while market data reverted EL1ReadUnavailable, so it proves nothing; probe
-    /// oraclePx(0) (a main-dex market in every environment measured) and require a price.
+    /// @notice True only when the pin is live and a market read actually answers.
+    /// l1BlockNumber alone answered for days while market data reverted
+    /// EL1ReadUnavailable, so it proves nothing; probe oraclePx(0) (a main-dex market
+    /// in every environment measured) and require a price.
     function isLive() external view returns (bool) {
-        if (!_clock()) return false;
+        (bool live,) = _requireLive(MAX_CORE_AGE_MS, false);
+        if (!live) return false;
         (bool ok, bytes memory out) = ORACLE_PX.staticcall(abi.encode(uint32(0)));
         if (!ok || out.length != 32) return false;
         return abi.decode(out, (uint64)) != 0;
     }
 
-    /// HyperCore's time for the pinned snapshot, in seconds, capped at the block's own time; 0 while
-    /// the clock reports DOWN or HALTED. Reverts if the clock doesn't answer.
+    /// @notice The clock's freshness guard, exposed for deploy and monitoring code.
+    /// Returns the pinned HyperCore height and time; reverts with the clock's own
+    /// NotLive(status, coreAgeMs) when the pin is missing, outaged or too old, and
+    /// PrecompileFailed when the clock does not answer at all.
+    function requireLive(uint64 maxCoreAgeMs) external view returns (uint64 coreHeight, uint64 coreTimeMs) {
+        (bool ok, bytes memory out) =
+            CLOCK.staticcall(abi.encodeWithSignature("requireLive(uint64)", maxCoreAgeMs));
+        if (ok && out.length == 64) return abi.decode(out, (uint64, uint64));
+        if (!ok && out.length != 0) {
+            // Bubble NotLive verbatim: the status and age are the useful part.
+            assembly {
+                revert(add(out, 32), mload(out))
+            }
+        }
+        revert PrecompileFailed(CLOCK);
+    }
+
+    /// HyperCore's time for the pinned snapshot, in seconds, capped at the block's own
+    /// time; 0 while the pin is not live within MAX_CORE_AGE_MS. Reverts if the clock
+    /// doesn't answer.
     function coreTimeNow() public view returns (uint64) {
-        (bool ok, bytes memory out) = CLOCK.staticcall(abi.encodeWithSignature("status()"));
-        if (!ok || out.length < 256) revert PrecompileFailed(CLOCK);
-        (uint8 st,,,, uint64 coreTimeMs,,,) =
-            abi.decode(out, (uint8, uint8, uint64, uint64, uint64, uint64, uint64, uint64));
-        if (st > CLOCK_LAGGING) return 0;
+        (bool live, uint64 coreTimeMs) = _requireLive(MAX_CORE_AGE_MS, true);
+        if (!live) return 0;
         uint64 t = coreTimeMs / 1000;
         return t > block.timestamp ? uint64(block.timestamp) : t;
     }
 
-    /// LIVE (status 0) and answering.
-    function _clock() private view returns (bool live) {
-        (bool ok, bytes memory out) = CLOCK.staticcall(abi.encodeWithSignature("status()"));
-        if (!ok || out.length < 256) return false;
-        return abi.decode(out, (uint8)) == 0;
+    /// requireLive as a predicate. A clock that answers with a revert (NotLive) is
+    /// "not live". A clock that does not answer at all (empty return, mainnet today)
+    /// reverts PrecompileFailed when strict, so a dead chain never reads as merely
+    /// stale; isLive passes strict=false and reports false instead.
+    function _requireLive(uint64 maxCoreAgeMs, bool strict) private view returns (bool live, uint64 coreTimeMs) {
+        (bool ok, bytes memory out) =
+            CLOCK.staticcall(abi.encodeWithSignature("requireLive(uint64)", maxCoreAgeMs));
+        if (ok && out.length == 64) {
+            (, coreTimeMs) = abi.decode(out, (uint64, uint64));
+            return (true, coreTimeMs);
+        }
+        // Only the clock's own NotLive is "not live"; any other revert is a broken
+        // clock and must not masquerade as a stale pin.
+        if (!ok && out.length >= 4 && bytes4(out) == bytes4(keccak256("NotLive(uint8,uint64)"))) {
+            return (false, 0);
+        }
+        if (!strict) return (false, 0);
+        revert PrecompileFailed(CLOCK);
     }
 
     function l1BlockNumber() external view returns (uint64) {
@@ -131,32 +160,32 @@ contract ElysiumL1Reader is IHyperCoreReader, IElysiumAccountReader {
         coreTime = coreTimeNow();
     }
 
-    /// @notice Oracle price by main-dex read index. Builder indices revert
-    /// BuilderDexNotServed (measured unserved on 99801), so an adapter configured with a
-    /// stock-perp reference fails its price check loudly in logs instead of reading a
-    /// placeholder. The adapter catches the revert and reports no usable price.
-    function oraclePx(uint32 perpAsset) external view returns (uint64 px, uint64 coreTime) {
-        if (perpAsset >= BUILDER_INDEX_FLOOR) revert BuilderDexNotServed(perpAsset, perpAsset / 10_000);
-        px = abi.decode(_read(ORACLE_PX, abi.encode(perpAsset)), (uint64));
+    /// @notice Oracle price by perp read index: main dex below 10000, builder dex d at
+    /// d * 10000 + index (xyz:NVDA is 10002 on mainnet, test:ABC is 10000 on testnet).
+    /// Not the unified asset id (110002): that names dex 11 index 2 here and reverts
+    /// while no such market exists. A nonexistent index reverts PrecompileFailed; the
+    /// adapter catches it and reports no usable price.
+    function oraclePx(uint32 perpIndex) external view returns (uint64 px, uint64 coreTime) {
+        px = _readPrice(ORACLE_PX, perpIndex);
         coreTime = coreTimeNow();
     }
 
+    /// @notice Mark price by perp read index, same numbering as oraclePx.
     function markPx(uint32 perpIndex) external view returns (uint64 px, uint64 coreTime) {
-        if (perpIndex >= BUILDER_INDEX_FLOOR) revert BuilderDexNotServed(perpIndex, perpIndex / 10_000);
-        px = abi.decode(_read(MARK_PX, abi.encode(perpIndex)), (uint64));
+        px = _readPrice(MARK_PX, perpIndex);
         coreTime = coreTimeNow();
     }
 
     // ------------------------------------------------------------------ account reads
 
+    /// @notice Account state for the bound market, builder dexes included. The delegate
+    /// reverts BadMarketConfig unless (perpReadIndex, perpDexIndex) is exactly its
+    /// configured market, so an asset id or wrong dex fails loudly, never silently.
     function accountState(address user, uint32 perpReadIndex, uint32 perpDexIndex)
         external
         view
         returns (IHyperCoreAccountReader.AccountState memory)
     {
-        if (perpDexIndex != 0 || perpReadIndex >= BUILDER_INDEX_FLOOR) {
-            revert BuilderDexNotServed(perpReadIndex, perpDexIndex);
-        }
         if (address(accountReader) == address(0)) revert AccountReaderNotConfigured();
         IHyperCoreAccountReader.AccountState memory s = accountReader.accountState(user, perpReadIndex, perpDexIndex);
         s.coreTime = coreTimeNow(); // the snapshot's own time, not the block's
@@ -169,11 +198,17 @@ contract ElysiumL1Reader is IHyperCoreReader, IElysiumAccountReader {
     }
 
     /// @notice Assert the configured account market is the expected coin on this chain.
-    /// Deploy flow calls it once, as on HyperEVM. Builder configs never reach here: the
-    /// constructor already refused them.
+    /// Deploy flow calls it once, as on HyperEVM. This is what keeps a builder config
+    /// honest: index 10000 is test:ABC on testnet and something else elsewhere, and
+    /// only the coin name tells them apart.
     function verifyMarket() external view returns (bool) {
         if (address(accountReader) == address(0)) revert AccountReaderNotConfigured();
         return accountReader.verifyMarket();
+    }
+
+    function _readPrice(address precompile, uint32 perpIndex) private view returns (uint64 px) {
+        px = abi.decode(_read(precompile, abi.encode(perpIndex)), (uint64));
+        if (px == 0) revert PrecompileFailed(precompile); // a placeholder, not a price
     }
 
     function _read(address precompile, bytes memory input) private view returns (bytes memory out) {

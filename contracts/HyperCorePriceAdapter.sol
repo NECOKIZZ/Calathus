@@ -23,7 +23,7 @@ contract HyperCorePriceAdapter is IPriceAdapter, Ownable {
         uint16 maxSpreadBps; //    e.g. 100 = 1%
         uint32 maxAge; //          seconds
         bool hasRef; //            the stock has a perp whose oracle price we can check against
-        uint32 refAsset; //        that perp's asset id
+        uint32 refAsset; //        that perp's READ index (dex * 10000 + index; xyz:NVDA = 10002, not asset id 110002)
         uint8 refPxDecimals; //    6 - szDecimals of the perp
         uint16 maxDeviationBps; // e.g. 200 = 2%
         bool set;

@@ -6,8 +6,8 @@ import {IHyperCoreReader} from "../interfaces/IHyperCoreReader.sol";
 /// @title HyperEvmL1Reader: IHyperCoreReader over HyperEVM's L1Read precompiles.
 /// @notice HyperEVM serves HyperCore state as of the current HyperEVM block, so each read is stamped
 /// with block.timestamp. Checked live on HyperEVM mainnet (scripts/hyperevm-probe.mjs): spotPx(702)
-/// is NVDAX, bbo(10702) its best bid and ask. HyperEVM's oraclePx precompile does not serve
-/// builder-deployed (HIP-3) perps; it reverts for them, and the adapter then has no reference price.
+/// is NVDAX, bbo(10702) its best bid and ask. oraclePx takes the perp read index
+/// (builder dex d at d * 10000 + index), never the unified asset id.
 contract HyperEvmL1Reader is IHyperCoreReader {
     address internal constant MARK_PX = 0x0000000000000000000000000000000000000806;
     address internal constant ORACLE_PX = 0x0000000000000000000000000000000000000807;
@@ -27,8 +27,8 @@ contract HyperEvmL1Reader is IHyperCoreReader {
         coreTime = uint64(block.timestamp);
     }
 
-    function oraclePx(uint32 perpAsset) external view returns (uint64 px, uint64 coreTime) {
-        px = abi.decode(_read(ORACLE_PX, abi.encode(perpAsset)), (uint64));
+    function oraclePx(uint32 perpIndex) external view returns (uint64 px, uint64 coreTime) {
+        px = abi.decode(_read(ORACLE_PX, abi.encode(perpIndex)), (uint64));
         coreTime = uint64(block.timestamp);
     }
 

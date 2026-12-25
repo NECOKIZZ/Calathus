@@ -18,8 +18,14 @@ contract MockSpotBalancePrecompile {
 
 contract MockMarkPxPrecompile {
     fallback() external {
-        // xyz:NVDA mark $141.490 at 6 - szDecimals(3) = 3 decimals.
-        bytes memory out = abi.encode(uint64(141_490));
+        // Index-aware where Elysium testnet measured it (25 Dec 2026): builder index
+        // 10000 (test:ABC, szDecimals 0) marks raw 1,005,128; 10001 does not exist
+        // there and reverts empty. Every other index keeps the xyz:NVDA fixture
+        // (10002 included: that market exists on mainnet, just not on testnet):
+        // $141.490 at 6 - szDecimals(3) = 3 decimals.
+        uint32 perp = abi.decode(msg.data, (uint32));
+        if (perp == 10_001) revert();
+        bytes memory out = abi.encode(perp == 10_000 ? uint64(1_005_128) : uint64(141_490));
         assembly {
             return(add(out, 32), mload(out))
         }
@@ -175,11 +181,48 @@ contract MockEmptyPrecompile {
     }
 }
 
-/// @notice oraclePx as measured on Elysium testnet 99801, 24 Dec 2026: index 0 is SOL
-/// (szDecimals 2), raw 603,750 at the assumed 6 - szDecimals = 4 decimals = $60.3750.
+/// @notice oraclePx as measured on Elysium testnet 99801: index 0 is SOL (szDecimals 2),
+/// raw 603,750 at 6 - szDecimals = 4 decimals = $60.3750 (24 Dec 2026); builder index
+/// 10000 is test:ABC (szDecimals 0), raw 1,000,000 = $1.000000 (25 Dec 2026); 10001 and
+/// 10002 do not exist there and revert empty, exactly as measured.
 contract MockOraclePxPrecompile {
     fallback() external {
-        bytes memory out = abi.encode(uint64(603_750));
+        uint32 perp = abi.decode(msg.data, (uint32));
+        if (perp == 10_001 || perp == 10_002) revert();
+        bytes memory out = abi.encode(perp == 10_000 ? uint64(1_000_000) : uint64(603_750));
+        assembly {
+            return(add(out, 32), mload(out))
+        }
+    }
+}
+
+/// @notice A builder oracle aligned with the spot fixtures ($141.490 at 3 decimals for
+/// index 10000, reverting elsewhere), so adapter tests can run a builder reference
+/// check that passes. Synthetic alignment, measured revert shape.
+contract MockBuilderOraclePxPrecompile {
+    fallback() external {
+        uint32 perp = abi.decode(msg.data, (uint32));
+        if (perp != 10_000) revert();
+        bytes memory out = abi.encode(uint64(141_490));
+        assembly {
+            return(add(out, 32), mload(out))
+        }
+    }
+}
+
+/// @notice perpAssetInfo(10000) as measured on Elysium testnet 99801, 25 Dec 2026:
+/// test:ABC, marginTableId 10, szDecimals 0, maxLeverage 3, not only-isolated.
+contract MockTestAbcPerpAssetInfoPrecompile {
+    struct PerpAssetInfo {
+        string coin;
+        uint32 marginTableId;
+        uint8 szDecimals;
+        uint8 maxLeverage;
+        bool onlyIsolated;
+    }
+
+    fallback() external {
+        bytes memory out = abi.encode(PerpAssetInfo("test:ABC", 10, 0, 3, false));
         assembly {
             return(add(out, 32), mload(out))
         }
@@ -217,25 +260,66 @@ contract MockSolPerpAssetInfoPrecompile {
     }
 }
 
-/// @notice Elysium's clock and pin oracle at 0xE15 (status()), per the EL1Read contract specs:
-/// (uint8 status, uint8 reason, uint64 since, uint64 coreHeight, uint64 coreTimeMs,
-/// uint64 blocksSincePin, uint64 coreAgeMs, uint64 epoch). LIVE, pinned 2 seconds ago.
+/// @notice Elysium's status/pin clock at 0xE15, selector-based per the official spec:
+/// status() returns (uint8 status, uint8 reason, uint64 since, uint64 coreHeight,
+/// uint64 coreTimeMs, uint64 blocksSincePin, uint64 coreAgeMs, uint64 epoch) and
+/// requireLive(maxCoreAgeMs) returns (coreHeight, coreTimeMs) or reverts
+/// NotLive(status, coreAgeMs). This one is LIVE with a pin exactly 2,000 ms old, so
+/// requireLive(2000) passes and requireLive(1999) reverts.
 contract MockClockPrecompile {
+    error NotLive(uint8 status, uint64 coreAgeMs);
+
     fallback() external {
         uint64 nowMs = uint64(block.timestamp) * 1000;
-        bytes memory out = abi.encode(
-            uint8(0), uint8(0), uint64(0), uint64(826_044_463), nowMs - 2000, uint64(3), uint64(2000), uint64(1)
-        );
+        bytes memory out;
+        if (bytes4(msg.data[:4]) == bytes4(keccak256("requireLive(uint64)"))) {
+            uint64 maxAge = abi.decode(msg.data[4:], (uint64));
+            if (maxAge < 2000) revert NotLive(1, 2000);
+            out = abi.encode(uint64(826_044_463), nowMs - 2000);
+        } else {
+            out = abi.encode(
+                uint8(0), uint8(0), uint64(0), uint64(826_044_463), nowMs - 2000, uint64(3), uint64(2000), uint64(1)
+            );
+        }
         assembly {
             return(add(out, 32), mload(out))
         }
     }
 }
 
-/// @notice The same clock reporting DOWN with a pin ten minutes old.
-contract MockClockDownPrecompile {
+/// @notice The same clock LAGGING: pin 10 seconds old, status 1. requireLive(2000)
+/// reverts NotLive(1, 10000); a looser bound passes.
+contract MockClockLaggingPrecompile {
+    error NotLive(uint8 status, uint64 coreAgeMs);
+
     fallback() external {
         uint64 nowMs = uint64(block.timestamp) * 1000;
+        bytes memory out;
+        if (bytes4(msg.data[:4]) == bytes4(keccak256("requireLive(uint64)"))) {
+            uint64 maxAge = abi.decode(msg.data[4:], (uint64));
+            if (maxAge < 10_000) revert NotLive(1, 10_000);
+            out = abi.encode(uint64(826_040_000), nowMs - 10_000);
+        } else {
+            out = abi.encode(
+                uint8(1), uint8(2), uint64(0), uint64(826_040_000), nowMs - 10_000, uint64(100), uint64(10_000), uint64(1)
+            );
+        }
+        assembly {
+            return(add(out, 32), mload(out))
+        }
+    }
+}
+
+/// @notice The same clock reporting DOWN with a pin ten minutes old: requireLive
+/// reverts NotLive(2, 600000) at any bound a caller would sanely pass here.
+contract MockClockDownPrecompile {
+    error NotLive(uint8 status, uint64 coreAgeMs);
+
+    fallback() external {
+        uint64 nowMs = uint64(block.timestamp) * 1000;
+        if (bytes4(msg.data[:4]) == bytes4(keccak256("requireLive(uint64)"))) {
+            revert NotLive(2, 600_000);
+        }
         bytes memory out = abi.encode(
             uint8(2), uint8(1), uint64(0), uint64(826_000_000), nowMs - 600_000, uint64(6000), uint64(600_000), uint64(1)
         );
