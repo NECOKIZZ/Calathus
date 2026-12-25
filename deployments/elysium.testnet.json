@@ -1,0 +1,54 @@
+{
+ "chain": "Elysium testnet",
+ "chainId": 99801,
+ "deployedAt": "2026-12-25T00:19:14.720Z",
+ "deployBlock": 38104121,
+ "deployer": "0xce61933977EF69fF4703B45Fc49184545085E91F",
+ "keeper": "0xce61933977EF69fF4703B45Fc49184545085E91F",
+ "reader": "0xc6d28cbd25abfb1976da155839b0067705c1d97d",
+ "adapter": "0xab01b688bf8ff1a1735e9b3b0149eeba881d1ae0",
+ "factory": "0x20d7839b344ba708654599224f33f8b1849818d4",
+ "markets": {
+  "tPURR": {
+   "token": "0x538d732F6c56e48b0Cfc433415a28bCe749BfD4d",
+   "underlying": "PURR",
+   "spotIndex": 0,
+   "szDecimals": 0,
+   "decimals": 18,
+   "kind": "STOCK",
+   "symbol": "tPURR",
+   "price": 4.5342,
+   "test": true
+  },
+  "tTTET": {
+   "token": "0xD8bAC933a5ABC1907D624fDbD47Cf72751608770",
+   "underlying": "TTET",
+   "spotIndex": 717,
+   "szDecimals": 1,
+   "decimals": 18,
+   "kind": "STOCK",
+   "symbol": "tTTET",
+   "price": 0.0000529,
+   "test": true
+  },
+  "tPUCKY": {
+   "token": "0xCBfc03200F1BC587EB545172326A7579f10c392d",
+   "underlying": "PUCKY",
+   "spotIndex": 1204,
+   "szDecimals": 0,
+   "decimals": 18,
+   "kind": "STOCK",
+   "symbol": "tPUCKY",
+   "price": 0.0006018,
+   "test": true
+  }
+ },
+ "el1Reader": "0xe081fc6a4dd4bd59293484e47a75cfdcf9bd8c26",
+ "readerMode": "el1",
+ "testTokens": {
+  "tPURR": "0x538d732f6c56e48b0cfc433415a28bce749bfd4d",
+  "tTTET": "0xd8bac933a5abc1907d624fdbd47cf72751608770",
+  "tPUCKY": "0xcbfc03200f1bc587eb545172326a7579f10c392d"
+ },
+ "pricesAt": "2026-12-25T00:19:24.052Z"
+}
