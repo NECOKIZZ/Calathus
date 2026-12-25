@@ -10,7 +10,7 @@ import { FlipCert } from "../components/Cert";
 import { BasketMark, Change, Shimmer, Stat, go } from "../components/shared";
 import { useBasketStatus } from "../baskets";
 import { usePriceStatus } from "../prices";
-import { CURRENT } from "../chains";
+import { CURRENT, SHOW_LEAGUE } from "../chains";
 import { StocksTab } from "./Stocks";
 import { ActivityTab } from "./Activity";
 import { USES_DESK } from "../desk";
@@ -108,7 +108,7 @@ export function Markets({ tab: tabIn }: { tab?: string }) {
       {/* the market at a glance, under the banner and above the tabs */}
       <div className="mk-stats">
         <Stat label="Held in baskets" value={usd(tvl, 0)} sub={`${BASKETS.length} basket${BASKETS.length === 1 ? "" : "s"}`} />
-        <Stat label="League pot" value={usd(r.pot)} sub={`Ends in ${r.endsIn}`} />
+        {SHOW_LEAGUE && <Stat label="League pot" value={usd(r.pot)} sub={`Ends in ${r.endsIn}`} />}
         <Stat label="Stocks" value={Object.keys(STOCKS).length} sub={`with ${CURRENT.priceSource} prices`} />
         <Stat
           label="Prices"

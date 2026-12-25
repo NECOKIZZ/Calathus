@@ -1,3 +1,4 @@
+import { SHOW_LEAGUE } from "../chains";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowUpRight, Sun, Moon } from "lucide-react";
 import { BASKETS, STOCKS, logoOf, usd, type Basket } from "../data";
@@ -85,7 +86,7 @@ export const LINKS = [
   { href: "#/league", label: "League", key: "league" },
   { href: "#/portfolio", label: "Portfolio", key: "portfolio" },
   { href: "#/learn", label: "Docs", key: "learn" },
-];
+].filter((l) => SHOW_LEAGUE || l.key !== "league");
 /** Pages that sit under Markets light up its tab. */
 export const MARKET_ROUTES = ["markets", "basket", "stock", "stocks", "itokens", "seeding", "seed", "create", "activity", "outcome"];
 
@@ -211,7 +212,7 @@ export function Tape() {
 
 // ------------------------------------------------------------------ footer
 const COLS: { title: string; links: [string, string][] }[] = [
-  { title: "Product", links: [["Markets", "#/markets"], ["Stocks and iTokens", "#/markets/stocks"], ["League", "#/league"], ["Create a basket", "#/create"]] },
+  { title: "Product", links: [["Markets", "#/markets"], ["Stocks and iTokens", "#/markets/stocks"], ...(SHOW_LEAGUE ? [["League", "#/league"] as [string, string]] : []), ["Create a basket", "#/create"]] },
   { title: "Chains", links: [["Elysium", "#/markets"]] },
   { title: "Developers", links: [["Docs", "#/learn"], ["Contracts", "#/"], ["GitHub", "#/"]] },
   { title: "Company", links: [["About", "#/"], ["Careers", "#/"], ["Contact", "#/"]] },

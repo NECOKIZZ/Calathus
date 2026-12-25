@@ -1,3 +1,4 @@
+import { SHOW_LEAGUE } from "../chains";
 import { BASKETS, MODE_LABEL, usd, type Basket } from "../data";
 import { BasketMark, Change, Line, Logos, go } from "./shared";
 
@@ -16,7 +17,7 @@ export function BasketTable({ rows = BASKETS, compact = false }: { rows?: Basket
             <th className="r">Price</th>
             <th className="r hide-sm">30d</th>
             <th className="hide-md">Inside</th>
-            {!compact && <th className="r hide-md">In League</th>}
+            {!compact && SHOW_LEAGUE && <th className="r hide-md">In League</th>}
             <th className="r hide-sm" />
           </tr>
         </thead>
@@ -50,7 +51,7 @@ export function BasketTable({ rows = BASKETS, compact = false }: { rows?: Basket
               <td className="hide-md">
                 <Logos basket={b} size={22} link />
               </td>
-              {!compact && <td className="r num hide-md">{usd(b.staked, 0)}</td>}
+              {!compact && SHOW_LEAGUE && <td className="r num hide-md">{usd(b.staked, 0)}</td>}
               <td className="r hide-sm">
                 <a href={`#/basket/${b.id}`} className="btn-text" style={{ height: "auto", fontSize: 14 }} onClick={(e) => e.stopPropagation()}>
                   Mint
