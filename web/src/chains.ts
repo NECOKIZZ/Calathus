@@ -95,6 +95,10 @@ export const CHAIN_ORDER: ChainKey[] = (["elysium", "elysiumTestnet", "hyperevmT
 const offered = (k: string | null): k is ChainKey => !!k && (CHAIN_ORDER as string[]).includes(k);
 
 export const LOCAL_FORK = import.meta.env.VITE_LOCAL_FORK === "1";
+
+/** The League is hidden everywhere for now (owner's call, 25 Dec 2026: it broke on Elysium testnet).
+ *  Its code and contracts stay; set this to true to bring back its tab, page and stats. */
+export const SHOW_LEAGUE = false;
 export const LOCAL = { id: 31337, rpc: "http://127.0.0.1:8545" };
 
 const KEY = "calathus-chain";

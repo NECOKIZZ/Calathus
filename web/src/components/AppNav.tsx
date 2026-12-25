@@ -2,6 +2,7 @@
 // same few tabs sit along the bottom of the screen, with Create in the middle where a thumb finds it.
 import { BarChart3, BookOpen, Plus, Trophy, Wallet } from "lucide-react";
 import { MARKET_ROUTES } from "./shared";
+import { SHOW_LEAGUE } from "../chains";
 
 const TABS = [
   { href: "#/markets", label: "Markets", key: "markets", icon: BarChart3 },
@@ -9,7 +10,7 @@ const TABS = [
   { href: "#/create", label: "Create", key: "create", icon: Plus },
   { href: "#/portfolio", label: "Portfolio", key: "portfolio", icon: Wallet },
   { href: "#/learn", label: "Docs", key: "learn", icon: BookOpen },
-];
+].filter((t) => SHOW_LEAGUE || t.key !== "league");
 
 export function MobileTabs({ route }: { route: string[] }) {
   const on = (k: string) => route[0] === k || (k === "markets" && route[0] !== "create" && MARKET_ROUTES.includes(route[0]));

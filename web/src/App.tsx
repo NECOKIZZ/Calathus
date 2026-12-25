@@ -12,7 +12,7 @@ import { OutcomePage } from "./pages/Outcomes";
 import { WalletModal } from "./components/WalletUi";
 import { useBasketStatus } from "./baskets";
 import { usePriceStatus } from "./prices";
-import { CURRENT, DEPLOYMENT, LOCAL_FORK } from "./chains";
+import { CURRENT, DEPLOYMENT, LOCAL_FORK, SHOW_LEAGUE } from "./chains";
 import { MobileTabs } from "./components/AppNav";
 import { STOCKS } from "./data";
 import "./app.css";
@@ -82,7 +82,7 @@ export default function App() {
     ) : route[0] === "outcome" && route[1] ? (
       <OutcomePage id={route[1]} />
     ) : route[0] === "league" ? (
-      <League />
+      SHOW_LEAGUE ? <League /> : <Markets />
     ) : route[0] === "seed" && route[1] ? (
       <SeedPage id={route[1]} />
     ) : route[0] === "seeding" ? (

@@ -5,7 +5,7 @@ import { TradePanel } from "../components/TradePanel";
 import { useBasketStatus } from "../baskets";
 import { TokenCert } from "../components/Cert";
 import { BasketMark, Change, Line, Reveal, Stat, go, Shimmer } from "../components/shared";
-import { CURRENT } from "../chains";
+import { CURRENT, SHOW_LEAGUE } from "../chains";
 import { CopyAddress } from "./Stocks";
 import { WeightBar } from "../components/WeightBar";
 import { Steps } from "../components/Steps";
@@ -148,7 +148,7 @@ function BasketView({ b }: { b: (typeof BASKETS)[number] }) {
         />
         <Stat label="Held inside" value={usd((live ? b.price : navNow) * supplyNow, 0)} size={32} sub={`${b.parts.length} stocks at the price feed`} />
         <Stat label="30 days" value={<Change v={month} digits={1} />} size={32} sub={live ? undefined : "Example"} />
-        <Stat label="In League" value={usd(b.staked, 0)} size={32} sub="Staked behind it this week" />
+        {SHOW_LEAGUE && <Stat label="In League" value={usd(b.staked, 0)} size={32} sub="Staked behind it this week" />}
       </div>
 
       {/* the creator's case */}
